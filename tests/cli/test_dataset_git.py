@@ -4,7 +4,7 @@ import json
 import subprocess
 from pathlib import Path
 
-from se_fake import FakeApi, se, version
+from se_fake import API, KEY, FakeApi, se, version
 from superevolve.commands.dataset_git import parse_git_source
 
 
@@ -110,6 +110,12 @@ def test_dataset_import_and_sync_e2e(tmp_path: Path) -> None:
     assert r2.code == 0, r2.err
     out2 = json.loads(r2.out)
     assert out2["up_to_date"] is True
+    assert len(seen_begins) == 1
+    # The same answer for a person, in English and in Chinese.
+    up_to_date = se(["dataset", "sync", "sql-opt"], home=tmp_path, api=api)
+    assert up_to_date.out.strip() == f"Benchmark sql-opt is up to date ({commit1[:12]}); nothing to sync"
+    zh = se(["dataset", "sync", "sql-opt"], home=tmp_path, api=api, env={"SE_API": API, "SE_KEY": KEY, "LC_ALL": "zh_CN.UTF-8"})
+    assert zh.out.strip() == f"评测集 sql-opt 已是最新（{commit1[:12]}），无需同步"
     assert len(seen_begins) == 1
 
     # 3. Add a new commit upstream -> sync uploads v2
