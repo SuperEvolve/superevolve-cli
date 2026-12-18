@@ -23,8 +23,7 @@ def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentP
 
     listing = sub.add_parser("list", parents=[common], help=_("list the agents of the public Agent Plaza"))
     listing.add_argument("--category", help=_("only agents in this category"))
-    listing.add_argument("--driver", choices=tuple(models.StartEvalRunRequestAgentName), help=_("only agents that run on this driver"))
-    listing.add_argument("--portable", action="store_true", help=_("only portable agents, which run on any driver"))
+    listing.add_argument("--driver", choices=tuple(models.StartEvalRunRequestAgentName), help=_("only agents built with this driver"))
     listing.set_defaults(handler=list_command)
 
     show = sub.add_parser("show", parents=[common], help=_("show a Plaza agent's metadata, versions and files"))
@@ -36,7 +35,7 @@ def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentP
     clone.add_argument("--as", dest="target_name", help=_("the harness name in the workspace; defaults to the agent's name"))
     clone.add_argument("--version", help=_("a version tag, vN or latest; defaults to the latest version"))
     clone.add_argument("--agent", choices=tuple(models.StartEvalRunRequestAgentName),
-                       help=_("the driver to run it with (a portable agent takes any driver it lists)"))
+                       help=_("the driver to run it with; defaults to the one the agent was built with"))
     clone.add_argument("-m", "--message", help=_("a note for this import"))
     clone.set_defaults(handler=clone_command)
 
@@ -67,29 +66,18 @@ def _title_of(raw: dict[str, Any]) -> str:
     return next((meta[key] for key in keys if meta.get(key)), raw["name"])
 
 
-def _drivers_of(raw: dict[str, Any]) -> str:
-    if raw["portable"]:
-        return _("portable ({drivers})").format(drivers=",".join(raw["compatible_drivers"]))
-    return raw["agent"]
-
-
 async def list_command(context: Context, args: argparse.Namespace) -> Result:
     async with context.client() as client:
         resp = await client.get("/v1/harnesses/plaza", model=models.ListPlazaAgentsResponse200)
     data = resp.to_dict()
     agents = list(data.get("agents", []))
-    if args.portable:
-        agents = [a for a in agents if a.get("portable")]
     if args.driver:
-        agents = [
-            a for a in agents
-            if a.get("agent") == args.driver or (a.get("portable") and args.driver in (a.get("compatible_drivers") or []))
-        ]
+        agents = [a for a in agents if a["agent"] == args.driver]
     if args.category:
         needle = args.category.strip().lower()
         agents = [a for a in agents if any(needle in c.lower() for c in _categories_of(a))]
 
-    rows = [[item["name"], item["version_tag"], _drivers_of(item), _title_of(item), ",".join(_categories_of(item))] for item in agents]
+    rows = [[item["name"], item["version_tag"], item["agent"], _title_of(item), ",".join(_categories_of(item))] for item in agents]
     table = Table(headers=[_("Agent"), _("Version"), _("Driver"), _("Title"), _("Categories")], rows=rows)
     return Result(data={"agents": agents}, table=table, brief=str(len(agents)))
 
@@ -98,7 +86,7 @@ async def show_command(context: Context, args: argparse.Namespace) -> Result:
     async with context.client() as client:
         detail = await client.get("/v1/harnesses/plaza/{name}", path={"name": args.name}, model=models.PlazaAgentDetail)
     data = detail.to_dict()
-    lines = [f"{detail.name} ({_title_of(data)})  {detail.version_tag}  {_drivers_of(data)}  {detail.sha256}"]
+    lines = [f"{detail.name} ({_title_of(data)})  {detail.version_tag}  {detail.agent}  {detail.sha256}"]
     if detail.description:
         lines.append(detail.description)
     if detail.source_repo:
@@ -119,6 +107,10 @@ async def clone_command(context: Context, args: argparse.Namespace) -> Result:
     if args.message:
         body["message"] = args.message
     async with context.client() as client:
+        built_with = None
+        if args.agent:
+            detail = await client.get("/v1/harnesses/plaza/{name}", path={"name": args.name}, model=models.PlazaAgentDetail)
+            built_with = detail.agent
         row = await client.post(
             "/v1/harnesses/plaza/{name}/clone",
             path={"name": args.name},
@@ -127,11 +119,11 @@ async def clone_command(context: Context, args: argparse.Namespace) -> Result:
         )
     done = (_("Cloned {name}@v{version}  driver: {agent}  {sha256}") if row.created
             else _("The workspace already has this version: {name}@v{version}  driver: {agent}  {sha256}"))
-    return Result(
-        data=row.to_dict(),
-        lines=[done.format(name=row.name, version=row.version, agent=row.agent, sha256=row.sha256)],
-        brief=f"{row.name}@v{row.version}",
-    )
+    lines = [done.format(name=row.name, version=row.version, agent=row.agent, sha256=row.sha256)]
+    if built_with is not None and built_with != row.agent:
+        lines.append(_("The agent was built with {built}; the platform hasn't run it with {agent}. Evaluate it before you rely on it.")
+                     .format(built=built_with, agent=row.agent))
+    return Result(data=row.to_dict(), lines=lines, brief=f"{row.name}@v{row.version}")
 
 
 async def pull_command(context: Context, args: argparse.Namespace) -> Result:

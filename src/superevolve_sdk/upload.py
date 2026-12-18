@@ -130,7 +130,6 @@ async def push_harness_version(
     base: DownloadedHarness | None,
     agent: str | None = None,
     message: str | None = None,
-    portable: bool | None = None,
     source: str | None = None,
     source_repo: str | None = None,
     source_ref: str | None = None,
@@ -149,8 +148,6 @@ async def push_harness_version(
         "agent": base.agent if agent is None and base is not None else agent,
         "message": message,
     }
-    if portable is not None:
-        query["portable"] = "true" if portable else "false"
     if source is not None:
         query["source"] = source
     if source_repo is not None:

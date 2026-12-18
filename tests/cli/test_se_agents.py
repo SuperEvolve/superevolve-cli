@@ -17,16 +17,14 @@ def _git(cwd: Path, *args: str) -> str:
     return res.stdout.strip()
 
 
-def _plaza_agent(name="ppt-mckinsey", *, portable=True):
+def _plaza_agent(name="ppt-mckinsey", *, agent="claude"):
     return {
         "name": name,
         "latest_version": 1,
         "version_tag": "v1.0.0",
         "candidate_id": "a" * 16,
         "sha256": "b" * 64,
-        "agent": "claude",
-        "portable": portable,
-        "compatible_drivers": ["claude", "codex", "opencode", "dsh"] if portable else ["claude"],
+        "agent": agent,
         "description": "McKinsey style slide deck builder",
         "source_repo": "SuperEvolve/plaza-agents",
         "source_ref": "v1.0.0",
@@ -47,7 +45,7 @@ def _plaza_agent(name="ppt-mckinsey", *, portable=True):
 
 def test_se_agents_list_show_and_clone(tmp_path):
     agent = _plaza_agent()
-    other = {**_plaza_agent("support-bot", portable=False), "display_metadata": {"title": "Support", "categories": ["客服"]}}
+    other = {**_plaza_agent("support-bot", agent="codex"), "display_metadata": {"title": "Support", "categories": ["客服"]}}
     detail = {
         **agent,
         "mounted_at": "/opt/bundle",
@@ -60,8 +58,6 @@ def test_se_agents_list_show_and_clone(tmp_path):
             "candidate_id": "a" * 16,
             "sha256": "b" * 64,
             "agent": "claude",
-            "portable": True,
-            "compatible_drivers": ["claude", "codex", "opencode", "dsh"],
             "description": agent["description"],
             "display_metadata": agent["display_metadata"],
             "created_by": "plaza-registry:superevolve",
@@ -75,8 +71,6 @@ def test_se_agents_list_show_and_clone(tmp_path):
         "candidate_id": "a" * 16,
         "sha256": "b" * 64,
         "agent": "codex",
-        "portable": True,
-        "compatible_drivers": ["claude", "codex", "opencode", "dsh"],
         "source": "plaza_clone",
         "source_preset_name": "ppt-mckinsey",
         "source_preset_version": "v1.0.0",
@@ -99,16 +93,16 @@ def test_se_agents_list_show_and_clone(tmp_path):
         return [item["name"] for item in listed.json()["agents"]]
 
     assert names() == ["ppt-mckinsey", "support-bot"]
-    assert names("--portable") == ["ppt-mckinsey"]
     assert names("--category", "演示") == ["ppt-mckinsey"]
-    assert names("--driver", "codex") == ["ppt-mckinsey"]
-    assert names("--driver", "claude") == ["ppt-mckinsey", "support-bot"]
+    # An agent runs on the driver it was built with: the list claims no other.
+    assert names("--driver", "codex") == ["support-bot"]
+    assert names("--driver", "claude") == ["ppt-mckinsey"]
     table = se(["agents", "list"], home=tmp_path, api=api).out.splitlines()
     assert table[0].split() == ["Agent", "Version", "Driver", "Title", "Categories"]
-    assert re.split(" {2,}", table[1]) == ["ppt-mckinsey", "v1.0.0", "portable (claude,codex,opencode,dsh)", "McKinsey Deck", "演示文稿"]
+    assert re.split(" {2,}", table[1]) == ["ppt-mckinsey", "v1.0.0", "claude", "McKinsey Deck", "演示文稿"]
     zh = se(["agents", "list"], home=tmp_path, api=api, env={"SE_API": API, "SE_KEY": KEY, "LC_ALL": "zh_CN.UTF-8"}).out.splitlines()
     assert zh[0].split() == ["智能体", "版本", "驱动", "标题", "分类"]
-    assert re.split(" {2,}", zh[1])[2:4] == ["跨驱动（claude,codex,opencode,dsh）", "麦肯锡咨询风 PPT"]
+    assert re.split(" {2,}", zh[1])[2:4] == ["claude", "麦肯锡咨询风 PPT"]
 
     shown = se(["agents", "show", "ppt-mckinsey", "--json"], home=tmp_path, api=api)
     assert shown.code == 0, shown.err
@@ -123,6 +117,12 @@ def test_se_agents_list_show_and_clone(tmp_path):
     assert cloned.json()["source"] == "plaza_clone"
     assert api.bodies("POST", "/v1/harnesses/plaza/ppt-mckinsey/clone")[-1] == {"name": "my-ppt", "agent": "codex"}
     assert se(["agents", "clone", "ppt-mckinsey"], home=tmp_path, api=api).out == f"Cloned my-ppt@v1  driver: codex  {'b' * 64}\n"
+    # Another driver than the one it was built with is the member's call, said plainly.
+    other_driver = se(["agents", "clone", "ppt-mckinsey", "--agent", "codex"], home=tmp_path, api=api).out.splitlines()
+    assert other_driver[1] == "The agent was built with claude; the platform hasn't run it with codex. Evaluate it before you rely on it."
+    zh_clone = se(["agents", "clone", "ppt-mckinsey", "--agent", "codex"], home=tmp_path, api=api,
+                  env={"SE_API": API, "SE_KEY": KEY, "LC_ALL": "zh_CN.UTF-8"}).out.splitlines()
+    assert zh_clone[1] == "这个智能体是用 claude 做的，平台没有用 codex 跑过它。用之前先自己评测。"
 
 
 def test_se_agents_pull_unpacks_a_plaza_version_into_a_new_directory(tmp_path):
@@ -170,7 +170,7 @@ def test_se_harness_import_and_sync_from_git_repo_with_shared_skills(tmp_path):
     agent_dir.mkdir(parents=True)
     (agent_dir / "AGENTS.md").write_text("# Apple Keynote Style\nMinimalist.\n", encoding="utf-8")
     (agent_dir / "CLAUDE.md").symlink_to("AGENTS.md")
-    (agent_dir / "agent.toml").write_text('driver = "portable"\nuses_skills = ["pptx-engine"]\n', encoding="utf-8")
+    (agent_dir / "agent.toml").write_text('driver = "codex"\nuses_skills = ["pptx-engine"]\n', encoding="utf-8")
 
     _git(upstream, "add", ".")
     _git(upstream, "commit", "-q", "-m", "v1")
@@ -179,14 +179,14 @@ def test_se_harness_import_and_sync_from_git_repo_with_shared_skills(tmp_path):
 
     v1_row = {
         "workspace_id": "ws_home", "name": "ppt-apple", "version": 1, "candidate_id": "a" * 16, "sha256": "1" * 64,
-        "agent": "codex", "portable": True, "source": "git_import",
+        "agent": "codex", "source": "git_import",
         "source_repo": "acme/ppt-agents", "source_ref": "release/1.0", "source_commit": commit1, "source_subpath": "agents/ppt-apple",
         "message": "Imported", "snapshot_id": None, "publication_id": None,
         "created_by": "user:alice", "created_at": "2026-12-18T00:00:00Z", "created": True,
     }
     v2_row = {**v1_row, "version": 2, "sha256": "2" * 64}
     harness_desc = {
-        "workspace_id": "ws_home", "name": "ppt-apple", "latest_version": 1, "agent": "codex", "portable": True,
+        "workspace_id": "ws_home", "name": "ppt-apple", "latest_version": 1, "agent": "codex",
         "latest_sha256": "1" * 64, "source": "git_import",
         "source_repo": "acme/ppt-agents", "source_ref": "HEAD", "source_commit": commit1, "source_subpath": "agents/ppt-apple",
         "created_at": "2026-12-18T00:00:00Z", "updated_at": "2026-12-18T00:00:00Z", "versions": [v1_row],
@@ -205,7 +205,7 @@ def test_se_harness_import_and_sync_from_git_repo_with_shared_skills(tmp_path):
     _git(elsewhere, "init", "-q")
     env = _github(tmp_path, upstream, GIT_DIR=str(elsewhere / ".git"))
 
-    imp = se(["harness", "import", "acme/ppt-agents.git@release/1.0", "--subpath", "agents/ppt-apple", "--agent", "codex"], home=tmp_path, api=api, env=env)
+    imp = se(["harness", "import", "acme/ppt-agents.git@release/1.0", "--subpath", "agents/ppt-apple"], home=tmp_path, api=api, env=env)
     assert imp.code == 0, imp.err
     assert imp.out == f"Imported ppt-apple@v1  source: acme/ppt-agents@{commit1[:7]}  driver: codex\n"
     params = dict(api.sent[-1].url.params)
@@ -213,7 +213,7 @@ def test_se_harness_import_and_sync_from_git_repo_with_shared_skills(tmp_path):
     assert params["source_repo"] == "acme/ppt-agents"
     assert params["source_ref"] == "release/1.0"
     assert params["source_commit"] == commit1
-    assert params["portable"] == "true"
+    assert "portable" not in params
     assert params["agent"] == "codex"
     with tarfile.open(fileobj=io.BytesIO(api.sent[-1].content)) as tf:
         files = {e.name: tf.extractfile(e).read() for e in tf if e.isfile()}
@@ -232,7 +232,6 @@ def test_se_harness_import_and_sync_from_git_repo_with_shared_skills(tmp_path):
     sync_params = dict(api.sent[-1].url.params)
     assert sync_params["base_version"] == "1"
     assert sync_params["source_commit"] == commit2
-    # agent.toml names no default_driver: the last version's driver stays.
     assert sync_params["agent"] == "codex"
 
 
@@ -300,3 +299,28 @@ def test_se_harness_import_refuses_links_it_cannot_copy_and_an_address_with_a_to
     assert token.error()["code"] == "invalid_input"
     assert "ghp_secret" not in token.err
     assert api.sent == []
+
+
+def test_se_harness_import_refuses_an_agent_toml_that_names_no_single_driver(tmp_path):
+    upstream, subpath = _upstream(tmp_path)
+    (upstream / subpath / "agent.toml").write_text('driver = "portable"\n', encoding="utf-8")
+    _commit(upstream)
+    row = {
+        "workspace_id": "ws_home", "name": "agent", "version": 1, "candidate_id": "a" * 16, "sha256": "1" * 64,
+        "agent": "claude", "source": "git_import", "source_repo": "acme/ppt-agents", "source_ref": "HEAD",
+        "source_commit": "c" * 40, "source_subpath": subpath, "message": "Imported", "snapshot_id": None,
+        "publication_id": None, "created_by": "user:alice", "created_at": "2026-12-18T00:00:00Z", "created": True,
+    }
+    api = FakeApi({"POST /v1/harnesses/agent/versions": httpx.Response(201, json=row)})
+    env = _github(tmp_path, upstream)
+
+    refused = se(["harness", "import", "acme/ppt-agents", "--subpath", subpath, "--json"], home=tmp_path, api=api, env=env)
+    assert refused.error()["code"] == "invalid_input"
+    assert "portable" in refused.error()["message"]
+    assert api.sent == []
+    # Naming the driver on the command line imports it, files and all.
+    named = se(["harness", "import", "acme/ppt-agents", "--subpath", subpath, "--agent", "claude"], home=tmp_path, api=api, env=env)
+    assert named.code == 0, named.err
+    assert dict(api.sent[-1].url.params)["agent"] == "claude"
+    with tarfile.open(fileobj=io.BytesIO(api.sent[-1].content)) as tf:
+        assert "AGENTS.md" in tf.getnames()

@@ -39,6 +39,8 @@ from .benchmark_check_matrix_tasks_item import BenchmarkCheckMatrixTasksItem
 from .benchmark_check_matrix_tasks_item_checks import (
     BenchmarkCheckMatrixTasksItemChecks,
 )
+from .benchmark_display_metadata import BenchmarkDisplayMetadata
+from .benchmark_source import BenchmarkSource
 from .benchmark_splits import BenchmarkSplits
 from .benchmark_splits_additional_property import BenchmarkSplitsAdditionalProperty
 from .benchmark_task_detail import BenchmarkTaskDetail
@@ -264,7 +266,6 @@ from .published_drafts import PublishedDrafts
 from .published_drafts_unreviewed_tasks_item import PublishedDraftsUnreviewedTasksItem
 from .published_session_file import PublishedSessionFile
 from .push_harness_version_agent import PushHarnessVersionAgent
-from .push_harness_version_portable import PushHarnessVersionPortable
 from .push_harness_version_source import PushHarnessVersionSource
 from .put_dataset_upload_part_response_200 import PutDatasetUploadPartResponse200
 from .read_scenario_snapshot_file_response_4xx import (
@@ -408,6 +409,8 @@ __all__ = (
     "BenchmarkCheckMatrixRolloutMeans",
     "BenchmarkCheckMatrixTasksItem",
     "BenchmarkCheckMatrixTasksItemChecks",
+    "BenchmarkDisplayMetadata",
+    "BenchmarkSource",
     "BenchmarkSplits",
     "BenchmarkSplitsAdditionalProperty",
     "BenchmarkTaskDetail",
@@ -593,7 +596,6 @@ __all__ = (
     "PublishedDraftsUnreviewedTasksItem",
     "PublishedSessionFile",
     "PushHarnessVersionAgent",
-    "PushHarnessVersionPortable",
     "PushHarnessVersionSource",
     "PutDatasetUploadPartResponse200",
     "ReadScenarioSnapshotFileResponse4XX",

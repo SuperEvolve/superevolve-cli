@@ -26,13 +26,13 @@ class PlazaAgent:
         candidate_id (str):
         sha256 (str):
         agent (str):
-        portable (bool):
-        compatible_drivers (list[str]):
         description (str):
-        display_metadata (PlazaAgentDisplayMetadata):
+        display_metadata (PlazaAgentDisplayMetadata): What the plaza registry gives for display (titles, categories,
+            tags, the results and samples it reports), kept as sent and not checked by the service.
         created_at (datetime.datetime):
         updated_at (datetime.datetime):
-        source_repo (None | str | Unset):
+        source_repo (None | str | Unset): Where the plaza registry reports the files came from (with source_ref,
+            source_commit, source_subpath); the service checks the form only, not that the repository holds these files.
         source_ref (None | str | Unset):
         source_commit (None | str | Unset):
         source_subpath (None | str | Unset):
@@ -46,8 +46,6 @@ class PlazaAgent:
     candidate_id: str
     sha256: str
     agent: str
-    portable: bool
-    compatible_drivers: list[str]
     description: str
     display_metadata: PlazaAgentDisplayMetadata
     created_at: datetime.datetime
@@ -72,10 +70,6 @@ class PlazaAgent:
         sha256 = self.sha256
 
         agent = self.agent
-
-        portable = self.portable
-
-        compatible_drivers = self.compatible_drivers
 
         description = self.description
 
@@ -133,8 +127,6 @@ class PlazaAgent:
                 "candidate_id": candidate_id,
                 "sha256": sha256,
                 "agent": agent,
-                "portable": portable,
-                "compatible_drivers": compatible_drivers,
                 "description": description,
                 "display_metadata": display_metadata,
                 "created_at": created_at,
@@ -172,10 +164,6 @@ class PlazaAgent:
         sha256 = d.pop("sha256")
 
         agent = d.pop("agent")
-
-        portable = d.pop("portable")
-
-        compatible_drivers = cast(list[str], d.pop("compatible_drivers"))
 
         description = d.pop("description")
 
@@ -256,8 +244,6 @@ class PlazaAgent:
             candidate_id=candidate_id,
             sha256=sha256,
             agent=agent,
-            portable=portable,
-            compatible_drivers=compatible_drivers,
             description=description,
             display_metadata=display_metadata,
             created_at=created_at,

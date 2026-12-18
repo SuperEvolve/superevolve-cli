@@ -17,7 +17,8 @@ class ClonePlazaAgentRequest:
     Attributes:
         name (str | Unset): Target harness name in the caller's workspace (defaults to the preset name)
         version (str | Unset): Preset version tag, vN, or latest (defaults to latest)
-        agent (ClonePlazaAgentRequestAgent | Unset): Target runtime driver (for portable agents, any compatible driver)
+        agent (ClonePlazaAgentRequestAgent | Unset): The driver the harness runs with in the workspace; defaults to the
+            agent's own (`agent`), the only one the platform has run it with. Any other is taken as on a push, unverified.
         message (str | Unset):
     """
 

@@ -11,6 +11,11 @@ T = TypeVar("T", bound="PlazaAgentVersionDisplayMetadata")
 
 @_attrs_define
 class PlazaAgentVersionDisplayMetadata:
+    """What the plaza registry gives for display (titles, categories, tags, the results and samples it reports), kept as
+    sent and not checked by the service.
+
+    """
+
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:

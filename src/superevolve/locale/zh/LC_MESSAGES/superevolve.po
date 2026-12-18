@@ -1038,6 +1038,11 @@ msgstr "共 {tasks} 题，预计新增 {trials} 次试跑，分 {batches} 批审
 msgid "The SuperEvolve command line: author benchmarks in the cloud, upload them, run evaluations, evolve agents, accept new versions, install the SuperEvolve skills, and import agent trajectories."
 msgstr "SuperEvolve 的命令行：云端出题、上传评测集、评测、进化、验收新版本、安装 SuperEvolve 技能、导入智能体的轨迹。"
 
+#: commands/agents.py
+#, python-brace-format
+msgid "The agent was built with {built}; the platform hasn't run it with {agent}. Evaluate it before you rely on it."
+msgstr "这个智能体是用 {built} 做的，平台没有用 {agent} 跑过它。用之前先自己评测。"
+
 #: commands/author.py
 msgid "The detailed differences show only some of the tasks."
 msgstr "详细差异仅展示部分题目。"
@@ -1331,6 +1336,11 @@ msgstr "agent.json 格式无效: {error}"
 #, python-brace-format
 msgid "agent.toml is not valid TOML: {error}"
 msgstr "agent.toml 格式无效: {error}"
+
+#: commands/harness.py
+#, python-brace-format
+msgid "agent.toml names driver {driver}: name the one driver the agent was built with ({drivers}), or pass --agent"
+msgstr "agent.toml 写的驱动是 {driver}：写上做这个智能体时用的那一个驱动（{drivers}），或者用 --agent 指定"
 
 #: commands/datasets.py
 msgid "all passed; pushing again…"
@@ -1935,10 +1945,6 @@ msgstr "管理本机模型连接，供云端 OpenCode 评测和进化复用"
 msgid "manage the workspace's harnesses and their versions"
 msgstr "管理工作区中的智能体配置与版本"
 
-#: commands/harness.py
-msgid "mark the harness portable: it runs on any driver"
-msgstr "标记为跨驱动通用（portable）"
-
 #: text.py
 #, python-brace-format
 msgid "mean score {mean} ({count} task)"
@@ -2123,20 +2129,16 @@ msgid "only a specific defect the review found can be waived"
 msgstr "只能豁免审题判定的具体缺陷"
 
 #: commands/agents.py
-msgid "only agents in this category"
-msgstr "按领域/分类过滤"
+msgid "only agents built with this driver"
+msgstr "只看用这个驱动做的智能体"
 
 #: commands/agents.py
-msgid "only agents that run on this driver"
-msgstr "按兼容驱动过滤"
+msgid "only agents in this category"
+msgstr "按领域/分类过滤"
 
 #: commands/trajectories.py
 msgid "only one of --choices and --words can read stdin"
 msgstr "--choices 和 --words 只能有一个从标准输入读"
-
-#: commands/agents.py
-msgid "only portable agents, which run on any driver"
-msgstr "仅显示跨驱动通用的智能体"
 
 #: commands/author.py
 msgid "only the comments not yet resolved"
@@ -2201,11 +2203,6 @@ msgstr "待检查"
 #: commands/author_review.py
 msgid "pick suggestions and submit them as comments that change the tasks"
 msgstr "选中建议并提交改题评论"
-
-#: commands/agents.py
-#, python-brace-format
-msgid "portable ({drivers})"
-msgstr "跨驱动（{drivers}）"
 
 #: commands/author.py
 msgid "preview one task's text"
@@ -2735,8 +2732,8 @@ msgid "the driver this version uses; defaults to the pulled version's, or for a 
 msgstr "这版用的驱动；不写时沿用拉取的那版，新建时按目录里的文件认（认不出要写）"
 
 #: commands/agents.py
-msgid "the driver to run it with (a portable agent takes any driver it lists)"
-msgstr "目标运行驱动（portable 智能体可任选兼容驱动）"
+msgid "the driver to run it with; defaults to the one the agent was built with"
+msgstr "用哪个驱动跑；默认用做这个智能体时用的驱动"
 
 #: commands/harness.py
 msgid "the driver, instead of the last version's"

@@ -33,9 +33,9 @@ class HarnessVersion:
         publication_id (None | str): The approval Molt recorded an `evolve` version for; null for the others.
         created_by (str):
         created_at (datetime.datetime):
-        portable (bool | Unset):
-        compatible_drivers (list[str] | Unset):
-        source_repo (None | str | Unset):
+        source_repo (None | str | Unset): Where a Git import (source git_import) came from, as the client that pushed it
+            reported it, or the public agent a clone (plaza_clone) copied it from; the service checks the form only, not
+            that the repository, ref or commit hold these files.
         source_ref (None | str | Unset):
         source_commit (None | str | Unset):
         source_subpath (None | str | Unset):
@@ -61,8 +61,6 @@ class HarnessVersion:
     publication_id: None | str
     created_by: str
     created_at: datetime.datetime
-    portable: bool | Unset = UNSET
-    compatible_drivers: list[str] | Unset = UNSET
     source_repo: None | str | Unset = UNSET
     source_ref: None | str | Unset = UNSET
     source_commit: None | str | Unset = UNSET
@@ -104,12 +102,6 @@ class HarnessVersion:
         created_by = self.created_by
 
         created_at = self.created_at.isoformat()
-
-        portable = self.portable
-
-        compatible_drivers: list[str] | Unset = UNSET
-        if not isinstance(self.compatible_drivers, Unset):
-            compatible_drivers = self.compatible_drivers
 
         source_repo: None | str | Unset
         if isinstance(self.source_repo, Unset):
@@ -186,10 +178,6 @@ class HarnessVersion:
                 "created_at": created_at,
             }
         )
-        if portable is not UNSET:
-            field_dict["portable"] = portable
-        if compatible_drivers is not UNSET:
-            field_dict["compatible_drivers"] = compatible_drivers
         if source_repo is not UNSET:
             field_dict["source_repo"] = source_repo
         if source_ref is not UNSET:
@@ -263,10 +251,6 @@ class HarnessVersion:
         created_by = d.pop("created_by")
 
         created_at = datetime.datetime.fromisoformat(d.pop("created_at"))
-
-        portable = d.pop("portable", UNSET)
-
-        compatible_drivers = cast(list[str], d.pop("compatible_drivers", UNSET))
 
         def _parse_source_repo(data: object) -> None | str | Unset:
             if data is None:
@@ -365,8 +349,6 @@ class HarnessVersion:
             publication_id=publication_id,
             created_by=created_by,
             created_at=created_at,
-            portable=portable,
-            compatible_drivers=compatible_drivers,
             source_repo=source_repo,
             source_ref=source_ref,
             source_commit=source_commit,

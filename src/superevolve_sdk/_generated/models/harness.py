@@ -28,10 +28,10 @@ class Harness:
         latest_sha256 (None | str):
         created_at (datetime.datetime):
         updated_at (datetime.datetime):
-        portable (bool | Unset):
-        compatible_drivers (list[str] | Unset):
         source (str | Unset):
-        source_repo (None | str | Unset):
+        source_repo (None | str | Unset): Where a Git import (source git_import) came from, as the client that pushed it
+            reported it, or the public agent a clone (plaza_clone) copied it from; the service checks the form only, not
+            that the repository, ref or commit hold these files.
         source_ref (None | str | Unset):
         source_commit (None | str | Unset):
         source_subpath (None | str | Unset):
@@ -48,8 +48,6 @@ class Harness:
     latest_sha256: None | str
     created_at: datetime.datetime
     updated_at: datetime.datetime
-    portable: bool | Unset = UNSET
-    compatible_drivers: list[str] | Unset = UNSET
     source: str | Unset = UNSET
     source_repo: None | str | Unset = UNSET
     source_ref: None | str | Unset = UNSET
@@ -77,12 +75,6 @@ class Harness:
         created_at = self.created_at.isoformat()
 
         updated_at = self.updated_at.isoformat()
-
-        portable = self.portable
-
-        compatible_drivers: list[str] | Unset = UNSET
-        if not isinstance(self.compatible_drivers, Unset):
-            compatible_drivers = self.compatible_drivers
 
         source = self.source
 
@@ -146,10 +138,6 @@ class Harness:
                 "updated_at": updated_at,
             }
         )
-        if portable is not UNSET:
-            field_dict["portable"] = portable
-        if compatible_drivers is not UNSET:
-            field_dict["compatible_drivers"] = compatible_drivers
         if source is not UNSET:
             field_dict["source"] = source
         if source_repo is not UNSET:
@@ -200,10 +188,6 @@ class Harness:
         created_at = datetime.datetime.fromisoformat(d.pop("created_at"))
 
         updated_at = datetime.datetime.fromisoformat(d.pop("updated_at"))
-
-        portable = d.pop("portable", UNSET)
-
-        compatible_drivers = cast(list[str], d.pop("compatible_drivers", UNSET))
 
         source = d.pop("source", UNSET)
 
@@ -289,8 +273,6 @@ class Harness:
             latest_sha256=latest_sha256,
             created_at=created_at,
             updated_at=updated_at,
-            portable=portable,
-            compatible_drivers=compatible_drivers,
             source=source,
             source_repo=source_repo,
             source_ref=source_ref,

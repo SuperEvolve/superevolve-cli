@@ -62,7 +62,6 @@ def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentP
     imp.add_argument("--subpath", default=".", help=_("the harness's directory in the repository; defaults to the repository's root"))
     imp.add_argument("--name", help=_("the harness name in the workspace; defaults to the directory's or the repository's name"))
     imp.add_argument("--agent", choices=tuple(models.StartEvalRunRequestAgentName), help=_("the driver; without it, told from agent.toml or the files"))
-    imp.add_argument("--portable", action="store_true", help=_("mark the harness portable: it runs on any driver"))
     imp.add_argument("-m", "--message", help=_("the version's message"))
     imp.set_defaults(handler=import_command)
     sync = sub.add_parser("sync", parents=[common], help=_("fetch the upstream Git repository's latest commit and save it as a new version"))
@@ -163,6 +162,7 @@ async def push_command(context: Context, args: argparse.Namespace) -> Result:
 
 
 _SAFE_SKILL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
+_DRIVERS = tuple(models.StartEvalRunRequestAgentName)
 _SLUG_BAD_RE = re.compile(r"[^a-z0-9._-]+")
 _COPY_IGNORE = shutil.ignore_patterns(".git", "__pycache__", ".DS_Store")
 # owner/repo, https://github.com/owner/repo or git@github.com:owner/repo (".git" optional), then @ref,
@@ -252,8 +252,17 @@ def _refuse_odd_links(repo_root: Path, directory: Path) -> None:
                     path=path.relative_to(repo_root)))
 
 
-def _materialize_agent_bundle(repo_root: Path, subpath: str, staging: Path) -> tuple[bool, str | None]:
-    """Copy subpath into staging, materialize declared shared skills, and infer portable/driver from agent.toml."""
+def _known_driver(declared: str | None) -> str | None:
+    """The driver agent.toml names, which must be one driver: an agent is the driver it was built with,
+    and the platform lists no driver it hasn't run."""
+    if declared is not None and declared not in _DRIVERS:
+        raise invalid_input(_("agent.toml names driver {driver}: name the one driver the agent was built with ({drivers}), or pass --agent")
+                            .format(driver=declared, drivers=", ".join(_DRIVERS)))
+    return declared
+
+
+def _materialize_agent_bundle(repo_root: Path, subpath: str, staging: Path) -> str | None:
+    """Copy subpath into staging, materialize declared shared skills, and return the driver agent.toml names, as written."""
     clean_sub = subpath.strip().strip("/")
     src_dir = repo_root if clean_sub in ("", ".") else repo_root / clean_sub
     # For sync the subpath comes from the service: it must stay in the checkout.
@@ -262,7 +271,6 @@ def _materialize_agent_bundle(repo_root: Path, subpath: str, staging: Path) -> t
     _refuse_odd_links(repo_root, src_dir)
     shutil.copytree(src_dir, staging, ignore=_COPY_IGNORE)
 
-    portable = False
     inferred_driver: str | None = None
     shared_skills: list[str] = []
 
@@ -272,10 +280,7 @@ def _materialize_agent_bundle(repo_root: Path, subpath: str, staging: Path) -> t
             cfg = tomllib.loads(agent_toml.read_text(encoding="utf-8"))
         except (tomllib.TOMLDecodeError, UnicodeDecodeError) as exc:
             raise invalid_input(_("agent.toml is not valid TOML: {error}").format(error=exc)) from exc
-        if cfg.get("driver") == "portable" or cfg.get("portable") is True:
-            portable = True
-            inferred_driver = cfg.get("default_driver")
-        elif isinstance(cfg.get("driver"), str) and cfg["driver"].strip():
+        if isinstance(cfg.get("driver"), str) and cfg["driver"].strip():
             inferred_driver = cfg["driver"].strip()
         if isinstance(cfg.get("uses_skills"), list):
             shared_skills.extend(str(x).strip() for x in cfg["uses_skills"] if isinstance(x, str) and x.strip())
@@ -300,7 +305,7 @@ def _materialize_agent_bundle(repo_root: Path, subpath: str, staging: Path) -> t
             _refuse_odd_links(repo_root, skill_src)
             shutil.copytree(skill_src, dst, ignore=_COPY_IGNORE)
 
-    return portable, inferred_driver
+    return inferred_driver
 
 
 async def import_command(context: Context, args: argparse.Namespace) -> Result:
@@ -311,15 +316,14 @@ async def import_command(context: Context, args: argparse.Namespace) -> Result:
         repo_dir = Path(tmp) / "repo"
         staging = Path(tmp) / "bundle"
         commit_sha, resolved_ref = _checkout_git_repo(clone_url, ref, repo_dir, context.environ)
-        inferred_portable, inferred_driver = _materialize_agent_bundle(repo_dir, subpath, staging)
-        portable = args.portable or inferred_portable
-        driver = args.agent or inferred_driver
+        declared = _materialize_agent_bundle(repo_dir, subpath, staging)
+        driver = args.agent or _known_driver(declared)
         message = args.message or f"Imported from {repo_label}@{commit_sha[:7]}"
         with packed(staging) as archive:
             async with context.client() as client:
                 row = await push_harness_version(
                     client, name, archive, base=None, agent=driver, message=message,
-                    portable=portable, source="git_import", source_repo=repo_label,
+                    source="git_import", source_repo=repo_label,
                     source_ref=resolved_ref, source_commit=commit_sha, source_subpath=subpath,
                 )
     done = (_("Imported {name}@v{version}  source: {source}  driver: {agent}") if row.created
@@ -346,15 +350,14 @@ async def sync_command(context: Context, args: argparse.Namespace) -> Result:
         repo_dir = Path(tmp) / "repo"
         staging = Path(tmp) / "bundle"
         commit_sha, resolved_ref = _checkout_git_repo(clone_url, ref, repo_dir, context.environ)
-        inferred_portable, inferred_driver = _materialize_agent_bundle(repo_dir, subpath, staging)
-        portable = bool(data.get("portable")) or inferred_portable
-        driver = args.agent or inferred_driver or str(entry.agent)
+        declared = _materialize_agent_bundle(repo_dir, subpath, staging)
+        driver = args.agent or _known_driver(declared) or str(entry.agent)
         message = args.message or f"Synced from {repo_label}@{commit_sha[:7]}"
         with packed(staging) as archive:
             async with context.client() as client:
                 row = await push_harness_version(
                     client, entry.name, archive, base=base, agent=driver, message=message,
-                    portable=portable, source="git_import", source_repo=repo_label,
+                    source="git_import", source_repo=repo_label,
                     source_ref=resolved_ref, source_commit=commit_sha, source_subpath=subpath,
                 )
     done = (_("Synced a new version {name}@v{version}  upstream: {source}") if row.created
