@@ -20,6 +20,7 @@ from ..errors import FAILED, INTEGRITY, REFUSED, UNAVAILABLE, USAGE, CliError, i
 from ..i18n import _, ngettext
 from ..output import Result, Table
 from .check import Checked, advice, await_check, package_tasks, run_check
+from .dataset_git import parse_git_source, read_benchmark_toml, shallow_checkout
 
 # BeginDatasetUploadRequest.name in the contract.
 DATASET_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{1,62}$")
@@ -59,6 +60,25 @@ def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentP
     remove.add_argument("--version", help=_("a version number, or latest for the latest version only"))
     remove.add_argument("--yes", action="store_true", help=_("accepted as before; se never asks for confirmation"))
     remove.set_defaults(handler=remove_command)
+    imp = dataset.add_parser("import", parents=[common], help="从 GitHub 仓库（公开或私有）或本地 Git 仓库导入评测集并记录版本溯源")
+    imp.add_argument("source", help="GitHub URL（支持 /tree/<ref>/<subpath>）、git@github.com:owner/repo、owner/repo 或本地 Git 路径")
+    imp.add_argument("--ref", help="指定分支、Tag 或 40 位 commit（默认仓库默认分支）")
+    imp.add_argument("--subpath", help="仓库内评测集所在子目录（默认根目录）")
+    imp.add_argument("--name", help="评测集名称（默认取 benchmark.toml 的 id 或目录/仓库名）")
+    imp.add_argument("--description", help="一句话说明（默认读 benchmark.toml）")
+    imp.add_argument("--runtime", help="默认沙箱运行时（se runtimes）")
+    imp.add_argument("--auto-split", metavar="SPLIT=RATIO,...", help="没有 splits.json 时按比例切分，如 train=0.6,dev=0.2,test=0.2")
+    imp.add_argument("--stratify", metavar="FIELD,...", help="分层字段（和 --auto-split 一起用）")
+    imp.add_argument("--seed", type=int, help="切分随机种子（和 --auto-split 一起用）")
+    imp.add_argument("--version", dest="version_tag", help="指定不可变版本标签（如 v1.0.0）")
+    imp.add_argument("-m", "--message", dest="commit_message", default="", help="本次版本变更说明")
+    imp.set_defaults(handler=import_command)
+    sync = dataset.add_parser("sync", parents=[common], help="检查已导入评测集的上游 Git 仓库更新，有新提交则登记新版本")
+    sync.add_argument("name", help="工作区中已导入的评测集名称")
+    sync.add_argument("--ref", help="覆盖上游分支或 Tag（默认沿用导入时记录的 source_ref）")
+    sync.add_argument("--version", dest="version_tag", help="为新版本指定不可变标签（省略时自动递增）")
+    sync.add_argument("-m", "--message", dest="commit_message", default="", help="本次版本变更说明")
+    sync.set_defaults(handler=sync_command)
 
     bench = subcommands.add_parser("bench", parents=[common], help=_("list the benchmarks you can use, their tasks and task details (--json / --jsonl give the full records)"))
     bench.add_argument("name", nargs="?", help=_("a benchmark name or version id; leave it out to list every benchmark you can use"))
@@ -201,6 +221,132 @@ async def push_command(context: Context, args: argparse.Namespace) -> Result:
         if base is not None:
             _write_base(directory, name, result_ver.version, result_ver.workspace_id)
     return pushed
+
+
+async def _upload_checked_out_dir(
+    context: Context,
+    target: Path,
+    *,
+    name: str,
+    options: dict[str, Any],
+) -> Result:
+    started = time.monotonic()
+
+    def report(step: UploadProgress) -> None:
+        if step.phase == "hashing" and step.done == step.total:
+            context.out.progress(f"计算校验值完成（共 {text.size(step.total)}）")
+        elif step.phase == "sending" and step.total:
+            context.out.progress(f"上传中 {step.done}/{step.total} 片（已用 {time.monotonic() - started:.0f} 秒）")
+        elif step.phase == "checking":
+            context.out.progress("服务端正在校验和登记……")
+
+    context.out.progress("正在打包……")
+    with packed(target) as package, while_waiting("再运行同一条 se dataset import/sync 命令接着来：服务端已收到的分片不会重传"):
+        async with context.client() as client:
+            upload = await upload_dataset(
+                client,
+                package,
+                name=name,
+                options=options,
+                on_progress=report,
+                poll_interval=context.poll,
+                patience=context.patience,
+            )
+    return _pushed(upload, name)
+
+
+async def import_command(context: Context, args: argparse.Namespace) -> Result:
+    source = parse_git_source(args.source, ref_override=args.ref, subpath_override=args.subpath)
+    with tempfile.TemporaryDirectory(prefix="se-git-import-") as tmp:
+        checkout_dir = Path(tmp) / "repo"
+        context.out.progress(f"正在拉取 {source.repo}" + (f"@{source.ref}" if source.ref else "") + "……")
+        commit_sha, resolved_ref = shallow_checkout(source, checkout_dir)
+        target = checkout_dir if source.subpath == "." else checkout_dir / source.subpath
+        if not target.is_dir():
+            raise invalid_input(f"仓库中不存在子目录：{source.subpath}")
+        display_meta, manifest_desc, manifest_id = read_benchmark_toml(target)
+        name = args.name or manifest_id or source.default_name
+        if not DATASET_NAME.match(name):
+            raise invalid_input(f"评测集名字 {name} 不合规：小写字母、数字和连字符，2 到 63 个字符，请用 --name 指定")
+        options = _options(args)
+        if "description" not in options and manifest_desc:
+            options["description"] = manifest_desc
+        version_tag = getattr(args, "version_tag", None)
+        commit_message = (getattr(args, "commit_message", "") or "").strip()
+        if version_tag:
+            options["version_tag"] = version_tag
+        if commit_message:
+            options["commit_message"] = commit_message
+        options["commit_sha"] = commit_sha
+        options["source_repo"] = source.repo
+        options["source_ref"] = resolved_ref
+        options["source_subpath"] = source.subpath
+        if display_meta:
+            options["display_metadata"] = display_meta
+        result = await _upload_checked_out_dir(context, target, name=name, options=options)
+        if isinstance(result.data, dict):
+            result.data["source"] = {
+                "repo": source.repo,
+                "ref": resolved_ref,
+                "commit": commit_sha,
+                "subpath": source.subpath,
+            }
+        return result
+
+
+async def sync_command(context: Context, args: argparse.Namespace) -> Result:
+    async with context.client() as client:
+        catalog = await client.get("/v1/benchmarks", model=None)
+    items = catalog.get("benchmarks", []) if isinstance(catalog, dict) else []
+    matched = next((item for item in items if isinstance(item, dict) and item.get("name") == args.name and item.get("owner") != "builtin"), None)
+    if matched is None:
+        raise invalid_input(f"工作区中未找到评测集 {args.name}；先用 se dataset import 导入")
+    source_info = matched.get("source")
+    if not isinstance(source_info, dict) or not source_info.get("repo"):
+        raise invalid_input(f"评测集 {args.name} 没有记录上游 Git 来源，无法 sync；请先用 se dataset import 重新导入")
+
+    repo = str(source_info["repo"])
+    ref = args.ref or (source_info.get("ref") if isinstance(source_info.get("ref"), str) else None)
+    subpath = source_info.get("subpath") if isinstance(source_info.get("subpath"), str) else "."
+    previous_commit = source_info.get("commit") if isinstance(source_info.get("commit"), str) else None
+    source = parse_git_source(repo, ref_override=ref, subpath_override=subpath)
+
+    with tempfile.TemporaryDirectory(prefix="se-git-sync-") as tmp:
+        checkout_dir = Path(tmp) / "repo"
+        context.out.progress(f"正在检查上游 {source.repo}" + (f"@{source.ref}" if source.ref else "") + "……")
+        commit_sha, resolved_ref = shallow_checkout(source, checkout_dir)
+        if previous_commit and commit_sha == previous_commit:
+            return Result(
+                data={"name": args.name, "synced": False, "up_to_date": True, "commit": commit_sha, "source": source_info},
+                lines=[f"评测集 {args.name} 已是最新（{commit_sha[:12]}），无需同步"],
+                brief=commit_sha,
+            )
+        target = checkout_dir if source.subpath == "." else checkout_dir / source.subpath
+        if not target.is_dir():
+            raise invalid_input(f"上游仓库中不存在子目录：{source.subpath}")
+        display_meta, manifest_desc, _ = read_benchmark_toml(target)
+        options: dict[str, Any] = {
+            "commit_sha": commit_sha,
+            "source_repo": source.repo,
+            "source_ref": resolved_ref,
+            "source_subpath": source.subpath,
+        }
+        if manifest_desc:
+            options["description"] = manifest_desc
+        elif isinstance(matched.get("description"), str) and matched["description"]:
+            options["description"] = matched["description"]
+        if args.version_tag:
+            options["version_tag"] = args.version_tag
+        if args.commit_message and args.commit_message.strip():
+            options["commit_message"] = args.commit_message.strip()
+        if display_meta:
+            options["display_metadata"] = display_meta
+        result = await _upload_checked_out_dir(context, target, name=args.name, options=options)
+        if isinstance(result.data, dict):
+            result.data["synced"] = True
+            result.data["previous_commit"] = previous_commit
+            result.data["commit"] = commit_sha
+        return result
 
 
 def _named(upload: models.DatasetUpload) -> list[models.InvalidTask]:
