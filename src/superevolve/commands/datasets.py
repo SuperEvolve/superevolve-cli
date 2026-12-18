@@ -9,6 +9,7 @@ import shutil
 import tarfile
 import tempfile
 import time
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -20,7 +21,7 @@ from ..errors import FAILED, INTEGRITY, REFUSED, UNAVAILABLE, USAGE, CliError, i
 from ..i18n import _, ngettext
 from ..output import Result, Table
 from .check import Checked, advice, await_check, package_tasks, run_check
-from .dataset_git import parse_git_source, read_benchmark_toml, shallow_checkout
+from .dataset_git import benchmark_dir, import_source, parse_git_source, read_benchmark_toml, shallow_checkout
 
 # BeginDatasetUploadRequest.name in the contract.
 DATASET_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{1,62}$")
@@ -76,6 +77,11 @@ def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentP
     sync = dataset.add_parser("sync", parents=[common], help=_("check the upstream Git repository of an imported benchmark, and register a new version when it has a new commit"))
     sync.add_argument("name", help=_("the name of a benchmark imported into this workspace"))
     sync.add_argument("--ref", help=_("the upstream branch or tag; defaults to the source_ref recorded at import"))
+    # The service answers the runtime with the benchmark but not the ratios it was split by: a benchmark
+    # split by ratios is synced only with them given again (_refuse_lost_ratios).
+    sync.add_argument("--auto-split", metavar="SPLIT=RATIO,...", help=_("without splits.json, split new tasks by these ratios; give the ones the benchmark was split by, which the service does not return"))
+    sync.add_argument("--stratify", metavar="FIELD,...", help=_("task.toml [metadata] fields to stratify by, comma-separated (with --auto-split)"))
+    sync.add_argument("--seed", type=int, help=_("the random seed for splitting (with --auto-split; the service picks one by default)"))
     sync.add_argument("--version", dest="version_tag", help=_("an immutable version tag (e.g. v0.1, v0.2-smoke, v1.0); counts up by itself when left out"))
     sync.add_argument("-m", "--message", dest="commit_message", default="", help=_("what changed in this version"))
     sync.set_defaults(handler=sync_command)
@@ -110,6 +116,20 @@ def _ratios(value: str) -> dict[str, float]:
     return ratios
 
 
+def _split_options(args: argparse.Namespace) -> dict[str, Any]:
+    """auto_split from --auto-split, --stratify and --seed; nothing without --auto-split."""
+    if args.auto_split is None:
+        if args.stratify is not None or args.seed is not None:
+            raise usage(_("--stratify and --seed go with --auto-split"))
+        return {}
+    auto: dict[str, Any] = {"ratios": _ratios(args.auto_split)}
+    if args.seed is not None:
+        auto["seed"] = args.seed
+    if args.stratify is not None:
+        auto["stratify"] = [field.strip() for field in args.stratify.split(",") if field.strip()]
+    return {"auto_split": auto}
+
+
 def _options(args: argparse.Namespace) -> dict[str, Any]:
     options: dict[str, Any] = {}
     if args.description is not None:
@@ -119,17 +139,7 @@ def _options(args: argparse.Namespace) -> dict[str, Any]:
         if "@" in args.runtime:
             raise usage(_("--runtime takes a runtime se runtimes lists. Leave it out and put the environment version in the authoring requirements or the task's environment/se-environment.json."))
         options["runtime"] = args.runtime
-    if args.auto_split is None:
-        if args.stratify is not None or args.seed is not None:
-            raise usage(_("--stratify and --seed go with --auto-split"))
-        return options
-    auto: dict[str, Any] = {"ratios": _ratios(args.auto_split)}
-    if args.seed is not None:
-        auto["seed"] = args.seed
-    if args.stratify is not None:
-        auto["stratify"] = [field.strip() for field in args.stratify.split(",") if field.strip()]
-    options["auto_split"] = auto
-    return options
+    return {**options, **_split_options(args)}
 
 
 def version_line(version: models.DatasetVersion) -> list[str]:
@@ -229,7 +239,7 @@ async def _upload_checked_out_dir(
     *,
     name: str,
     options: dict[str, Any],
-) -> Result:
+) -> models.DatasetUpload:
     started = time.monotonic()
 
     def report(step: UploadProgress) -> None:
@@ -243,7 +253,7 @@ async def _upload_checked_out_dir(
     context.out.progress(_("packing…"))
     with packed(target) as package, while_waiting(_("run the same se dataset import/sync again to go on: parts the service has are not sent again")):
         async with context.client() as client:
-            upload = await upload_dataset(
+            return await upload_dataset(
                 client,
                 package,
                 name=name,
@@ -252,101 +262,100 @@ async def _upload_checked_out_dir(
                 poll_interval=context.poll,
                 patience=context.patience,
             )
-    return _pushed(upload, name)
+
+
+def _source_options(source: models.BenchmarkSource | None, commit: str, display: models.BenchmarkDisplayMetadata | None) -> dict[str, Any]:
+    """The begin request's provenance: the commit, the Git source (all of repo, ref and subpath, or
+    none) and the plaza metadata."""
+    options: dict[str, Any] = {"commit_sha": commit}
+    if source is not None:
+        options |= {"source_repo": source.repo, "source_ref": source.ref, "source_subpath": source.subpath}
+    if display is not None:
+        options["display_metadata"] = display.to_dict()
+    return options
+
+
+def _version_options(args: argparse.Namespace) -> dict[str, Any]:
+    options: dict[str, Any] = {"version_tag": args.version_tag} if args.version_tag else {}
+    message = args.commit_message.strip()
+    return options | ({"commit_message": message} if message else {})
 
 
 async def import_command(context: Context, args: argparse.Namespace) -> Result:
-    source = parse_git_source(args.source, ref_override=args.ref, subpath_override=args.subpath)
+    source = import_source(args.source, cwd=context.cwd, ref_override=args.ref, subpath_override=args.subpath)
+    options = _options(args) | _version_options(args)
     with tempfile.TemporaryDirectory(prefix="se-git-import-") as tmp:
-        checkout_dir = Path(tmp) / "repo"
-        context.out.progress(_("fetching {source}…").format(source=f"{source.repo}@{source.ref}" if source.ref else source.repo))
-        commit_sha, resolved_ref = shallow_checkout(source, checkout_dir)
-        target = checkout_dir if source.subpath == "." else checkout_dir / source.subpath
-        if not target.is_dir():
-            raise invalid_input(_("the repository has no directory {subpath}: name the benchmark's directory with --subpath").format(subpath=source.subpath))
-        display_meta, manifest_desc, manifest_id = read_benchmark_toml(target)
+        checkout = Path(tmp) / "repo"
+        context.out.progress(_("fetching {source}…").format(source=source.label))
+        commit, ref = shallow_checkout(source, checkout, context.environ)
+        target = benchmark_dir(checkout, source.subpath, _("the repository has no directory {subpath}: name the benchmark's directory with --subpath").format(subpath=source.subpath))
+        display, manifest_desc, manifest_id = read_benchmark_toml(target)
         name = args.name or manifest_id or source.default_name
         if not DATASET_NAME.match(name):
             raise invalid_input(_("{name} cannot be a benchmark name: use 2 to 63 lowercase letters, digits and hyphens, and choose another with --name").format(name=name))
-        options = _options(args)
-        if "description" not in options and manifest_desc:
-            options["description"] = manifest_desc
-        version_tag = getattr(args, "version_tag", None)
-        commit_message = (getattr(args, "commit_message", "") or "").strip()
-        if version_tag:
-            options["version_tag"] = version_tag
-        if commit_message:
-            options["commit_message"] = commit_message
-        options["commit_sha"] = commit_sha
-        options["source_repo"] = source.repo
-        options["source_ref"] = resolved_ref
-        options["source_subpath"] = source.subpath
-        if display_meta:
-            options["display_metadata"] = display_meta
-        result = await _upload_checked_out_dir(context, target, name=name, options=options)
-        if isinstance(result.data, dict):
-            result.data["source"] = {
-                "repo": source.repo,
-                "ref": resolved_ref,
-                "commit": commit_sha,
-                "subpath": source.subpath,
-            }
-        return result
+        recorded = None if source.repo is None else models.BenchmarkSource(repo=source.repo, ref=ref, commit=commit, subpath=source.subpath)
+        description = {"description": manifest_desc} if manifest_desc and "description" not in options else {}
+        upload = await _upload_checked_out_dir(context, target, name=name, options=options | description | _source_options(recorded, commit, display))
+    pushed = _pushed(upload, name)
+    lines = pushed.lines
+    if recorded is None and pushed.exit_code == 0:
+        lines = [*lines, _("{source} is a local repository, so no source is recorded and se dataset sync cannot follow it: import from GitHub to sync").format(source=source.clone_url)]
+    return replace(pushed, data={**pushed.data, "commit": commit, "source": None if recorded is None else recorded.to_dict()}, lines=lines)
+
+
+async def _refuse_lost_ratios(context: Context, benchmark: models.Benchmark) -> None:
+    """The catalog answers a benchmark's runtime but not the ratios its version was split by, and
+    without them the service splits new tasks by its default: when the latest version was split by
+    ratios, a sync needs them given again."""
+    async with context.client() as client:
+        dataset = await client.get("/v1/datasets/{name}", path={"name": benchmark.name}, model=models.Dataset)
+    latest = max(dataset.versions, key=lambda item: item.version)
+    if latest.split_source == "auto":
+        raise usage(_("version {version} of {name} was split by ratios, which the service does not return: give them again with --auto-split (and --stratify and --seed, if they were given)").format(version=latest.version, name=benchmark.name))
 
 
 async def sync_command(context: Context, args: argparse.Namespace) -> Result:
+    split = _split_options(args)
     async with context.client() as client:
-        catalog = await client.get("/v1/benchmarks", model=None)
-    items = catalog.get("benchmarks", []) if isinstance(catalog, dict) else []
-    matched = next((item for item in items if isinstance(item, dict) and item.get("name") == args.name and item.get("owner") != "builtin"), None)
+        catalog = await client.get("/v1/benchmarks", model=models.ListBenchmarksResponse200)
+    matched = next((item for item in catalog.benchmarks if item.name == args.name and item.owner != "builtin"), None)
     if matched is None:
         raise invalid_input(_("this workspace has no benchmark {name}: import it first with se dataset import").format(name=args.name))
-    source_info = matched.get("source")
-    if not isinstance(source_info, dict) or not source_info.get("repo"):
-        raise invalid_input(_("benchmark {name} has no Git source recorded, so it cannot be synced: import it again with se dataset import").format(name=args.name))
-
-    repo = str(source_info["repo"])
-    ref = args.ref or (source_info.get("ref") if isinstance(source_info.get("ref"), str) else None)
-    subpath = source_info.get("subpath") if isinstance(source_info.get("subpath"), str) else "."
-    previous_commit = source_info.get("commit") if isinstance(source_info.get("commit"), str) else None
-    source = parse_git_source(repo, ref_override=ref, subpath_override=subpath)
+    recorded = matched.source
+    if not isinstance(recorded, models.BenchmarkSource):
+        raise invalid_input(_("benchmark {name} has no Git source recorded, so it cannot be synced: import it from a GitHub repository with se dataset import").format(name=args.name))
+    try:
+        source = parse_git_source(recorded.repo, ref_override=args.ref or recorded.ref, subpath_override=recorded.subpath)
+    except CliError as error:
+        raise invalid_input(_("benchmark {name} records a source se cannot fetch ({repo}, directory {subpath}): import it again from GitHub with se dataset import").format(
+            name=args.name, repo=recorded.repo, subpath=recorded.subpath)) from error
 
     with tempfile.TemporaryDirectory(prefix="se-git-sync-") as tmp:
-        checkout_dir = Path(tmp) / "repo"
-        context.out.progress(_("checking upstream {source}…").format(source=f"{source.repo}@{source.ref}" if source.ref else source.repo))
-        commit_sha, resolved_ref = shallow_checkout(source, checkout_dir)
-        if previous_commit and commit_sha == previous_commit:
+        checkout = Path(tmp) / "repo"
+        context.out.progress(_("checking upstream {source}…").format(source=source.label))
+        commit, ref = shallow_checkout(source, checkout, context.environ)
+        if commit == recorded.commit:
             return Result(
-                data={"name": args.name, "synced": False, "up_to_date": True, "commit": commit_sha, "source": source_info},
-                lines=[_("Benchmark {name} is up to date ({commit}); nothing to sync").format(name=args.name, commit=commit_sha[:12])],
-                brief=commit_sha,
+                data={"name": args.name, "synced": False, "up_to_date": True, "commit": commit, "source": recorded.to_dict()},
+                lines=[_("Benchmark {name} is up to date ({commit}); nothing to sync").format(name=args.name, commit=commit[:12])],
+                brief=commit,
             )
-        target = checkout_dir if source.subpath == "." else checkout_dir / source.subpath
-        if not target.is_dir():
-            raise invalid_input(_("the upstream repository no longer has directory {subpath}: import it again with se dataset import --subpath").format(subpath=source.subpath))
-        display_meta, manifest_desc, _manifest_id = read_benchmark_toml(target)
-        options: dict[str, Any] = {
-            "commit_sha": commit_sha,
-            "source_repo": source.repo,
-            "source_ref": resolved_ref,
-            "source_subpath": source.subpath,
-        }
-        if manifest_desc:
-            options["description"] = manifest_desc
-        elif isinstance(matched.get("description"), str) and matched["description"]:
-            options["description"] = matched["description"]
-        if args.version_tag:
-            options["version_tag"] = args.version_tag
-        if args.commit_message and args.commit_message.strip():
-            options["commit_message"] = args.commit_message.strip()
-        if display_meta:
-            options["display_metadata"] = display_meta
-        result = await _upload_checked_out_dir(context, target, name=args.name, options=options)
-        if isinstance(result.data, dict):
-            result.data["synced"] = True
-            result.data["previous_commit"] = previous_commit
-            result.data["commit"] = commit_sha
-        return result
+        target = benchmark_dir(checkout, source.subpath, _("the upstream repository no longer has directory {subpath}: import it again with se dataset import --subpath").format(subpath=source.subpath))
+        display, manifest_desc, _manifest_id = read_benchmark_toml(target)
+        if not split:
+            await _refuse_lost_ratios(context, matched)
+        fetched = models.BenchmarkSource(repo=recorded.repo, ref=ref, commit=commit, subpath=source.subpath)
+        # What the benchmark was registered with carries over: its runtime, and its description unless
+        # the upstream benchmark.toml now gives one.
+        kept = {"description": manifest_desc or matched.description} | ({"runtime": matched.runtime} if matched.runtime is not None else {})
+        options = kept | split | _version_options(args) | _source_options(fetched, commit, display)
+        upload = await _upload_checked_out_dir(context, target, name=args.name, options=options)
+    pushed = _pushed(upload, args.name)
+    # Content the service already has is not registered again, and its version keeps the commit it
+    # was registered with: nothing was synced.
+    synced = upload.state == "ready" and upload.already_registered is not True
+    return replace(pushed, data={**pushed.data, "synced": synced, "previous_commit": recorded.commit, "commit": commit,
+                                 "source": (fetched if synced else recorded).to_dict()})
 
 
 def _named(upload: models.DatasetUpload) -> list[models.InvalidTask]:

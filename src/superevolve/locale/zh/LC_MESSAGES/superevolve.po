@@ -1366,8 +1366,8 @@ msgstr "评测集 {benchmark} 上有 {count} 个叫 {name} 的进化项目，用
 
 #: commands/datasets.py
 #, python-brace-format
-msgid "benchmark {name} has no Git source recorded, so it cannot be synced: import it again with se dataset import"
-msgstr "评测集 {name} 没有记录上游 Git 来源，无法 sync；请先用 se dataset import 重新导入"
+msgid "benchmark {name} has no Git source recorded, so it cannot be synced: import it from a GitHub repository with se dataset import"
+msgstr "评测集 {name} 没有记录上游 Git 来源，无法 sync；请用 se dataset import 从 GitHub 仓库导入"
 
 #: commands/evolve.py
 #, python-brace-format
@@ -1379,6 +1379,11 @@ msgstr[0] "评测集 {name} 缺 {splits} 切分或其中没有题；进化要 tr
 #, python-brace-format
 msgid "benchmark {name} holds out {splits}; an evolution needs {split} held out and nothing else"
 msgstr "评测集 {name} 留出的是 {splits}；进化要只留出 {split}"
+
+#: commands/datasets.py
+#, python-brace-format
+msgid "benchmark {name} records a source se cannot fetch ({repo}, directory {subpath}): import it again from GitHub with se dataset import"
+msgstr "评测集 {name} 记录的来源 se 无法拉取（{repo}，目录 {subpath}）：请用 se dataset import 从 GitHub 重新导入"
 
 #: commands/author.py
 msgid "binary file"
@@ -1412,11 +1417,6 @@ msgstr "读不了（{error}）"
 #: commands/bridge.py
 msgid "cannot check the OpenCode harness package for credentials"
 msgstr "无法检查 OpenCode 配置包"
-
-#: commands/dataset_git.py
-#, python-brace-format
-msgid "cannot fetch the Git repository: {detail}"
-msgstr "拉取 Git 仓库失败：{detail}"
 
 #: commands/datasets.py
 #, python-brace-format
@@ -1675,6 +1675,15 @@ msgstr "custom 驱动的包内 ACP 脚本相对路径"
 #, python-brace-format
 msgid "git gave {output} for the commit, which is not a 40-character commit hash"
 msgstr "解析提交哈希失败：git 给出的 {output} 不是 40 位提交哈希"
+
+#: commands/dataset_git.py
+msgid "git is not installed: install it, then try again"
+msgstr "没有安装 git：请先安装再重试"
+
+#: commands/dataset_git.py
+#, python-brace-format
+msgid "git {command} failed: {error}"
+msgstr "git {command} 失败: {error}"
 
 #: commands/evolve.py
 msgid "give --benchmark and --name (or --scenario for an existing scenario)"
@@ -3113,6 +3122,11 @@ msgstr "已登记第 {version} 版，但没能写 {path}：{error}。下次推�
 
 #: commands/datasets.py
 #, python-brace-format
+msgid "version {version} of {name} was split by ratios, which the service does not return: give them again with --auto-split (and --stratify and --seed, if they were given)"
+msgstr "{name} 的版本 {version} 是按比例切分的，服务端不返回这些比例：请用 --auto-split 再给一次（当时给过 --stratify、--seed 的也一并给出）"
+
+#: commands/datasets.py
+#, python-brace-format
 msgid "v{version}"
 msgstr "第 {version} 版"
 
@@ -3173,6 +3187,10 @@ msgstr "为什么驳回"
 #: commands/datasets.py
 msgid "without splits.json, split by these ratios, e.g. train=0.6,dev=0.2,test=0.2"
 msgstr "没有 splits.json 时按比例切分，如 train=0.6,dev=0.2,test=0.2"
+
+#: commands/datasets.py
+msgid "without splits.json, split new tasks by these ratios; give the ones the benchmark was split by, which the service does not return"
+msgstr "没有 splits.json 时，新题按这些比例切分；请给出评测集原来的切分比例，服务端不返回它们"
 
 #: commands/check.py
 msgid "write an example task that passes se check as it is"
@@ -3541,6 +3559,21 @@ msgstr "{path} 已有文件，请指定空目录"
 msgid "{path} was not written by se dataset pull: to push back to the benchmark it came from, pull again; to save a new benchmark, delete it and name one with --name"
 msgstr "{path} 不是 se dataset pull 写的；要推回原评测集就重新拉；要另存成新评测集，删掉它再用 --name 起个新名字"
 
+#: commands/dataset_git.py
+#, python-brace-format
+msgid "{path}: homepage must be an http or https URL"
+msgstr "{path}：homepage 必须是 http 或 https 地址"
+
+#: commands/dataset_git.py
+#, python-brace-format
+msgid "{path}: {key} must be a list of non-empty texts"
+msgstr "{path}：{key} 必须是由非空文本组成的列表"
+
+#: commands/dataset_git.py
+#, python-brace-format
+msgid "{path}: {key} must be non-empty text"
+msgstr "{path}：{key} 必须是非空文本"
+
 #: commands/tools.py
 #, python-brace-format
 msgid "{price} per call, at most {cap} for one call"
@@ -3551,6 +3584,11 @@ msgstr "每次 {price}  单次上限 {cap}"
 msgid "{ready}/{target} task written"
 msgid_plural "{ready}/{target} tasks written"
 msgstr[0] "已写 {ready}/{target} 道"
+
+#: commands/datasets.py
+#, python-brace-format
+msgid "{source} is a local repository, so no source is recorded and se dataset sync cannot follow it: import from GitHub to sync"
+msgstr "{source} 是本地仓库，不记录来源，se dataset sync 无法跟进它：要同步，请从 GitHub 导入"
 
 #: commands/dataset_git.py
 #, python-brace-format
@@ -3566,6 +3604,11 @@ msgstr "无法解析仓库地址：{source}，请写成 https://<host>/<owner>/<
 #, python-brace-format
 msgid "{status} (reused)"
 msgstr "{status}(沿用)"
+
+#: commands/dataset_git.py
+#, python-brace-format
+msgid "{subpath} in the repository links out of it or into .git: name a directory of the repository itself"
+msgstr "仓库中的 {subpath} 链接到了仓库之外或 .git 里：请指定仓库自身的目录"
 
 #: commands/accept_install.py
 #, python-brace-format
