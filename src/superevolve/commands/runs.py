@@ -1,0 +1,383 @@
+"""se run, status, trials, tasks, cancel and candidate upload: evaluation runs of a benchmark split."""
+
+from __future__ import annotations
+
+import argparse
+import fnmatch
+import json
+import re
+import time
+from contextlib import AbstractContextManager, nullcontext
+from pathlib import Path
+from typing import Any
+
+from superevolve_sdk import (
+    ApiError,
+    Client,
+    models,
+    upload_harness_candidate,
+    wait_for_eval_run,
+)
+
+from .. import text
+from ..context import Context, packed
+from ..errors import FAILED, REFUSED, CliError, invalid_input, usage, while_waiting
+from ..i18n import _, ngettext
+from ..output import Result, Table
+from . import files, positive
+
+ENDED_BADLY = ("failed", "cancelled")
+
+
+def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentParser) -> None:
+    run = subcommands.add_parser("run", parents=[common], help=_("start an evaluation run; by default, wait until it finishes"), description=_(
+        "Runs one split of a benchmark. nop does nothing, oracle runs the reference solution, agent has the chosen driver work the tasks."))
+    run.add_argument("benchmark", metavar="BENCHMARK[@VERSION]", help=_("the benchmark's name; add @<version> for a version, otherwise the latest is used"))
+    run.add_argument("-s", "--split", help=_("the split: train, dev, test, ...; required when the benchmark has more than one split"))
+    run.add_argument("-t", "--type", choices=("nop", "oracle", "agent"), default=None, help=_("the run type: nop by default, agent when -m is a bridge/<model>"))
+    run.add_argument("--entrypoint", help=_("for the custom driver: the path of the ACP script inside the package"))
+    run.add_argument("--agent", choices=tuple(models.StartEvalRunRequestAgentName), help=_(
+        "the driver for -t agent; when omitted: with --harness, the harness's own driver (an uploaded directory is recognized by its files), "
+        "otherwise dsh. claude and codex need a Dockerfile in the task"))
+    run.add_argument("-m", "--model", help=_("the model under test; write bridge/<model id> to use a bridge from this computer"))
+    run.add_argument("--harness", metavar="HARNESS", help=_(
+        "an existing directory is uploaded as a candidate first; anything else is a harness in the workspace (NAME or NAME@vN) "
+        "or a candidate id, which the service resolves"))
+    run.add_argument("-n", "--concurrency", type=positive, help=_("how many tasks run at once; defaults to 3 with a platform model, 1 with your own model"))
+    run.add_argument("-k", "--attempts", type=positive, default=1, help=_("how many times each task runs; defaults to 1"))
+    run.add_argument("--tasks", nargs="+", metavar="TASK", help=_("run only these tasks; * ? [...] patterns work; all must be in the chosen split"))
+    run.add_argument("-l", "--limit", type=positive, help=_("take only the first N tasks of the split, in its fixed order"))
+    run.add_argument("--runtime", help=_("the sandbox runtime (see se runtimes)"))
+    run.add_argument("--ak", action="append", default=[], metavar="KEY=VALUE", help=_(
+        "a driver argument. deadline_sec is the time limit per task, in seconds. On train only, trial_tool takes a JSON object "
+        "naming one tool and its cap in micro-credits per trial (0 allows free calls only)"))
+    run.add_argument("--verifier-env", action="append", default=[], metavar="KEY=VALUE", help=_("an environment variable for the verifier script; may be given more than once"))
+    run.add_argument("--no-wait", action="store_true", help=_("return once submitted; the run goes on in the cloud"))
+    run.add_argument("--dry-run", action="store_true", help=_("check the benchmark, split and tasks and say how many trials it would make, without submitting"))
+    run.set_defaults(handler=run_command)
+
+    status = subcommands.add_parser("status", parents=[common], help=_("show a run's state, progress and scores"))
+    status.add_argument("run_id")
+    status.add_argument("--watch", action="store_true", help=_("keep refreshing until it ends"))
+    status.set_defaults(handler=status_command)
+    trials = subcommands.add_parser("trials", parents=[common], help=_("show each task's score and error type (a held-out split gives the total only)"))
+    trials.add_argument("run_id")
+    trials.set_defaults(handler=trials_command)
+    tasks = subcommands.add_parser("tasks", parents=[common], help=_("list the runs you started, newest first"))
+    tasks.add_argument("-l", "--limit", type=positive, default=20, help=_("list at most this many; defaults to 20"))
+    tasks.set_defaults(handler=tasks_command)
+    cancel = subcommands.add_parser("cancel", parents=[common], help=_("cancel a run; what it already used is still charged"))
+    cancel.add_argument("run_id")
+    cancel.set_defaults(handler=cancel_command)
+    files.register(subcommands, common)
+
+
+def pairs(values: list[str], flag: str, typed: bool) -> dict[str, Any]:
+    """KEY=VALUE pairs; with `typed`, a value that reads as JSON (a number, true) is taken as that."""
+    found: dict[str, Any] = {}
+    for item in values:
+        key, sep, value = item.partition("=")
+        if not sep or not key:
+            raise usage(_("{flag} {item}: write it as KEY=VALUE").format(flag=flag, item=item))
+        if typed:
+            try:
+                found[key] = json.loads(value)
+            except ValueError:
+                found[key] = value
+        else:
+            found[key] = value
+    return found
+
+
+def request_of(args: argparse.Namespace) -> dict[str, Any]:
+    bridged = bool(args.model and args.model.startswith("bridge/"))
+    if bridged and (args.type not in (None, "agent") or args.agent not in (None, "opencode")):
+        raise usage(_("your own model (bridge/) can only be used by the opencode driver"))
+    args.type = args.type or ("agent" if bridged else "nop")
+    args.concurrency = args.concurrency or (1 if bridged else 3)
+    if bridged:
+        args.agent = "opencode"
+    name, _sep, version = args.benchmark.rpartition("@") if "@" in args.benchmark else (args.benchmark, "", "")
+    if not name:
+        raise usage(_("{benchmark}: write it as <benchmark> or <benchmark>@<version>").format(benchmark=args.benchmark))
+    benchmark: dict[str, Any] = {"name": name}
+    if version:
+        benchmark["version"] = int(version) if version.isdigit() else version
+    if args.split is not None:
+        benchmark["split"] = args.split
+    body: dict[str, Any] = {"type": args.type, "benchmark": benchmark, "concurrency": args.concurrency, "attempts": args.attempts}
+    if args.tasks:
+        body["tasks"] = args.tasks
+    if args.limit is not None:
+        body["limit"] = args.limit
+    if args.runtime is not None:
+        body["sandbox"] = {"runtime": args.runtime}
+    if args.verifier_env:
+        body["verifier_env"] = pairs(args.verifier_env, "--verifier-env", typed=False)
+    if args.type == "agent":
+        # With --harness and no --agent, the harness says which: a named version is for one (the
+        # service runs it), an uploaded directory's files mark one (run_command).
+        agent: dict[str, Any] = {} if args.agent is None and args.harness is not None else {"name": args.agent or "dsh"}
+        if args.model is not None:
+            agent["model"] = args.model
+        if args.ak:
+            kwargs = pairs(args.ak, "--ak", typed=True)
+            if "web_search_max_micro_credits" in kwargs:
+                raise usage(_("use --ak trial_tool to give the tool's name and its charge cap per trial"))
+            if "trial_tool" in kwargs:
+                if args.split != "train":
+                    raise usage(_("a trial tool can only be granted with -s train"))
+                if not isinstance(kwargs["trial_tool"], dict):
+                    raise usage(_("trial_tool needs a JSON object with name and max_charge_micro_credits"))
+            agent["kwargs"] = kwargs
+        if args.entrypoint is not None:
+            if args.harness is None or args.agent not in (None, "custom"):
+                raise usage(_("--entrypoint is only for the custom driver with --harness"))
+            agent["name"] = "custom"
+            agent.setdefault("kwargs", {})["adapter_spec"] = {"entrypoint": args.entrypoint}
+        elif args.agent == "custom":
+            raise usage(_("the custom driver needs --entrypoint"))
+        body["agent"] = agent
+    elif args.agent is not None or args.model is not None or args.ak or args.entrypoint is not None:
+        raise usage(_("--agent, -m and --ak are only for -t agent"))
+    return body
+
+
+async def upload_candidate_path(client: Client, path: Path) -> models.HarnessCandidate:
+    if not path.is_dir():
+        return await upload_harness_candidate(client, path)
+    with packed(path) as package:
+        return await upload_harness_candidate(client, package)
+
+
+def local_harness(value: str) -> bool:
+    """A path written as one (`./x`, `../x`, `~/x`, `a/b`, `/abs`) is a local harness. Harness names
+    hold no `/` and never start with `.` or `~`, so `support` is always the registry's, even when
+    `se harness pull support` left a `./support` directory beside it."""
+    return "/" in value or value.startswith((".", "~"))
+
+
+async def harness_of(context: Context, client: Client, value: str, *, bridged: bool = False) -> tuple[str, str | None]:
+    """--harness: a path is uploaded as a candidate (a directory is packed first), which answers the
+    agent its files mark; anything else is a reference (NAME, NAME@vN or a candidate's id) the
+    service resolves."""
+    if not local_harness(value):
+        return value, None
+    path = context.path(value)
+    if not path.exists():
+        raise usage(_("--harness {value}: no such path").format(value=value))
+    if bridged:
+        from .bridge import check_archive
+        with packed(path) if path.is_dir() else nullcontext(path) as package:
+            check_archive(package)
+            uploaded = await upload_harness_candidate(client, package)
+    else:
+        uploaded = await upload_candidate_path(client, path)
+    context.out.progress(ngettext("Uploaded candidate {candidate} ({count} file)", "Uploaded candidate {candidate} ({count} files)", uploaded.file_count)
+                         .format(candidate=uploaded.candidate_id, count=uploaded.file_count))
+    return uploaded.candidate_id, uploaded.detected_agent
+
+
+async def watch(context: Context, client: Client, run_id: str) -> models.EvalRun:
+    """Waits until the run has settled, printing a line whenever its progress changes."""
+    started = time.monotonic()
+    last: list[str] = []
+
+    def report(run: models.EvalRun) -> None:
+        line = text.progress(run, time.monotonic() - started)
+        if line.split("] ", 1)[1] not in last:
+            context.out.progress(line)
+            last[:] = [line.split("] ", 1)[1]]
+
+    return await wait_for_eval_run(client, run_id, interval=context.poll, patience=context.patience, on_reading=report)
+
+
+def watching(run_id: str) -> AbstractContextManager[None]:
+    """Around waiting for one run: giving up says the run goes on and how to wait for it again."""
+    resume = f"se status {run_id} --watch"
+    hint = _("run {run} goes on in the cloud; this computer stopped waiting before it ended. To wait again: {resume}").format(run=run_id, resume=resume)
+    return while_waiting(hint, eval_run_id=run_id, resume=[resume])
+
+
+def summary(run: models.EvalRun) -> list[str]:
+    trials = run.trials
+    lines = [_("Run {run}  {state}  finished {finished}/{total}  {rewards}").format(
+        run=run.eval_run_id, state=text.state(run.state), finished=trials.finished, total=trials.total, rewards=text.rewards(run))]
+    if run.settled and isinstance(run.usage, models.EvalRunUsage):
+        amounts = run.usage.to_dict()
+        if "charged_credits" in amounts:
+            total = amounts["charged_credits"]["sum"]
+            lines.append(_("  charged {amount} for this run (sandboxes and search included)").format(amount=text.credits(total))
+                         if total is not None else _("  no charges recorded yet"))
+        if "model_credits" in amounts:
+            detail = text.model_charge(amounts["model_credits"]["sum"], amounts.get("agent_model_credits", {}).get("sum"),
+                                       amounts.get("verifier_model_credits", {}).get("sum"))
+            retries = ngettext(", {count} retry included", ", {count} retries included", run.retries).format(count=run.retries) if run.retries else ""
+            lines.append(f"  {detail}{retries}")
+    if isinstance(run.error, str):
+        lines.append("  " + _("{message} ({code})").format(message=run.error, code=run.error_code))
+    for task in run.invalid_tasks if isinstance(run.invalid_tasks, list) else []:
+        lines.append(f"  {task.task_id}: {task.error}")
+    return lines
+
+
+def ended(run: models.EvalRun, waited: bool) -> Result:
+    lines = summary(run)
+    lines.append(text.held_out(run) if run.holdout else _("Each task's result: se trials {run}").format(run=run.eval_run_id))
+    return Result(data={"eval_run": run.to_dict()}, lines=lines, brief=run.eval_run_id, exit_code=FAILED if waited and run.state in ENDED_BADLY else 0)
+
+
+def select(pool: list[str], names: list[str] | None, limit: int | None, where: str) -> list[str]:
+    """The tasks a run would take, as the service picks them: those named (a name with * ? [ ]
+    matches within the split), else all, in the split's order; then the first `limit`."""
+    chosen = pool
+    if names:
+        picked: set[str] = set()
+        outside = []
+        for name in names:
+            hits = [task for task in pool if fnmatch.fnmatchcase(task, name)] if re.search(r"[*?\[]", name) else [name] if name in pool else []
+            if not hits:
+                outside.append(name)
+            picked.update(hits)
+        if outside:
+            message = ngettext("{count} task is not in {where}; the run was not submitted", "{count} tasks are not in {where}; the run was not submitted",
+                               len(outside)).format(count=len(outside), where=where)
+            raise CliError("tasks_not_in_split", message, REFUSED,
+                           extra={"invalid_tasks": [{"task_id": name, "error": _("not in {where}").format(where=where)} for name in outside]})
+        chosen = [task for task in pool if task in picked]
+    return chosen if limit is None else chosen[:limit]
+
+
+async def dry_run(context: Context, args: argparse.Namespace, body: dict[str, Any]) -> Result:
+    if args.split is None:
+        raise usage(_("--dry-run needs --split"))
+    benchmark = body["benchmark"]
+    async with context.client() as client:
+        split = await client.get("/v1/benchmarks/{name}/tasks", path={"name": benchmark["name"]}, query={"split": args.split, "version": benchmark.get("version")},
+                                 model=models.ListBenchmarkTasksResponse200)
+    chosen = select(list(split.tasks), args.tasks, args.limit, _("split {split}").format(split=args.split))
+    trials = len(chosen) * args.attempts
+    lines = [_("Benchmark {benchmark} v{version}, split {split}: {tasks} × {attempts} = {trials}, concurrency {concurrency}").format(
+        benchmark=split.benchmark, version=split.version, split=split.split, concurrency=args.concurrency,
+        tasks=ngettext("{count} task", "{count} tasks", len(chosen)).format(count=len(chosen)),
+        attempts=ngettext("{count} attempt each", "{count} attempts each", args.attempts).format(count=args.attempts),
+        trials=ngettext("{count} trial", "{count} trials", trials).format(count=trials))]
+    if args.harness is not None:
+        lines.append(_("Harness {harness} (a local path: uploaded as a candidate when submitted)").format(harness=args.harness) if local_harness(args.harness)
+                     else _("Harness {harness} (resolved by the service when submitted)").format(harness=args.harness))
+    lines.append(_("Nothing submitted (--dry-run)"))
+    return Result(data={"dry_run": True, "request": body, "version": split.version, "tasks": chosen, "trials": trials}, lines=lines, brief=str(trials))
+
+
+async def run_command(context: Context, args: argparse.Namespace) -> Result:
+    body = request_of(args)
+    if args.model and args.model.startswith("bridge/"):
+        context.out.progress(_("Your own model is used only by OpenCode in the cloud. Sandboxes and platform grading are charged by actual use."))
+    if args.dry_run:
+        return await dry_run(context, args, body)
+    async with context.client() as client:
+        if args.harness is not None:
+            body["harness"], detected = await harness_of(context, client, args.harness, bridged=bool(args.model and args.model.startswith("bridge/")))
+            if args.type == "agent" and "name" not in body["agent"] and detected is not None:
+                if detected == "unknown":
+                    raise usage(_("nothing in {harness} shows which driver it is for; name one with --agent").format(harness=args.harness))
+                if detected == "custom":
+                    raise usage(_("this is a custom candidate; give its --entrypoint"))
+                body["agent"]["name"] = detected
+        run = await client.post("/v1/eval-runs", json=body, model=models.EvalRun)
+        submitted = ngettext("Submitted run {run} (concurrency {concurrency}, {count} attempt per task)",
+                             "Submitted run {run} (concurrency {concurrency}, {count} attempts per task)", args.attempts).format(
+            run=run.eval_run_id, concurrency=args.concurrency, count=args.attempts)
+        if args.no_wait:
+            follow = _("Follow its progress: se status {run} --watch").format(run=run.eval_run_id)
+            return Result(data={"eval_run": run.to_dict()}, lines=[submitted, follow], brief=run.eval_run_id)
+        context.out.progress(submitted)
+        if run.type_ == "agent":
+            context.out.progress(_("Agent {agent}, model {model}").format(agent=run.agent, model=run.model))
+        with watching(run.eval_run_id):
+            return ended(await watch(context, client, run.eval_run_id), waited=True)
+
+
+async def status_command(context: Context, args: argparse.Namespace) -> Result:
+    async with context.client() as client:
+        run = await client.get("/v1/eval-runs/{run_id}", path={"run_id": args.run_id}, model=models.EvalRun)
+        if args.watch and not run.settled:
+            with watching(run.eval_run_id):
+                run = await watch(context, client, run.eval_run_id)
+    result = ended(run, waited=args.watch)
+    detail = _("  {type}, benchmark {benchmark}@{version} split {split}").format(type=run.type_, benchmark=run.benchmark, version=run.version, split=run.split)
+    detail += _(" (held out)") if run.holdout else ""
+    detail += _(", agent {agent}").format(agent=run.agent) + (_(", model {model}").format(model=run.model) if isinstance(run.model, str) else "")
+    if isinstance(run.runtime, str):
+        detail += _(", runtime {runtime}").format(runtime=run.runtime)
+    if isinstance(run.harness, str):
+        detail += _(", harness {harness}").format(harness=run.harness)
+    result.lines.insert(1, detail)
+    return result
+
+
+async def trials_command(context: Context, args: argparse.Namespace) -> Result:
+    async with context.client() as client:
+        try:
+            answer = await client.get("/v1/eval-runs/{run_id}/trials", path={"run_id": args.run_id}, model=models.ListEvalRunTrialsResponse200)
+        except ApiError as error:
+            if error.code != "held_out":
+                raise
+            run = await client.get("/v1/eval-runs/{run_id}", path={"run_id": args.run_id}, model=models.EvalRun)
+            data = {"eval_run_id": run.eval_run_id, "held_out": True, "split": run.split, "state": run.state, "trials": run.trials.to_dict(), "rewards": run.rewards.to_dict()}
+            return Result(data=data, lines=[text.held_out(run)], brief=text.rewards(run))
+    # A task tried more than once (retries) is told apart by its trial id; otherwise its name is
+    # enough, for se artifacts and se download take either.
+    tasks = [trial.task for trial in answer.trials]
+    repeated = len(set(tasks)) < len(tasks)
+    rows, notes = [], []
+    for trial in answer.trials:
+        rewards = trial.rewards.additional_properties if trial.has_valid_reward and isinstance(trial.rewards, models.EvalTrialRewardsType0) else {}
+        scored = text.score(rewards["reward"]) if list(rewards) == ["reward"] else "  ".join(f"{name} {text.score(value)}" for name, value in rewards.items()) or "-"
+        shown = text.state(trial.state) + (f" · {trial.error_type}" if isinstance(trial.error_type, str) else "")
+        amounts = trial.usage.to_dict() if isinstance(trial.usage, models.EvalTrialUsage) else {}
+        charged = amounts.get("charged_credits")
+        rows.append([trial.task, shown, scored, "-" if charged is None else f"{charged:.6f}", *([trial.trial_id] if repeated else [])])
+        if trial.artifacts_error:
+            notes.append(_("{task}: archiving failed: {error}").format(task=trial.task, error=trial.artifacts_error))
+        elif trial.state == "finished" and trial.artifacts_state == "pending":
+            notes.append(_("{task}: archiving files").format(task=trial.task))
+    errors = sum(1 for trial in answer.trials if isinstance(trial.error_type, str))
+    notes.append(ngettext("{count} trial in all, {errors} with errors", "{count} trials in all, {errors} with errors", len(answer.trials))
+                 .format(count=len(answer.trials), errors=errors))
+    headers = [_("Task"), _("State"), _("Score"), _("Model credits"), *([_("Trial")] if repeated else [])]
+    table = Table(headers=headers, rows=rows, right=frozenset({2, 3}), notes=notes)
+    return Result(data=answer.to_dict(), table=table, brief=str(len(answer.trials)))
+
+
+async def tasks_command(context: Context, args: argparse.Namespace) -> Result:
+    async with context.client() as client:
+        answer = await client.get("/v1/eval-runs", query={"limit": args.limit}, model=models.ListEvalRunsResponse200)
+    brief = " ".join(run.eval_run_id for run in answer.eval_runs)
+    if not answer.eval_runs:
+        return Result(data=answer.to_dict(), lines=[_("No runs yet")], brief=brief)
+    rows = [[run.eval_run_id, text.state(run.state), run.type_, f"{run.benchmark}@{run.version}/{run.split}", f"{run.trials.finished}/{run.trials.total}",
+             text.rewards(run), text.when(run.created_at)] for run in answer.eval_runs]
+    table = Table(headers=[_("Run"), _("State"), _("Type"), _("Benchmark"), _("Finished"), _("Rewards"), _("Submitted")], rows=rows, right=frozenset({4}))
+    return Result(data=answer.to_dict(), table=table, brief=brief)
+
+
+async def cancel_command(context: Context, args: argparse.Namespace) -> Result:
+    async with context.client() as client:
+        answer = await client.post("/v1/eval-runs/{run_id}/cancel", path={"run_id": args.run_id}, model=models.CancelEvalRunResponse200)
+    line = (_("Asked to cancel run {run} (now {state})") if answer.cancel_requested
+            else _("Run {run} has already ended ({state}); nothing to cancel")).format(run=answer.eval_run_id, state=text.state(answer.state))
+    return Result(data=answer.to_dict(), lines=[line], brief=answer.state)
+
+
+async def candidate_command(context: Context, args: argparse.Namespace) -> Result:
+    path = context.path(args.path)
+    if not path.exists():
+        raise invalid_input(_("{path} does not exist").format(path=args.path))
+    async with context.client() as client:
+        uploaded = await upload_candidate_path(client, path)
+    lines = [ngettext("Candidate {candidate} ({count} file, sha256 {sha256}…), mounted at {path} at run time",
+                      "Candidate {candidate} ({count} files, sha256 {sha256}…), mounted at {path} at run time", uploaded.file_count).format(
+                 candidate=uploaded.candidate_id, count=uploaded.file_count, sha256=uploaded.sha256[:12], path=uploaded.mounted_at),
+             _("  at the package root: {names}").format(names=_(", ").join(uploaded.top_level))]
+    return Result(data=uploaded.to_dict(), lines=lines, brief=uploaded.candidate_id)

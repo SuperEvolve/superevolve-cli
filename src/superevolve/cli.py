@@ -1,0 +1,175 @@
+"""The command line: global flags, one subcommand per area, errors as data, stable exit codes."""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import contextlib
+import difflib
+import os
+import re
+import sys
+import traceback
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+from typing import TYPE_CHECKING, NoReturn, TextIO
+
+from superevolve_sdk import ApiConnectionError, ApiError, IntegrityError, Patience, Retry
+
+from . import __version__
+from .commands import auth, author, bridge, check, conversations, datasets, evolve, harness, runs, skills, tools, trajectories, workspace
+from .context import Context
+from .errors import BUG, INTERRUPTED, USAGE, CliError, from_failure, from_integrity, usage
+from .i18n import _, activate, system_language
+from .output import Output
+
+if TYPE_CHECKING:
+    import httpx
+
+AREAS = (auth, bridge, datasets, author, runs, check, evolve, harness, skills, tools, trajectories, conversations, workspace)
+
+
+# argparse's own messages, which it writes in English whatever the language: each is said again
+# through the catalog (the pattern is argparse's own wording, stable since Python 3.9).
+_ARGPARSE_MESSAGES = [
+    (re.compile(r"the following arguments are required: (?P<names>.+)"), lambda m: _("missing {names}").format(names=m["names"])),
+    (re.compile(r"unrecognized arguments: (?P<words>.+)"), lambda m: _("unknown arguments: {words}").format(words=m["words"])),
+    (re.compile(r"argument (?P<name>.+?): expected one argument"), lambda m: _("{name} needs a value").format(name=m["name"])),
+    (re.compile(r"argument (?P<name>.+?): expected at least one argument"), lambda m: _("{name} needs at least one value").format(name=m["name"])),
+    (re.compile(r"argument (?P<name>.+?): invalid (?P<kind>\S+) value: (?P<value>.+)"),
+     lambda m: _("{name}: {value} is not a valid {kind}").format(name=m["name"], value=m["value"], kind=m["kind"])),
+    (re.compile(r"argument (?P<name>.+?): not allowed with argument (?P<other>.+)"),
+     lambda m: _("{name} cannot be used with {other}").format(name=m["name"], other=m["other"])),
+    (re.compile(r"one of the arguments (?P<names>.+) is required"), lambda m: _("one of {names} is required").format(names=m["names"])),
+    (re.compile(r"ambiguous option: (?P<word>\S+) could match (?P<names>.+)"),
+     lambda m: _("{word} could mean {names}; write it out in full").format(word=m["word"], names=m["names"])),
+]
+
+
+class HelpFormatter(argparse.HelpFormatter):
+    def add_usage(self, usage: str | None, actions, groups, prefix: str | None = None) -> None:  # type: ignore[no-untyped-def]
+        super().add_usage(usage, actions, groups, _("Usage: ") if prefix is None else prefix)
+
+
+class Parser(argparse.ArgumentParser):
+    """A parser that speaks the person's language, suggests the command they meant, and whose
+    mistakes are errors with the code `usage` (printed as JSON with --json)."""
+
+    def __init__(self, *args, add_help: bool = True, **kwargs) -> None:  # type: ignore[no-untyped-def]
+        super().__init__(*args, add_help=False, formatter_class=HelpFormatter, **kwargs)
+        # argparse names these two groups in English and offers no other way to rename them.
+        self._positionals.title = _("Arguments")
+        self._optionals.title = _("Options")
+        if add_help:
+            self.add_argument("-h", "--help", action="help", default=argparse.SUPPRESS, help=_("show this help"))
+
+    def add_subparsers(self, **kwargs):  # type: ignore[no-untyped-def]
+        kwargs.setdefault("title", _("Commands"))
+        return super().add_subparsers(**kwargs)
+
+    def error(self, message: str) -> NoReturn:
+        for pattern, say in _ARGPARSE_MESSAGES:
+            match = pattern.fullmatch(message)
+            if match:
+                message = say(match)
+                break
+        raise CliError("usage", message, USAGE, extra={"hint": _("See {prog} --help").format(prog=self.prog)})
+
+    def _check_value(self, action: argparse.Action, value: object) -> None:
+        """A word that is not one of the choices: say so, and name the closest choice."""
+        if action.choices is None or value in action.choices:
+            return
+        choices = [str(choice) for choice in action.choices]
+        close = difflib.get_close_matches(str(value), choices, n=1)
+        if isinstance(action, argparse._SubParsersAction):
+            message = _('unknown command "{word}" for "{prog}"').format(word=value, prog=self.prog)
+            hint = (_("Did you mean {command}?").format(command=f"{self.prog} {close[0]}") if close
+                    else _("See {prog} --help for every command").format(prog=self.prog))
+        else:
+            name = "/".join(action.option_strings) or action.metavar or action.dest
+            message = _("{name} cannot be {word}; it is one of {choices}").format(name=name, word=value, choices=", ".join(choices))
+            hint = _("Did you mean {choice}?").format(choice=close[0]) if close else None
+        raise CliError("usage", message, USAGE, extra={"hint": hint} if hint else None)
+
+
+def common_flags() -> argparse.ArgumentParser:
+    """--json, --quiet and --api, taken after any subcommand as well as before it. A plain parser:
+    its groups keep argparse's titles, so each subcommand's Parser takes its flags into its own
+    groups (one "Options" section) before giving those groups their translated titles."""
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help=_("print one JSON document; on an error, print {\"error\": {...}} on stderr"))
+    common.add_argument("-q", "--quiet", action="store_true", default=argparse.SUPPRESS, help=_("print no progress; print the result as a single value (an id)"))
+    common.add_argument("--workspace", metavar="ID", default=argparse.SUPPRESS, help=_("the workspace for this request; defaults to SE_WORKSPACE_ID or the account's default workspace"))
+    common.add_argument("--api", metavar="URL", default=argparse.SUPPRESS, help=_("the address to use this time; overrides SE_API and the config file"))
+    return common
+
+
+def build_parser() -> Parser:
+    parser = Parser(prog="se", description=_("The SuperEvolve command line: author benchmarks in the cloud, upload them, run evaluations, evolve agents, accept new versions, install the SuperEvolve skills, and import agent trajectories."))
+    parser.add_argument("--version", action="version", version=f"se {__version__}", help=_("show the version"))
+    parser.add_argument("--json", action="store_true", default=False, help=argparse.SUPPRESS)
+    parser.add_argument("-q", "--quiet", action="store_true", default=False, help=argparse.SUPPRESS)
+    parser.add_argument("--workspace", metavar="ID", default=None, help=_("the workspace for this request"))
+    parser.add_argument("--api", metavar="URL", default=None, help=argparse.SUPPRESS)
+    subcommands = parser.add_subparsers(dest="command", metavar=_("<command>"), parser_class=Parser)
+    common = common_flags()
+    for area in AREAS:
+        area.register(subcommands, common)
+    return parser
+
+
+def _report(out: Output, error: CliError) -> int:
+    out.error(error)
+    return error.exit_code
+
+
+def main(
+    argv: Sequence[str] | None = None, *, environ: Mapping[str, str] | None = None, home: Path | None = None, cwd: Path | None = None,
+    stdin: TextIO | None = None, stdout: TextIO | None = None, stderr: TextIO | None = None,
+    transport: httpx.AsyncBaseTransport | None = None, poll: float = 5.0, retry: Retry = Retry(), patience: Patience = Patience(),
+) -> int:
+    """Runs one command and returns its exit code (errors.py lists them). The keyword arguments
+    stand in for the process's own (tests give a fake API as `transport`, and shorter waits)."""
+    words = list(sys.argv[1:] if argv is None else argv)
+    environment = os.environ if environ is None else environ
+    out = Output(stdout or sys.stdout, stderr or sys.stderr, json_mode="--json" in words, quiet="--quiet" in words or "-q" in words)
+    try:
+        activate(system_language(environment))
+        parser = build_parser()
+        with contextlib.redirect_stdout(out.stdout):  # --help and --version print where results go
+            args = parser.parse_args(words)
+        if args.command is None:
+            if out.json_mode:
+                raise usage(_("no command given (see se --help)"))
+            out.stdout.write(parser.format_help())
+            return 0
+        out.json_mode, out.quiet = args.json, args.quiet
+        if args.workspace is not None:
+            if not args.workspace.strip():
+                raise usage(_("the workspace id is empty"))
+            environment = {**environment, "SE_WORKSPACE_ID": args.workspace}
+        context = Context(
+            out=out, environ=environment, home=home or Path.home(), cwd=cwd or Path.cwd(),
+            stdin=stdin or sys.stdin, api_flag=args.api, transport=transport, poll=poll, retry=retry, patience=patience,
+        )
+        result = asyncio.run(args.handler(context, args))
+    except CliError as error:
+        return _report(out, error)
+    except (ApiError, ApiConnectionError) as error:
+        return _report(out, from_failure(error))
+    except IntegrityError as error:
+        return _report(out, from_integrity(error))
+    except KeyboardInterrupt:
+        return _report(out, CliError("interrupted", _("interrupted: only the wait on this computer stopped; work already started in the cloud goes on"), INTERRUPTED))
+    except SystemExit as exit_:
+        return exit_.code if isinstance(exit_.code, int) else 0
+    except Exception as error:  # A fault in se itself: reported with a code, and its traceback for a person.
+        if not out.json_mode:
+            traceback.print_exc(file=out.stderr)
+        return _report(out, CliError("cli_bug", f"{type(error).__name__}: {error}", BUG))
+    out.result(result)
+    return result.exit_code
+
+
+def run() -> NoReturn:
+    sys.exit(main())

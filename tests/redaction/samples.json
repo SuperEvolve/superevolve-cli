@@ -1,0 +1,990 @@
+{
+  "about": [
+    "Cases both sides (js/*.test.ts and tests/test_*.py) must pass with rules.json.",
+    "Synthetic values only. '{cut}' is removed from every string before use: it keeps whole token shapes out of the repository, where secret scanners would flag them.",
+    "lines: each case's 'in' lines are redacted in order by one redactor (choices, words and numbering as given, else none) and must give 'out'; 'found' and 'kept' are the counts by rule.",
+    "words: what wordsFromText / words_from_text make of a text, or the error code. variants: the shapes a word is looked for in. choices: whether the choices are accepted, or the error code."
+  ],
+  "cut": "{cut}",
+  "lines": [
+    {
+      "name": "anthropic key", "found": {"anthropic-key": 1},
+      "in": [
+        "export ANTHROPIC_API_KEY=sk-ant-{cut}api03-abcdefghijklmnopqrstuvwx"
+      ],
+      "out": [
+        "export ANTHROPIC_API_KEY=[已脱敏:anthropic-key#1]"
+      ]
+    },
+    {
+      "name": "openai project key", "found": {"openai-key": 1},
+      "in": [
+        "key is sk-proj-{cut}abcdefghijklmnopqrst0123456789XY_z"
+      ],
+      "out": [
+        "key is [已脱敏:openai-key#1]"
+      ]
+    },
+    {
+      "name": "other sk- key", "found": {"sk-key": 1},
+      "in": [
+        "use sk-{cut}x9abcdefghijklmnop for the proxy"
+      ],
+      "out": [
+        "use [已脱敏:api-key#1] for the proxy"
+      ]
+    },
+    {
+      "name": "aws access key id", "found": {"aws-access-key": 1},
+      "in": [
+        "aws_access_key_id = AKIA{cut}Z7Q2XK4M9TPL3BWN"
+      ],
+      "out": [
+        "aws_access_key_id = [已脱敏:aws-key#1]"
+      ]
+    },
+    {
+      "name": "volcengine access key", "found": {"volcengine-key": 1},
+      "in": [
+        "VOLC_ACCESSKEY AKLT{cut}MzYxNzQ2ZjE4ZTQ3NDdkY2E"
+      ],
+      "out": [
+        "VOLC_ACCESSKEY [已脱敏:volcengine-key#1]"
+      ]
+    },
+    {
+      "name": "superevolve key", "found": {"superevolve-key": 1},
+      "in": [
+        "se login --key se_{cut}abcdefghijklmnopqrstuv0123456789"
+      ],
+      "out": [
+        "se login --key [已脱敏:superevolve-key#1]"
+      ]
+    },
+    {
+      "name": "github token", "found": {"github-token": 1},
+      "in": [
+        "git clone https://ghp_{cut}abcdefghijklmnopqrstuvwxyz0123456789@github.com/org/repo"
+      ],
+      "out": [
+        "git clone https://[已脱敏:github-token#1]@github.com/org/repo"
+      ]
+    },
+    {
+      "name": "github fine-grained token", "found": {"github-token": 1},
+      "in": [
+        "github_pat_{cut}abcdefghijklmnopqrstuvwxyz0123456789_ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrs"
+      ],
+      "out": [
+        "[已脱敏:github-token#1]"
+      ]
+    },
+    {
+      "name": "gitlab token", "found": {"gitlab-token": 1},
+      "in": [
+        "glpat-{cut}abcdefghijklmnopqrst"
+      ],
+      "out": [
+        "[已脱敏:gitlab-token#1]"
+      ]
+    },
+    {
+      "name": "google api key", "found": {"google-api-key": 1},
+      "in": [
+        "?key=AIza{cut}abcdefghijklmnopqrstuvwxyz012345678&q=1"
+      ],
+      "out": [
+        "?key=[已脱敏:google-key#1]&q=1"
+      ]
+    },
+    {
+      "name": "google oauth token", "found": {"google-oauth-token": 1},
+      "in": [
+        "ya29.{cut}a0AfH6SMabcdefghijklmnopqrst"
+      ],
+      "out": [
+        "[已脱敏:google-token#1]"
+      ]
+    },
+    {
+      "name": "slack token", "found": {"slack-token": 1},
+      "in": [
+        "SLACK xoxb-{cut}1234567890-abcdefghijkl"
+      ],
+      "out": [
+        "SLACK [已脱敏:slack-token#1]"
+      ]
+    },
+    {
+      "name": "slack webhook", "found": {"slack-webhook": 1},
+      "in": [
+        "POST https://hooks.slack.com/services/{cut}T0000/B0000/ABCDEFGHIJKL"
+      ],
+      "out": [
+        "POST [已脱敏:slack-webhook#1]"
+      ]
+    },
+    {
+      "name": "stripe key", "found": {"stripe-key": 1},
+      "in": [
+        "stripe sk_live_{cut}abcdefghijklmnopqrstuvwx"
+      ],
+      "out": [
+        "stripe [已脱敏:stripe-key#1]"
+      ]
+    },
+    {
+      "name": "npm token", "found": {"npm-token": 1},
+      "in": [
+        "//registry.npmjs.org/:_authToken=npm_{cut}abcdefghijklmnopqrstuvwxyz0123456789"
+      ],
+      "out": [
+        "//registry.npmjs.org/:_authToken=[已脱敏:npm-token#1]"
+      ]
+    },
+    {
+      "name": "pypi token", "found": {"pypi-token": 1},
+      "in": [
+        "password = pypi-AgEIcHlwaS{cut}abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrst"
+      ],
+      "out": [
+        "password = [已脱敏:pypi-token#1]"
+      ]
+    },
+    {
+      "name": "sendgrid key", "found": {"sendgrid-key": 1},
+      "in": [
+        "SG.{cut}abcdefghijklmnopqrstuv.abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ"
+      ],
+      "out": [
+        "[已脱敏:sendgrid-key#1]"
+      ]
+    },
+    {
+      "name": "langsmith key", "found": {"langsmith-key": 1},
+      "in": [
+        "LANGSMITH lsv2_pt_{cut}abcdefghijklmnopqrstuvwxyz012345_0123456789"
+      ],
+      "out": [
+        "LANGSMITH [已脱敏:langsmith-key#1]"
+      ]
+    },
+    {
+      "name": "huggingface token", "found": {"huggingface-token": 1},
+      "in": [
+        "hf_{cut}abcdefghijklmnopqrstuvwxyzABCDEFGH"
+      ],
+      "out": [
+        "[已脱敏:huggingface-token#1]"
+      ]
+    },
+    {
+      "name": "jwt", "found": {"jwt": 1},
+      "in": [
+        "token eyJhbGciOiJIUzI1NiJ9.{cut}eyJzdWIiOiIxMjM0NSJ9.abcdefghijklmnop"
+      ],
+      "out": [
+        "token [已脱敏:jwt#1]"
+      ]
+    },
+    {
+      "name": "password in a url", "found": {"url-password": 1},
+      "in": [
+        "postgres://admin:{cut}s3cretPass@db.internal:5432/app",
+        "postgres://admin:${DB_PASSWORD}@db.internal/app",
+        "https://user:****@host.test/x"
+      ],
+      "out": [
+        "postgres://admin:[已脱敏:password#1]@db.internal:5432/app",
+        "postgres://admin:${DB_PASSWORD}@db.internal/app",
+        "https://user:****@host.test/x"
+      ]
+    },
+    {
+      "name": "bearer token", "found": {"bearer": 1},
+      "in": [
+        "curl -H \"Authorization: Bearer {cut}abc.def-123_xyz\" https://api.test"
+      ],
+      "out": [
+        "curl -H \"Authorization: Bearer [已脱敏:bearer-token#1]\" https://api.test"
+      ]
+    },
+    {
+      "name": "api key header", "found": {"auth-header": 1},
+      "in": [
+        "x-api-key: {cut}abcd1234efgh5678"
+      ],
+      "out": [
+        "x-api-key: [已脱敏:auth-header#1]"
+      ]
+    },
+    {
+      "name": "cookie header", "found": {"cookie-header": 1},
+      "in": [
+        "Cookie: session={cut}abc123def456; theme=dark"
+      ],
+      "out": [
+        "Cookie: [已脱敏:cookie#1]"
+      ]
+    },
+    {
+      "name": "signed url", "found": {"signed-url": 2},
+      "in": [
+        "https://b.test/a.txt?X-Amz-Credential={cut}EXAMPLEID%2F20261208&X-Amz-Signature={cut}0123abcd4567ef&x=1"
+      ],
+      "out": [
+        "https://b.test/a.txt?X-Amz-Credential=[已脱敏:signed-url#1]&X-Amz-Signature=[已脱敏:signed-url#2]&x=1"
+      ]
+    },
+    {
+      "name": "secret assignment", "found": {"secret-assignment": 2},
+      "in": [
+        "DB_PASSWORD={cut}hunter2hunter2",
+        "client_secret: {cut}abcdEFGH1234"
+      ],
+      "out": [
+        "DB_PASSWORD=[已脱敏:secret#1]",
+        "client_secret: [已脱敏:secret#2]"
+      ]
+    },
+    {
+      "name": "secret assignment left alone", "found": {},
+      "in": [
+        "password = os.environ[\"DB_PASSWORD\"]",
+        "api_key=YOUR_API_KEY",
+        "secret_key: self.config.secret_key",
+        "token: ${GITHUB_TOKEN}",
+        "max_tokens: 4096",
+        "refresh_token_expiry = refresh_token_ttl",
+        "password: ********"
+      ],
+      "out": [
+        "password = os.environ[\"DB_PASSWORD\"]",
+        "api_key=YOUR_API_KEY",
+        "secret_key: self.config.secret_key",
+        "token: ${GITHUB_TOKEN}",
+        "max_tokens: 4096",
+        "refresh_token_expiry = refresh_token_ttl",
+        "password: ********"
+      ]
+    },
+    {
+      "name": "secret fields of a json record", "found": {"secret-field": 2},
+      "in": [
+        "{\"password\":\"{cut}hunter2!x\",\"apiKey\":\"{cut}k-12345678\",\"token_count\":12,\"api_key\":\"short\",\"token\":\"$TOKEN\",\"secret\":\"********\",\"max_tokens\":128000}"
+      ],
+      "out": [
+        "{\"password\":\"[已脱敏:secret#1]\",\"apiKey\":\"[已脱敏:secret#2]\",\"token_count\":12,\"api_key\":\"short\",\"token\":\"$TOKEN\",\"secret\":\"********\",\"max_tokens\":128000}"
+      ]
+    },
+    {
+      "name": "private key in a json string", "found": {"private-key": 1},
+      "in": [
+        "{\"content\":\"-----BEGIN RSA PRIVATE{cut} KEY-----\\nMIIEpAIBAAKCAQEA0Z3VS5JJcds3xfn\\n-----END RSA PRIVATE KEY-----\\nafter\"}"
+      ],
+      "out": [
+        "{\"content\":\"[已脱敏:private-key#1]\\nafter\"}"
+      ]
+    },
+    {
+      "name": "private key over plain lines", "found": {"private-key-cut": 1},
+      "in": [
+        "key: -----BEGIN OPENSSH PRIVATE{cut} KEY-----",
+        "b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQ",
+        "AAAAMwAAAAtzc2gtZWQyNTUxOQAAACB",
+        "-----END OPENSSH PRIVATE KEY----- done",
+        "next line"
+      ],
+      "out": [
+        "key: [已脱敏:private-key#1]",
+        "",
+        "",
+        " done",
+        "next line"
+      ]
+    },
+    {
+      "name": "image data uri", "found": {"image-data-uri": 1},
+      "in": [
+        "{\"type\":\"image\",\"url\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==\"}"
+      ],
+      "out": [
+        "{\"type\":\"image\",\"url\":\"[已脱敏:image#1]\"}"
+      ]
+    },
+    {
+      "name": "image as bare base64", "found": {"image-base64": 2},
+      "in": [
+        "{\"type\":\"base64\",\"media_type\":\"image/png\",\"data\":\"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==\"}",
+        "jpeg /9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/ end"
+      ],
+      "out": [
+        "{\"type\":\"base64\",\"media_type\":\"image/png\",\"data\":\"[已脱敏:image#1]\"}",
+        "jpeg [已脱敏:image#2] end"
+      ]
+    },
+    {
+      "name": "user names in paths", "found": {"path-user": 3, "path-user-windows": 3},
+      "in": [
+        "{\"cwd\":\"/Users/alice/proj\",\"file\":\"/home/bob/x.py\"}",
+        "cd /Users/alice && dir C:\\Users\\carol\\code",
+        "log: \"cwd=C:\\\\Users\\\\carol\\\\code\" (escaped)",
+        "{\"path\":\"C:\\\\Users\\\\dave\\\\src\\\\a.ts\"}",
+        "see https://example.test/home/page and foo/Users/x"
+      ],
+      "out": [
+        "{\"cwd\":\"~/proj\",\"file\":\"~/x.py\"}",
+        "cd ~ && dir ~\\code",
+        "log: \"cwd=~\\\\code\" (escaped)",
+        "{\"path\":\"~\\\\src\\\\a.ts\"}",
+        "see https://example.test/home/page and foo/Users/x"
+      ]
+    },
+    {
+      "name": "email", "found": {"email": 3},
+      "in": [
+        "mail alice.zhang@corp-mail.test or bob@corp-mail.test, again alice.zhang@corp-mail.test",
+        "git@github.com:org/repo.git and test@example.com"
+      ],
+      "out": [
+        "mail [已脱敏:email#1] or [已脱敏:email#2], again [已脱敏:email#1]",
+        "git@github.com:org/repo.git and test@example.com"
+      ]
+    },
+    {
+      "name": "email hidden by a json escape", "found": {"email": 1},
+      "in": [
+        "{\"to\":\"alice\\u0040corp-mail.test\"}"
+      ],
+      "out": [
+        "{\"to\":\"[已脱敏:email#1]\"}"
+      ]
+    },
+    {
+      "name": "chinese mobile numbers", "found": {"cn-mobile": 4},
+      "in": [
+        "call 13812345678 or +86 139-1234-5678,13912345678",
+        "order 213812345678",
+        "{\"phone\":13812345678,\"n\":12345}"
+      ],
+      "out": [
+        "call [已脱敏:phone#1] or +86 [已脱敏:phone#2],[已脱敏:phone#3]",
+        "order 213812345678",
+        "{\"phone\":\"[已脱敏:phone#1]\",\"n\":12345}"
+      ]
+    },
+    {
+      "name": "id card numbers", "found": {"cn-id-card": 2},
+      "in": [
+        "身份证 11010519491231002X 和 440524188001010014",
+        "not one: 110105194912310021"
+      ],
+      "out": [
+        "身份证 [已脱敏:id-card#1] 和 [已脱敏:id-card#2]",
+        "not one: 110105194912310021"
+      ]
+    },
+    {
+      "name": "bank card checked by default", "found": {"bank-card": 1},
+      "in": [
+        "card 4111111111111111 not 4111111111111112"
+      ],
+      "out": [
+        "card [已脱敏:bank-card#1] not 4111111111111112"
+      ]
+    },
+    {
+      "name": "ip checked by default", "found": {"ipv4": 1},
+      "in": [
+        "server at 10.0.12.7:8080, version 1.2.3.4.5, 256.1.1.1"
+      ],
+      "out": [
+        "server at [已脱敏:ip#1]:8080, version 1.2.3.4.5, 256.1.1.1"
+      ]
+    },
+    {
+      "name": "person names in fields and after a label", "found": {"person-name-field": 2, "person-name-label": 1, "cn-mobile": 1},
+      "in": [
+        "{\"real_name\": \"张三\", \"username\": \"zhangsan\", \"file_name\": \"a.txt\", \"model_name\": \"gpt-4o\"}",
+        "{\"customer_name\": \"Zhang Wei\", \"tool_name\": \"Read\", \"name\": \"王五\", \"contact_name\": \"${CONTACT}\"}",
+        "联系人：李四，电话 13812345678"
+      ],
+      "out": [
+        "{\"real_name\": \"[已脱敏:person-name#1]\", \"username\": \"zhangsan\", \"file_name\": \"a.txt\", \"model_name\": \"gpt-4o\"}",
+        "{\"customer_name\": \"[已脱敏:person-name#2]\", \"tool_name\": \"Read\", \"name\": \"王五\", \"contact_name\": \"${CONTACT}\"}",
+        "联系人：[已脱敏:person-name#3]，电话 [已脱敏:phone#1]"
+      ]
+    },
+    {
+      "name": "addresses in fields, after a label and from a province on", "found": {"address-field": 1, "address-label": 1, "address-cn": 2},
+      "in": [
+        "{\"shipping_address\": \"北京市朝阳区建国路 88 号 3 楼\", \"addr\": \"0x7ffd5e\", \"url\": \"https://a.test\"}",
+        "收货地址：广州市天河区体育西路191号",
+        "请寄到上海市浦东新区世纪大道100号5楼，谢谢",
+        "寄往广东省深圳市南山区科技园路 8 号 2 栋 301 室",
+        "他住在北京，周末去杭州；北京市朝阳区"
+      ],
+      "out": [
+        "{\"shipping_address\": \"[已脱敏:address#1]\", \"addr\": \"0x7ffd5e\", \"url\": \"https://a.test\"}",
+        "收货地址：[已脱敏:address#2]",
+        "请寄到[已脱敏:address#3]，谢谢",
+        "寄往[已脱敏:address#4]",
+        "他住在北京，周末去杭州；北京市朝阳区"
+      ]
+    },
+    {
+      "name": "kept values", "choices": {"categories": {}, "keep": ["alice.zhang@corp-mail.test", "hunter2{cut}hunter2", "Project Falcon"]}, "words": ["Project Falcon"], "found": {"email": 1, "word": 1}, "kept": {"email": 1, "secret-assignment": 1},
+      "in": [
+        "alice.zhang@corp-mail.test DB_PASSWORD=hunter2{cut}hunter2 Project Falcon bob@corp-mail.test"
+      ],
+      "out": [
+        "alice.zhang@corp-mail.test DB_PASSWORD=hunter2hunter2 [已脱敏:word#1] [已脱敏:email#1]"
+      ]
+    },
+    {
+      "name": "words in their shapes", "words": ["Project Falcon", "机密项目"], "found": {"word": 5},
+      "in": [
+        "Project Falcon ships; https://x.test/?q=Project%20Falcon",
+        "Basic UHJvamVjdCBGYWxjb24=",
+        "{\"t\":\"机密项目 %E6%9C%BA%E5%AF%86%E9%A1%B9%E7%9B%AE\"}"
+      ],
+      "out": [
+        "[已脱敏:word#1] ships; https://x.test/?q=[已脱敏:word#2]",
+        "Basic [已脱敏:word#3]4=",
+        "{\"t\":\"[已脱敏:word#4] [已脱敏:word#5]\"}"
+      ]
+    },
+    {
+      "name": "lone surrogate in a changed string", "found": {"cn-mobile": 1},
+      "in": [
+        "{\"t\":\"\\ud800 13812345678\",\"u\":\"\\udc00 left\"}"
+      ],
+      "out": [
+        "{\"t\":\"� [已脱敏:phone#1]\",\"u\":\"\\udc00 left\"}"
+      ]
+    },
+    {
+      "name": "pretty printed json", "found": {"cn-mobile": 1, "email": 1},
+      "in": [
+        "  \"email\": \"bob@corp-mail.test\",",
+        "  \"n\": 13812345678",
+        "}"
+      ],
+      "out": [
+        "  \"email\": \"[已脱敏:email#1]\",",
+        "  \"n\": \"[已脱敏:phone#1]\"",
+        "}"
+      ]
+    },
+    {
+      "name": "unchanged json keeps its spelling", "found": {},
+      "in": [
+        "{ \"a\" : \"x\\u0041\" , \"b\": 1.50e3 }"
+      ],
+      "out": [
+        "{ \"a\" : \"x\\u0041\" , \"b\": 1.50e3 }"
+      ]
+    },
+    {
+      "name": "plain text line", "found": {"email": 1, "path-user": 1},
+      "in": [
+        "INFO user=bob@corp-mail.test cwd=/Users/alice\r"
+      ],
+      "out": [
+        "INFO user=[已脱敏:email#1] cwd=~\r"
+      ]
+    },
+    {
+      "name": "a token after an escaped line break", "found": {"bearer": 1, "github-token": 1},
+      "in": [
+        "{'out': 'line one\\nghp_{cut}abcdefghijklmnopqrstuvwxyz0123456789 end'}",
+        "warn: \\tBearer {cut}abcdef.123456789 sent"
+      ],
+      "out": [
+        "{'out': 'line one\\n[已脱敏:github-token#1] end'}",
+        "warn: \\tBearer [已脱敏:bearer-token#1] sent"
+      ]
+    },
+    {
+      "name": "a tool call's arguments: json inside a json string", "found": {"bearer": 1, "github-token": 1, "secret-field": 1},
+      "in": [
+        "{\"type\": \"response_item\", \"payload\": {\"type\": \"function_call\", \"name\": \"exec_command\", \"arguments\": \"{\\\"cmd\\\": [\\\"bash\\\", \\\"-lc\\\", \\\"cat > t <<EOF\\\\nghp_{cut}abcdefghijklmnopqrstuvwxyz0123456789\\\\nEOF\\\"], \\\"password\\\": \\\"hunter9{cut}hunter9\\\", \\\"n\\\": 1}\"}}",
+        "{\"extra\": {\"raw_arguments\": \"{\\\"command\\\": \\\"curl -H 'Authorization: Bearer {cut}abcdef.123456789' https://api.test\\\"}\"}}"
+      ],
+      "out": [
+        "{\"type\": \"response_item\", \"payload\": {\"type\": \"function_call\", \"name\": \"exec_command\", \"arguments\": \"{\\\"cmd\\\": [\\\"bash\\\", \\\"-lc\\\", \\\"cat > t <<EOF\\\\n[已脱敏:github-token#1]\\\\nEOF\\\"], \\\"password\\\": \\\"[已脱敏:secret#1]\\\", \\\"n\\\": 1}\"}}",
+        "{\"extra\": {\"raw_arguments\": \"{\\\"command\\\": \\\"curl -H 'Authorization: Bearer [已脱敏:bearer-token#1]' https://api.test\\\"}\"}}"
+      ]
+    },
+    {
+      "name": "a secret behind escaped quotes in plain text", "found": {"secret-assignment-quoted": 2},
+      "in": [
+        "data={\\\"password\\\": \\\"hunter9{cut}hunter9\\\"} sent",
+        "curl -d \"{\\\"api_key\\\": \\\"abcd{cut}1234efgh\\\"}\""
+      ],
+      "out": [
+        "data={\\\"password\\\": \\\"[已脱敏:secret#1]\\\"} sent",
+        "curl -d \"{\\\"api_key\\\": \\\"[已脱敏:secret#2]\\\"}\""
+      ]
+    },
+    {
+      "name": "a json line with nan, a byte order mark or a tab in a string", "found": {"anthropic-key": 1, "email": 2},
+      "in": [
+        "{\"type\":\"user\",\"x\":NaN,\"y\":-Infinity,\"message\":{\"content\":\"\\u0073k-ant-{cut}api03-abcdefghijklmnopqrstuvwx\"}}",
+        "﻿{\"to\":\"alice\\u0040corp-mail.test\"}",
+        "{\"t\":\"a\talice@corp-mail.test\"}"
+      ],
+      "out": [
+        "{\"type\":\"user\",\"x\":NaN,\"y\":-Infinity,\"message\":{\"content\":\"[已脱敏:anthropic-key#1]\"}}",
+        "﻿{\"to\":\"[已脱敏:email#1]\"}",
+        "{\"t\":\"a\\t[已脱敏:email#1]\"}"
+      ]
+    },
+    {
+      "name": "json after a log prefix", "found": {"anthropic-key": 1, "email": 1},
+      "in": [
+        "2026-12-08 INFO {\"msg\":\"key \\u0073k-ant-{cut}api03-abcdefghijklmnopqrstuvwx\",\"to\":\"bob\\u0040corp-mail.test\",\"n\":\"plain\"}"
+      ],
+      "out": [
+        "2026-12-08 INFO {\"msg\":\"key [已脱敏:anthropic-key#1]\",\"to\":\"[已脱敏:email#1]\",\"n\":\"plain\"}"
+      ]
+    },
+    {
+      "name": "http headers in a json object", "found": {"header-field": 2},
+      "in": [
+        "{\"headers\":{\"Authorization\":\"Basic {cut}dXNlcjpwYXNzd29yZA==\",\"Cookie\":\"sid={cut}hunter9hunter9\",\"Accept\":\"application/json\"}}"
+      ],
+      "out": [
+        "{\"headers\":{\"Authorization\":\"[已脱敏:auth-header#1]\",\"Cookie\":\"[已脱敏:auth-header#2]\",\"Accept\":\"application/json\"}}"
+      ]
+    },
+    {
+      "name": "a password with spaces, or as a number", "found": {"password-field": 2, "secret-field": 1},
+      "in": [
+        "{\"password\":\"correct horse {cut}battery staple\",\"passphrase\":\"two words {cut}here\",\"note\":\"fine words here\"}",
+        "{\"password\":12345678,\"port\":8080}"
+      ],
+      "out": [
+        "{\"password\":\"[已脱敏:secret#1]\",\"passphrase\":\"[已脱敏:password#1]\",\"note\":\"fine words here\"}",
+        "{\"password\":\"[已脱敏:password#2]\",\"port\":8080}"
+      ]
+    },
+    {
+      "name": "a lone surrogate in a key", "found": {"secret-field": 1},
+      "in": [
+        "{\"\\ud800password\":\"abcd1234efgh\"}"
+      ],
+      "out": [
+        "{\"\\ud800password\":\"[已脱敏:secret#1]\"}"
+      ]
+    },
+    {
+      "name": "a private key cut short in escaped text", "found": {"private-key-cut": 1},
+      "in": [
+        "content='-----BEGIN RSA PRIVATE{cut} KEY-----\\nMIIEpAIBAAKCAQEA0Z3VS5JJcds3xfn\\nqrstuvwx' tail"
+      ],
+      "out": [
+        "content='[已脱敏:private-key#1]' tail"
+      ]
+    },
+    {
+      "name": "a private key with line numbers", "found": {"private-key-cut": 1},
+      "in": [
+        "     1→-----BEGIN OPENSSH PRIVATE{cut} KEY-----",
+        "     2→b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQ",
+        "     3→-----END OPENSSH PRIVATE KEY-----",
+        "     4→next"
+      ],
+      "out": [
+        "     1→[已脱敏:private-key#1]",
+        "",
+        "",
+        "     4→next"
+      ]
+    },
+    {
+      "name": "a private key in yaml and in a quote", "found": {"private-key-cut": 2},
+      "in": [
+        "key: |",
+        "  -----BEGIN RSA PRIVATE{cut} KEY-----",
+        "  MIIEpAIBAAKCAQEA0Z3VS5JJcds3xfn",
+        "  -----END RSA PRIVATE KEY-----",
+        "> -----BEGIN EC PRIVATE{cut} KEY-----",
+        "> MHcCAQEEIIrYSSNQFaA2Hwf1duRSxKtLYX5CB04fSeQ6tF1aY",
+        "> -----END EC PRIVATE KEY-----",
+        "after"
+      ],
+      "out": [
+        "key: |",
+        "  [已脱敏:private-key#1]",
+        "",
+        "",
+        "> [已脱敏:private-key#2]",
+        "",
+        "",
+        "after"
+      ]
+    },
+    {
+      "name": "a password on a command line", "found": {"cli-password": 1, "cli-user-password": 1},
+      "in": [
+        "mysql --password hunter9{cut}hunter9 -h db",
+        "curl -u bob:{cut}hunter9hunter9 https://api.test",
+        "docker run -u 1000:1000 img",
+        "git push -u origin main"
+      ],
+      "out": [
+        "mysql --password [已脱敏:password#1] -h db",
+        "curl -u bob:[已脱敏:password#1] https://api.test",
+        "docker run -u 1000:1000 img",
+        "git push -u origin main"
+      ]
+    },
+    {
+      "name": "user names in a wsl path and a project directory", "found": {"path-user": 2, "path-user-encoded": 1},
+      "in": [
+        "cd /mnt/c/Users/alice/proj",
+        "{\"transcript_path\":\"/Users/alice/.claude/projects/-Users-alice-proj/s1.jsonl\"}",
+        "my-home-page stays"
+      ],
+      "out": [
+        "cd ~/proj",
+        "{\"transcript_path\":\"~/.claude/projects/~-proj/s1.jsonl\"}",
+        "my-home-page stays"
+      ]
+    },
+    {
+      "name": "words in any case and json-escaped", "words": ["Project Falcon", "张三丰"], "found": {"word": 4},
+      "in": [
+        "project falcon and PROJECT FALCON",
+        "log {\"who\": \"\\u5f20\\u4e09\\u4e30\"} done",
+        "name=\\u5f20\\u4e09\\u4e30;"
+      ],
+      "out": [
+        "[已脱敏:word#1] and [已脱敏:word#2]",
+        "log {\"who\": \"[已脱敏:word#3]\"} done",
+        "name=[已脱敏:word#3];"
+      ]
+    },
+    {
+      "name": "a json field outside json whose value holds an escape", "found": {"email": 1, "header-field": 1, "secret-assignment-quoted": 1, "secret-field": 1},
+      "in": [
+        "data: {\"api_key\": \"\\/{cut}abcdefghijkl\"}",
+        "data: {\"Cookie\": \"sid\\u003d{cut}abcdef123456\"}",
+        "log \"token\" : \"abcd\\u0065{cut}fghij a\\u0040b.test\" end",
+        "data: {\"password\": \"two {cut}words here\", \"note\": \"fine words here\"}"
+      ],
+      "out": [
+        "data: {\"api_key\": \"[已脱敏:secret#1]\"}",
+        "data: {\"Cookie\": \"[已脱敏:auth-header#1]\"}",
+        "log \"token\" : \"abcd\\u0065fghij [已脱敏:email#1]\" end",
+        "data: {\"password\": \"[已脱敏:secret#2]\", \"note\": \"fine words here\"}"
+      ]
+    },
+    {
+      "name": "a match freed when a home directory becomes ~", "found": {"cookie-header": 1, "path-user-encoded": 1},
+      "in": [
+        "Cookie: session={cut}abcdef12345 at projects/-Users-alice-proj"
+      ],
+      "out": [
+        "Cookie: [已脱敏:cookie#1]"
+      ]
+    },
+    {
+      "name": "member words inside other values", "words": ["acmecorp", "ma"], "found": {"anthropic-key": 1, "cli-user-password": 1, "email": 1, "secret-assignment": 1, "word": 2},
+      "in": [
+        "mail zhang.wei@acmecorp.test",
+        "curl -u acmecorp:{cut}Hunter22pass",
+        "DB_PASSWORD=acmecorp{cut}2024pass",
+        "key sk-ant-{cut}api03-QzmaKx9Lm2Np4Rt6Vw8Yb1Cd"
+      ],
+      "out": [
+        "[已脱敏:word#1]il [已脱敏:email#1]",
+        "curl -u [已脱敏:word#2]:[已脱敏:password#1]",
+        "DB_PASSWORD=[已脱敏:secret#1]",
+        "key [已脱敏:anthropic-key#1]"
+      ]
+    },
+    {
+      "name": "json keys named like secrets", "found": {"secret-field": 3},
+      "in": [
+        "{\"SECRET_KEY\": \"Zx9y{cut}W2vQr7Lp\", \"secretKey\": \"Zx9y{cut}W2vQr7Lq\", \"DB_PASSWORD_PROD\": \"Zx9y{cut}W2vQr7Lr\", \"token_count\": 128000, \"accessTokenExpiresAt\": 1700000000, \"max_tokens\": 128000, \"tokenizer\": \"cl100k_base\"}"
+      ],
+      "out": [
+        "{\"SECRET_KEY\": \"[已脱敏:secret#1]\", \"secretKey\": \"[已脱敏:secret#2]\", \"DB_PASSWORD_PROD\": \"[已脱敏:secret#3]\", \"token_count\": 128000, \"accessTokenExpiresAt\": 1700000000, \"max_tokens\": 128000, \"tokenizer\": \"cl100k_base\"}"
+      ]
+    },
+    {
+      "name": "assignments whose value has punctuation or is short", "found": {"secret-assignment": 3, "secret-assignment-quoted": 2, "secret-assignment-single-quoted": 1},
+      "in": [
+        "DB_PASSWORD=Xk9#mP2&{cut}qL5!vR8z",
+        "password: \"Tr0ub4d{cut}(or)3xyz\"",
+        "DB_PASSWORD=hunt{cut}er2",
+        "password: \"correct horse {cut}battery staple\"",
+        "API_TOKEN=pa55w0rd;{cut}Xyz9",
+        "password=get_password(),",
+        "token={password}",
+        "secret_key = config.secret_key,",
+        "export TOKEN='abc{cut}def123'"
+      ],
+      "out": [
+        "DB_PASSWORD=[已脱敏:secret#1]",
+        "password: \"[已脱敏:secret#2]\"",
+        "DB_PASSWORD=[已脱敏:secret#3]",
+        "password: \"[已脱敏:secret#4]\"",
+        "API_TOKEN=[已脱敏:secret#5]",
+        "password=get_password(),",
+        "token={password}",
+        "secret_key = config.secret_key,",
+        "export TOKEN='[已脱敏:secret#6]'"
+      ]
+    },
+    {
+      "name": "numbers that are not json", "found": {"cn-mobile": 3},
+      "in": [
+        "138 1234 5678",
+        "138-1234-5678",
+        "{\"out\": \"[1] 138-1234-5678\"}"
+      ],
+      "out": [
+        "[已脱敏:phone#1]",
+        "[已脱敏:phone#2]",
+        "{\"out\": \"[1] [已脱敏:phone#2]\"}"
+      ]
+    },
+    {
+      "name": "a private key behind grep prefixes", "found": {"private-key-cut": 2},
+      "in": [
+        "{\"stdout\": \"1:-----BEGIN OPENSSH PRIVATE{cut} KEY-----\\n2:b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQ\\n3:QyNTUxOQAAACBhYmNk\"}",
+        "keys/id_ed25519:1:-----BEGIN OPENSSH PRIVATE{cut} KEY-----",
+        "keys/id_ed25519-2-b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQ",
+        "keys/id_ed25519-3-QyNTUxOQAAACBhYmNk",
+        "after this"
+      ],
+      "out": [
+        "{\"stdout\": \"1:[已脱敏:private-key#1]\"}",
+        "keys/id_ed25519:1:[已脱敏:private-key#2]",
+        "",
+        "",
+        "after this"
+      ]
+    },
+    {
+      "name": "more password shapes", "found": {"cli-password-short": 4, "cookie-flag": 2, "docker-auth-field": 1, "netrc-password": 1, "password-field": 2, "secret-assignment": 2},
+      "in": [
+        "DB_PASS=hunter{cut}2pass",
+        "MYSQL_PWD=hunter{cut}2pass",
+        "mysql -u root -phunter{cut}2pass db",
+        "docker login -u bob -p hunter{cut}2pass reg.test",
+        "sshpass -p hunter{cut}2pass ssh host",
+        "openssl rsa -passin pass:hunter{cut}2pass -in k.pem",
+        "machine api.test login bob password hunter{cut}2pass",
+        "curl --cookie 'sid=abc{cut}12345; uid=9' https://x.test",
+        "curl -b sid=abc{cut}12345 https://x.test",
+        "git checkout -b feature-branch",
+        "{\"auths\": {\"reg.test\": {\"auth\": \"Ym9iOmh1bnRlcjJw{cut}YXNz\"}}}",
+        "{\"pass\": \"hunter{cut}2pass\", \"pwd\": \"/srv/app\", \"DB_PWD\": \"hunter{cut}2pass\", \"auth\": \"oauth\"}"
+      ],
+      "out": [
+        "DB_PASS=[已脱敏:secret#1]",
+        "MYSQL_PWD=[已脱敏:secret#1]",
+        "mysql -u root -p[已脱敏:password#1] db",
+        "docker login -u bob -p [已脱敏:password#1] reg.test",
+        "sshpass -p [已脱敏:password#1] ssh host",
+        "openssl rsa -passin pass:[已脱敏:password#1] -in k.pem",
+        "machine api.test login bob password [已脱敏:password#1]",
+        "curl --cookie '[已脱敏:cookie#1]' https://x.test",
+        "curl -b [已脱敏:cookie#2] https://x.test",
+        "git checkout -b feature-branch",
+        "{\"auths\": {\"reg.test\": {\"auth\": \"[已脱敏:auth-header#1]\"}}}",
+        "{\"pass\": \"[已脱敏:password#1]\", \"pwd\": \"/srv/app\", \"DB_PWD\": \"[已脱敏:password#1]\", \"auth\": \"oauth\"}"
+      ]
+    },
+    {
+      "name": "an address percent-encoded in a url", "found": {"email": 1},
+      "in": [
+        "https://x.test/?email=zhang.wei%40acmecorp.test&n=1"
+      ],
+      "out": [
+        "https://x.test/?email=[已脱敏:email#1]&n=1"
+      ]
+    },
+    {
+      "name": "field values over several lines", "found": {"header-field": 1, "secret-field": 1},
+      "in": [
+        "{\"password\": \"S3cret{cut}Pass!\\n\", \"Authorization\": \"Basic dXNl{cut}cjpwYXNzd29yZA==\\n\"}"
+      ],
+      "out": [
+        "{\"password\": \"[已脱敏:secret#1]\", \"Authorization\": \"[已脱敏:auth-header#1]\"}"
+      ]
+    },
+    {
+      "name": "home directories in other shapes", "found": {"path-user": 2, "path-user-encoded": 2, "path-user-windows-spaced": 1},
+      "in": [
+        "C:\\Users\\John Smith\\proj",
+        "projects/C--Users-jsmith-proj",
+        "projects/-mnt-c-Users-jsmith-proj",
+        "/var/home/jsmith/x",
+        "/usr/home/jsmith/x"
+      ],
+      "out": [
+        "~\\proj",
+        "projects/~-proj",
+        "projects/~-proj",
+        "~/x",
+        "~/x"
+      ]
+    },
+    {
+      "name": "only ascii letters of a word match in any case", "words": ["ɤabcd"], "found": {"word": 1},
+      "in": [
+        "Ɤabcd and ɤABCD"
+      ],
+      "out": [
+        "Ɤabcd and [已脱敏:word#1]"
+      ]
+    },
+    {
+      "name": "a mobile number with 0086", "found": {"cn-mobile": 1},
+      "in": [
+        "call 008613812345678 now"
+      ],
+      "out": [
+        "call 0086[已脱敏:phone#1] now"
+      ]
+    },
+    {
+      "name": "keys in camel case, auth and pwd", "found": {"password-field": 1, "secret-assignment": 5},
+      "in": [
+        "secretKey=Zx9y{cut}W2vQr7Lp apiKeyProd=Zx9y{cut}W2vQr7Lq auth=Zx9y{cut}W2vQr7Lr",
+        "pwd=Zx9y{cut}W2vQr7Ls",
+        "PWD=/srv/app OLDPWD=/srv tokenizer=cl100k_base",
+        "{\"pwd\": \"Zx9y{cut}W2vQr7Lt\", \"cwd\": \"/srv/app\"}",
+        "DB_PASSWORD=Tr0ub4d{cut}(or)3xyz",
+        "author: Jane Doe"
+      ],
+      "out": [
+        "secretKey=[已脱敏:secret#1] apiKeyProd=[已脱敏:secret#2] auth=[已脱敏:secret#3]",
+        "pwd=[已脱敏:secret#4]",
+        "PWD=/srv/app OLDPWD=/srv tokenizer=cl100k_base",
+        "{\"pwd\": \"[已脱敏:password#1]\", \"cwd\": \"/srv/app\"}",
+        "DB_PASSWORD=[已脱敏:secret#5]",
+        "author: Jane Doe"
+      ]
+    },
+    {
+      "name": "a secret that starts like a path or a call", "found": {"password-field": 1, "path-user": 1, "secret-assignment": 2, "secret-assignment-quoted": 2, "secret-assignment-single-quoted": 1},
+      "in": [
+        "aws_secret_access_key = /Kq7ZpW{cut}x2Lm9Vb4Nt8Rj3Hd6Fs1Gy5Cu0Ae",
+        "API_SECRET=/kq7zpw{cut}x2lm9vb4/Nt8Rj3Hd6Fs1Gy5Cu0Ae",
+        "GOOGLE_APPLICATION_CREDENTIALS=/srv/keys/sa.json TOKEN_FILE=~/.config/gh/token PWD=/Volumes/Work",
+        "password: \"Tr0ub4d{cut}(or3xyz\"",
+        "password: '/Kq7ZpW{cut}x2Lm9Vb4'",
+        "password=get_password(), token=fetch(name)",
+        "{\"db_pass\": \"/Kq7ZpW{cut}x2Lm9Vb4Nt8\", \"PWD\": \"/Users/jane/project\", \"pwd\": \"/Volumes/Work/repo\"}",
+        "pwd='x token=\"abcd{cut}efgh' rest\""
+      ],
+      "out": [
+        "aws_secret_access_key = [已脱敏:secret#1]",
+        "API_SECRET=[已脱敏:secret#2]",
+        "GOOGLE_APPLICATION_CREDENTIALS=/srv/keys/sa.json TOKEN_FILE=~/.config/gh/token PWD=/Volumes/Work",
+        "password: \"[已脱敏:secret#3]\"",
+        "password: '[已脱敏:secret#4]'",
+        "password=get_password(), token=fetch(name)",
+        "{\"db_pass\": \"[已脱敏:password#1]\", \"PWD\": \"~/project\", \"pwd\": \"/Volumes/Work/repo\"}",
+        "pwd='x token=\"[已脱敏:secret#5]\""
+      ]
+    },
+    {
+      "name": "a key and value in one kind of quote inside a value in the other", "found": {"github-token": 1, "secret-assignment-quoted": 2, "secret-assignment-single-quoted": 4},
+      "in": [
+        "auth_info=\"{'token': 'ghp_{cut}Zx9Zx9Zx9Zx9Zx9Zx9Zx9Zx9Zx9Zx9Zx9Zx9', 'password': 'S3cret{cut}Pass9xyz'}\"",
+        "auth_token=\"<redacted> api_key='S3cret{cut}Pass9xyz'\"",
+        "secret=\"%s', password='S3cret{cut}Pass9xyz'\"",
+        "SECRET_SETUP='export API_KEY=\\\"S3cret{cut}Value9\\\"'",
+        "{\"type\": \"tool_use\", \"input\": {\"command\": \"export OAUTH_CREDENTIALS='{\\\"refresh_token\\\": \\\"abc\\\", \\\"client_secret\\\": \\\"GOCSPX-S3cret{cut}Value9\\\"}'\"}}"
+      ],
+      "out": [
+        "auth_info=\"{'token': '[已脱敏:github-token#1]', 'password': '[已脱敏:secret#1]'}\"",
+        "auth_token=\"<redacted> api_key='[已脱敏:secret#1]'\"",
+        "secret=\"%s', password='[已脱敏:secret#1]'\"",
+        "SECRET_SETUP='[已脱敏:secret#3]\\\"[已脱敏:secret#2]\\\"'",
+        "{\"type\": \"tool_use\", \"input\": {\"command\": \"export OAUTH_CREDENTIALS='{\\\"refresh_token\\\": \\\"abc\\\", \\\"client_secret\\\": \\\"[已脱敏:secret#4]\\\"}'\"}}"
+      ]
+    },
+    {
+      "name": "keywords hold only ascii letters", "found": {},
+      "in": [
+        "x-api-Key: abcdefghijklmnop"
+      ],
+      "out": [
+        "x-api-Key: abcdefghijklmnop"
+      ]
+    },
+    {
+      "name": "a value after an escape, a percent code or a misplaced quote", "found": {"anthropic-key": 2, "cli-password-short": 1, "cookie-header": 1, "email": 2, "path-user": 1},
+      "in": [
+        "echo \\u0027sk-ant-{cut}api03-abcdefghijklmnopqrstuvwx\\u0027",
+        "{\"q\": \"x=%22sk-ant-{cut}api03-abcdefghijklmnopqrstuvwx%22\"}",
+        "INFO 5\" disk payload={\"cwd\":\"\\/Users\\/alice\\/proj\",\"email\":\"zhang.wei\\u0040acmecorp.test\"}",
+        "{\"html\": \"zhang.wei&#64;acmecorp.test\"}",
+        "sshpass -p 'Hunter22{cut}pass' ssh root@h",
+        "document.cookie = 'sessionid=Zx9y{cut}W2vQr7LpAb3De5'",
+        "cookie = request.cookies.get('sid')"
+      ],
+      "out": [
+        "echo \\u0027[已脱敏:anthropic-key#1]\\u0027",
+        "{\"q\": \"x=%22[已脱敏:anthropic-key#1]%22\"}",
+        "INFO 5\" disk payload={\"cwd\":\"~\\/proj\",\"email\":\"[已脱敏:email#1]\"}",
+        "{\"html\": \"[已脱敏:email#2]\"}",
+        "sshpass -p '[已脱敏:password#1]' ssh root@h",
+        "document.cookie = '[已脱敏:cookie#1]'",
+        "cookie = request.cookies.get('sid')"
+      ]
+    },
+    {
+      "name": "words in a form and with no-break spaces", "words": ["John Smith"], "found": {"word": 2},
+      "in": [
+        "https://x.test/?name=John+Smith",
+        "John Smith"
+      ],
+      "out": [
+        "https://x.test/?name=[已脱敏:word#1]",
+        "[已脱敏:word#2]"
+      ]
+    },
+    {
+      "name": "placeholders are left alone", "numbering": {"email": 1}, "found": {"email": 1},
+      "in": [
+        "[已脱敏:email#1] and carol@corp-mail.test, ~/x [已脱敏:secret#3]"
+      ],
+      "out": [
+        "[已脱敏:email#1] and [已脱敏:email#2], ~/x [已脱敏:secret#3]"
+      ]
+    }
+  ],
+  "words": [
+    {"text": "# my words\nOPENAI_API_KEY=demo-key-abcdefgh12345\nexport DB_PASS=\"hunter2hunter2\"\nTOKEN='quoted-value-1'\nPORT=8080\n\n  Project Falcon  \n机密项目\nProject Falcon\n", "words": ["OPENAI_API_KEY=demo-key-abcdefgh12345", "demo-key-abcdefgh12345", "export DB_PASS=\"hunter2hunter2\"", "hunter2hunter2", "TOKEN='quoted-value-1'", "quoted-value-1", "PORT=8080", "Project Falcon", "机密项目"], "short_env_values": 1},
+    {"text": "API_TOKEN=abcdef123456 # prod\nDB_PASSWORD=pa55wrd\ndGVzdHRva2VuMTIzNA==\nPass=w0rd!x\nNAME=\"quoted # not a comment\" trailing\nEMPTY=\n", "words": ["API_TOKEN=abcdef123456 # prod", "abcdef123456", "DB_PASSWORD=pa55wrd", "pa55wrd", "dGVzdHRva2VuMTIzNA==", "Pass=w0rd!x", "NAME=\"quoted # not a comment\" trailing", "quoted # not a comment", "EMPTY="], "short_env_values": 3},
+    {"text": "ok\r\nfine\r\n", "words": ["ok", "fine"], "short_env_values": 0},
+    {"text": "a\n", "error": "redaction_word_too_short"},
+    {"text": "😀\n", "error": "redaction_word_too_short"},
+    {"text": "", "words": [], "short_env_values": 0}
+  ],
+  "variants": [
+    {"word": "hunter2hunter2", "variants": ["hunter2hunter2", "aHVudGVyMmh1bnRlcj", "h1bnRlcjJodW50ZXIy", "odW50ZXIyaHVudGVyM"]},
+    {"word": "Project Falcon", "variants": ["Project Falcon", "Project%20Falcon", "Project+Falcon", "Project Falcon", "UHJvamVjdCBGYWxjb2", "Byb2plY3QgRmFsY29u", "Qcm9qZWN0IEZhbGNvb"]},
+    {"word": "a b/c~d!", "variants": ["a b/c~d!", "a%20b%2Fc~d%21", "a+b%2Fc~d%21", "a b/c~d!", "YSBiL2N+ZC", "YSBiL2N-ZC", "EgYi9jfmQh", "hIGIvY35kI"]},
+    {"word": "机密项目", "variants": ["机密项目", "%E6%9C%BA%E5%AF%86%E9%A1%B9%E7%9B%AE", "\\u673a\\u5bc6\\u9879\\u76ee", "5py65a+G6aG555uu", "5py65a-G6aG555uu", "acuuWvhumhueebr", "mnLrlr4bpobnnm6"]},
+    {"word": "ab", "variants": ["ab"]},
+    {"word": "user:password", "variants": ["user:password", "user%3Apassword", "dXNlcjpwYXNzd29yZ", "VzZXI6cGFzc3dvcm", "1c2VyOnBhc3N3b3Jk"]},
+    {"word": "say \"hi\"😀", "variants": ["say \"hi\"😀", "say%20%22hi%22%7F%F0%9F%98%80", "say+%22hi%22%7F%F0%9F%98%80", "say \\\"hi\\\"\\u007f\\ud83d\\ude00", "say \"hi\"😀", "c2F5ICJoaSJ/8J+Yg", "c2F5ICJoaSJ_8J-Yg", "NheSAiaGkif/CfmI", "NheSAiaGkif_CfmI", "zYXkgImhpIn/wn5iA", "zYXkgImhpIn_wn5iA"]}
+  ],
+  "choices": [
+    {"choices": {"categories": {"nope": true}, "keep": []}, "error": "redaction_choices_invalid"},
+    {"choices": {"categories": {"secret": false}, "keep": []}, "error": "redaction_choices_invalid"},
+    {"choices": {"categories": {"word": false}, "keep": []}, "error": "redaction_choices_invalid"},
+    {"choices": {"categories": {"email": false}, "keep": []}, "error": "redaction_choices_invalid"},
+    {"choices": {"categories": {"secret": true, "ip": true}, "keep": ["x@corp-mail.test"]}, "error": null}
+  ]
+}

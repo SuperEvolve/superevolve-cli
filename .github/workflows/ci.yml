@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install dependencies
+        run: uv sync --group test
+      - name: Run test suite
+        run: uv run pytest -q
+      - name: Build wheel & smoke-test standalone install
+        run: |
+          uv build --wheel
+          python -m venv /tmp/smoke
+          /tmp/smoke/bin/pip install dist/superevolve-*.whl
+          /tmp/smoke/bin/se --version
+          /tmp/smoke/bin/se --help >/dev/null
+          LC_ALL=zh_CN.UTF-8 /tmp/smoke/bin/se --help | grep -q '^用法：se '
+          /tmp/smoke/bin/python -c "import superevolve, superevolve_sdk, superevolve_redaction; superevolve_redaction.load_rules()"
