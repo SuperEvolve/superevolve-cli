@@ -2,13 +2,14 @@
 
 import hashlib
 import io
+import os
+import re
 import subprocess
 import tarfile
 from pathlib import Path
 
 import httpx
-
-from se_fake import FakeApi, se
+from se_fake import API, KEY, FakeApi, se
 
 
 def _git(cwd: Path, *args: str) -> str:
@@ -46,6 +47,7 @@ def _plaza_agent(name="ppt-mckinsey", *, portable=True):
 
 def test_se_agents_list_show_and_clone(tmp_path):
     agent = _plaza_agent()
+    other = {**_plaza_agent("support-bot", portable=False), "display_metadata": {"title": "Support", "categories": ["客服"]}}
     detail = {
         **agent,
         "mounted_at": "/opt/bundle",
@@ -86,23 +88,71 @@ def test_se_agents_list_show_and_clone(tmp_path):
         "created": True,
     }
     api = FakeApi({
-        "GET /v1/harnesses/plaza": httpx.Response(200, json={"agents": [agent]}),
+        "GET /v1/harnesses/plaza": httpx.Response(200, json={"agents": [agent, other]}),
         "GET /v1/harnesses/plaza/ppt-mckinsey": httpx.Response(200, json=detail),
         "POST /v1/harnesses/plaza/ppt-mckinsey/clone": httpx.Response(201, json=cloned_row),
     })
 
-    listed = se(["agents", "list", "--category", "演示", "--portable", "--json"], home=tmp_path, api=api)
-    assert listed.code == 0, listed.err
-    assert len(listed.json()["agents"]) == 1
+    def names(*flags):
+        listed = se(["agents", "list", *flags, "--json"], home=tmp_path, api=api)
+        assert listed.code == 0, listed.err
+        return [item["name"] for item in listed.json()["agents"]]
+
+    assert names() == ["ppt-mckinsey", "support-bot"]
+    assert names("--portable") == ["ppt-mckinsey"]
+    assert names("--category", "演示") == ["ppt-mckinsey"]
+    assert names("--driver", "codex") == ["ppt-mckinsey"]
+    assert names("--driver", "claude") == ["ppt-mckinsey", "support-bot"]
+    table = se(["agents", "list"], home=tmp_path, api=api).out.splitlines()
+    assert table[0].split() == ["Agent", "Version", "Driver", "Title", "Categories"]
+    assert re.split(" {2,}", table[1]) == ["ppt-mckinsey", "v1.0.0", "portable (claude,codex,opencode,dsh)", "McKinsey Deck", "演示文稿"]
+    zh = se(["agents", "list"], home=tmp_path, api=api, env={"SE_API": API, "SE_KEY": KEY, "LC_ALL": "zh_CN.UTF-8"}).out.splitlines()
+    assert zh[0].split() == ["智能体", "版本", "驱动", "标题", "分类"]
+    assert re.split(" {2,}", zh[1])[2:4] == ["跨驱动（claude,codex,opencode,dsh）", "麦肯锡咨询风 PPT"]
 
     shown = se(["agents", "show", "ppt-mckinsey", "--json"], home=tmp_path, api=api)
     assert shown.code == 0, shown.err
     assert shown.json()["name"] == "ppt-mckinsey"
+    assert se(["agents", "show", "ppt-mckinsey"], home=tmp_path, api=api).out.splitlines()[2:] == [
+        "Source: SuperEvolve/plaza-agents@ccccccc", "  AGENTS.md  42 bytes",
+    ]
 
     cloned = se(["agents", "clone", "ppt-mckinsey", "--as", "my-ppt", "--agent", "codex", "--json"], home=tmp_path, api=api)
     assert cloned.code == 0, cloned.err
     assert cloned.json()["agent"] == "codex"
     assert cloned.json()["source"] == "plaza_clone"
+    assert api.bodies("POST", "/v1/harnesses/plaza/ppt-mckinsey/clone")[-1] == {"name": "my-ppt", "agent": "codex"}
+    assert se(["agents", "clone", "ppt-mckinsey"], home=tmp_path, api=api).out == f"Cloned my-ppt@v1  driver: codex  {'b' * 64}\n"
+
+
+def test_se_agents_pull_unpacks_a_plaza_version_into_a_new_directory(tmp_path):
+    raw = b"# McKinsey Deck\n"
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w:gz") as tf:
+        entry = tarfile.TarInfo("AGENTS.md")
+        entry.size = len(raw)
+        tf.addfile(entry, io.BytesIO(raw))
+    body = buffer.getvalue()
+    api = FakeApi({"GET /v1/harnesses/plaza/ppt-mckinsey/versions/v1.0.0/archive": httpx.Response(200, content=body, headers={
+        "x-archive-sha256": hashlib.sha256(body).hexdigest(), "x-harness-version": "1",
+        "x-harness-sha256": "b" * 64, "x-harness-agent": "claude", "x-workspace-id": "ws_plaza",
+    })})
+
+    pulled = se(["agents", "pull", "ppt-mckinsey@v1.0.0"], home=tmp_path, api=api)
+    assert pulled.code == 0, pulled.err
+    assert pulled.out == f"Pulled ppt-mckinsey@v1 into {tmp_path / 'ppt-mckinsey'}\n"
+    assert (tmp_path / "ppt-mckinsey" / "AGENTS.md").read_bytes() == raw
+    again = se(["agents", "pull", "ppt-mckinsey@v1.0.0", "--json"], home=tmp_path, api=api)
+    assert again.error()["code"] == "directory_not_empty"
+
+
+def _github(tmp_path: Path, upstream: Path, **more: str) -> dict[str, str]:
+    """The environment of se for a test of import or sync: git takes https://github.com/acme/ppt-agents
+    from the local `upstream`, and reads no configuration of this computer."""
+    config = tmp_path / "gitconfig"
+    config.write_text(f'[url "{upstream}"]\n\tinsteadOf = https://github.com/acme/ppt-agents.git\n', encoding="utf-8")
+    return {"SE_API": API, "SE_KEY": KEY, "PATH": os.environ["PATH"], "HOME": str(tmp_path),
+            "GIT_CONFIG_GLOBAL": str(config), "GIT_CONFIG_NOSYSTEM": "1", **more}
 
 
 def test_se_harness_import_and_sync_from_git_repo_with_shared_skills(tmp_path):
@@ -119,24 +169,26 @@ def test_se_harness_import_and_sync_from_git_repo_with_shared_skills(tmp_path):
     agent_dir = upstream / "agents" / "ppt-apple"
     agent_dir.mkdir(parents=True)
     (agent_dir / "AGENTS.md").write_text("# Apple Keynote Style\nMinimalist.\n", encoding="utf-8")
+    (agent_dir / "CLAUDE.md").symlink_to("AGENTS.md")
     (agent_dir / "agent.toml").write_text('driver = "portable"\nuses_skills = ["pptx-engine"]\n', encoding="utf-8")
 
     _git(upstream, "add", ".")
     _git(upstream, "commit", "-q", "-m", "v1")
+    _git(upstream, "branch", "release/1.0")
     commit1 = _git(upstream, "rev-parse", "HEAD")
 
     v1_row = {
         "workspace_id": "ws_home", "name": "ppt-apple", "version": 1, "candidate_id": "a" * 16, "sha256": "1" * 64,
-        "agent": "claude", "portable": True, "source": "git_import",
-        "source_repo": str(upstream), "source_ref": "HEAD", "source_commit": commit1, "source_subpath": "agents/ppt-apple",
+        "agent": "codex", "portable": True, "source": "git_import",
+        "source_repo": "acme/ppt-agents", "source_ref": "release/1.0", "source_commit": commit1, "source_subpath": "agents/ppt-apple",
         "message": "Imported", "snapshot_id": None, "publication_id": None,
         "created_by": "user:alice", "created_at": "2026-12-18T00:00:00Z", "created": True,
     }
     v2_row = {**v1_row, "version": 2, "sha256": "2" * 64}
     harness_desc = {
-        "workspace_id": "ws_home", "name": "ppt-apple", "latest_version": 1, "agent": "claude", "portable": True,
+        "workspace_id": "ws_home", "name": "ppt-apple", "latest_version": 1, "agent": "codex", "portable": True,
         "latest_sha256": "1" * 64, "source": "git_import",
-        "source_repo": str(upstream), "source_ref": "HEAD", "source_commit": commit1, "source_subpath": "agents/ppt-apple",
+        "source_repo": "acme/ppt-agents", "source_ref": "HEAD", "source_commit": commit1, "source_subpath": "agents/ppt-apple",
         "created_at": "2026-12-18T00:00:00Z", "updated_at": "2026-12-18T00:00:00Z", "versions": [v1_row],
     }
 
@@ -147,18 +199,27 @@ def test_se_harness_import_and_sync_from_git_repo_with_shared_skills(tmp_path):
         ],
         "GET /v1/harnesses/ppt-apple": httpx.Response(200, json=harness_desc),
     })
+    # A GIT_DIR inherited from a hook does not send git to that repository.
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    _git(elsewhere, "init", "-q")
+    env = _github(tmp_path, upstream, GIT_DIR=str(elsewhere / ".git"))
 
-    imp = se(["harness", "import", str(upstream), "--subpath", "agents/ppt-apple", "--json"], home=tmp_path, api=api)
+    imp = se(["harness", "import", "acme/ppt-agents.git@release/1.0", "--subpath", "agents/ppt-apple", "--agent", "codex"], home=tmp_path, api=api, env=env)
     assert imp.code == 0, imp.err
+    assert imp.out == f"Imported ppt-apple@v1  source: acme/ppt-agents@{commit1[:7]}  driver: codex\n"
     params = dict(api.sent[-1].url.params)
     assert params["source"] == "git_import"
+    assert params["source_repo"] == "acme/ppt-agents"
+    assert params["source_ref"] == "release/1.0"
     assert params["source_commit"] == commit1
     assert params["portable"] == "true"
-    assert params["agent"] == "claude"
+    assert params["agent"] == "codex"
     with tarfile.open(fileobj=io.BytesIO(api.sent[-1].content)) as tf:
-        names = {e.name for e in tf if e.isfile()}
-    assert "AGENTS.md" in names
-    assert "skills/pptx-engine/SKILL.md" in names
+        files = {e.name: tf.extractfile(e).read() for e in tf if e.isfile()}
+    assert files["CLAUDE.md"] == files["AGENTS.md"]
+    assert "skills/pptx-engine/SKILL.md" in files
+    assert _git(elsewhere, "remote") == ""
 
     # Commit v2 upstream and sync
     (agent_dir / "AGENTS.md").write_text("# Apple Keynote Style v2\nEven cleaner.\n", encoding="utf-8")
@@ -166,8 +227,76 @@ def test_se_harness_import_and_sync_from_git_repo_with_shared_skills(tmp_path):
     _git(upstream, "commit", "-q", "-m", "v2")
     commit2 = _git(upstream, "rev-parse", "HEAD")
 
-    synced = se(["harness", "sync", "ppt-apple", "--json"], home=tmp_path, api=api)
+    synced = se(["harness", "sync", "ppt-apple", "--json"], home=tmp_path, api=api, env=env)
     assert synced.code == 0, synced.err
     sync_params = dict(api.sent[-1].url.params)
     assert sync_params["base_version"] == "1"
     assert sync_params["source_commit"] == commit2
+    # agent.toml names no default_driver: the last version's driver stays.
+    assert sync_params["agent"] == "codex"
+
+
+def _upstream(tmp_path: Path) -> tuple[Path, str]:
+    upstream = tmp_path / "upstream-repo"
+    (upstream / "agent").mkdir(parents=True)
+    (upstream / "agent" / "AGENTS.md").write_text("# Agent\n", encoding="utf-8")
+    _git(upstream, "init", "-q")
+    return upstream, "agent"
+
+
+def _commit(upstream: Path) -> None:
+    _git(upstream, "add", ".")
+    _git(upstream, "-c", "user.email=dev@superevolve.ai", "-c", "user.name=Dev", "commit", "-q", "-m", "v1")
+
+
+def _recorded(source_repo: str, source_ref: str | None = None) -> dict:
+    return {
+        "workspace_id": "ws_home", "name": "agent", "latest_version": 1, "agent": "claude", "latest_sha256": "1" * 64,
+        "source": "git_import", "source_repo": source_repo, "source_ref": source_ref, "source_subpath": "agent",
+        "created_at": "2026-12-18T00:00:00Z", "updated_at": "2026-12-18T00:00:00Z",
+    }
+
+
+def test_se_harness_sync_fetches_only_github_and_never_runs_a_recorded_ref_as_a_git_option(tmp_path):
+    # What sync fetches comes from the service, where any member of the workspace can record it.
+    upstream, _subpath = _upstream(tmp_path)
+    _commit(upstream)
+    env = _github(tmp_path, upstream)
+    ran = tmp_path / "ran"
+    api = FakeApi({"GET /v1/harnesses/agent": httpx.Response(200, json=_recorded("acme/ppt-agents", f"--upload-pack=touch {ran}; git-upload-pack"))})
+    injected = se(["harness", "sync", "agent", "--json"], home=tmp_path, api=api, env=env)
+    assert injected.code == 2
+    assert injected.error()["code"] == "git_failed"
+    assert not ran.exists()
+
+    for elsewhere in (str(upstream), f"file://{upstream}", "https://gitlab.com/acme/agents"):
+        api = FakeApi({"GET /v1/harnesses/agent": httpx.Response(200, json=_recorded(elsewhere))})
+        refused = se(["harness", "sync", "agent", "--json"], home=tmp_path, api=api, env=env)
+        assert refused.error()["code"] == "invalid_input", elsewhere
+        assert [request.method for request in api.sent] == ["GET"]
+
+
+def test_se_harness_import_refuses_links_it_cannot_copy_and_an_address_with_a_token(tmp_path):
+    upstream, subpath = _upstream(tmp_path)
+    secret = tmp_path / "secret.txt"
+    secret.write_text("not for upload", encoding="utf-8")
+    env = _github(tmp_path, upstream)
+    api = FakeApi()
+    import_agent = ["harness", "import", "acme/ppt-agents", "--subpath", subpath, "--json"]
+
+    (upstream / subpath / "notes.md").symlink_to(secret)
+    _commit(upstream)
+    linked = se(import_agent, home=tmp_path, api=api, env=env)
+    assert linked.code == 2
+    assert linked.error()["code"] == "invalid_input"
+    assert linked.error()["message"].startswith("agent/notes.md in the repository links to")
+
+    (upstream / subpath / "notes.md").unlink()
+    (upstream / subpath / "loop").symlink_to(".")
+    _commit(upstream)
+    assert se(import_agent, home=tmp_path, api=api, env=env).error()["message"].startswith("agent/loop in the repository links to")
+
+    token = se(["harness", "import", "https://x-access-token:ghp_secret@github.com/acme/agents", "--json"], home=tmp_path, api=api, env=env)
+    assert token.error()["code"] == "invalid_input"
+    assert "ghp_secret" not in token.err
+    assert api.sent == []

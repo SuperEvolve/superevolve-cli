@@ -5,11 +5,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import shutil
 import subprocess
 import tempfile
 import tomllib
+from collections.abc import Mapping
 from dataclasses import asdict
 from pathlib import Path
 
@@ -55,19 +57,19 @@ def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentP
     candidate = sub.add_parser("candidate", parents=[common], help=_("upload a one-off package to try (a directory or a tar.gz) and print its candidate id"))
     candidate.add_argument("path")
     candidate.set_defaults(handler=candidate_command)
-    imp = sub.add_parser("import", parents=[common], help="从公开或私有 GitHub 仓库导入智能体配置（复用本机 git 凭据）")
-    imp.add_argument("source", metavar="REPO[@REF]", help="GitHub 仓库 URL 或 owner/repo，可附 @tag / @branch / @commit")
-    imp.add_argument("--subpath", default=".", help="仓库内智能体所在子目录（默认仓库根目录）")
-    imp.add_argument("--name", help="导入后的工作区配置名（默认取子目录或仓库名）")
-    imp.add_argument("--agent", choices=tuple(models.StartEvalRunRequestAgentName), help="运行驱动（不写时从 agent.toml 或文件自动识别）")
-    imp.add_argument("--portable", action="store_true", help="标记为跨驱动通用（portable）")
-    imp.add_argument("-m", "--message", help="版本说明")
+    imp = sub.add_parser("import", parents=[common], help=_("import a harness from a public or private GitHub repository, with this computer's git credentials"))
+    imp.add_argument("source", metavar="REPO[@REF]", help=_("a GitHub repository URL or owner/repo, optionally with @tag, @branch or @<full commit SHA>"))
+    imp.add_argument("--subpath", default=".", help=_("the harness's directory in the repository; defaults to the repository's root"))
+    imp.add_argument("--name", help=_("the harness name in the workspace; defaults to the directory's or the repository's name"))
+    imp.add_argument("--agent", choices=tuple(models.StartEvalRunRequestAgentName), help=_("the driver; without it, told from agent.toml or the files"))
+    imp.add_argument("--portable", action="store_true", help=_("mark the harness portable: it runs on any driver"))
+    imp.add_argument("-m", "--message", help=_("the version's message"))
     imp.set_defaults(handler=import_command)
-    sync = sub.add_parser("sync", parents=[common], help="从上游 Git 仓库拉取最新提交并发布新不可变版本")
-    sync.add_argument("name", help="工作区中已导入的配置名")
-    sync.add_argument("--ref", help="覆盖上游分支或 tag（默认沿用上次导入的 ref）")
-    sync.add_argument("--agent", choices=tuple(models.StartEvalRunRequestAgentName), help="覆盖运行驱动")
-    sync.add_argument("-m", "--message", help="版本说明")
+    sync = sub.add_parser("sync", parents=[common], help=_("fetch the upstream Git repository's latest commit and save it as a new version"))
+    sync.add_argument("name", help=_("a harness imported with se harness import"))
+    sync.add_argument("--ref", help=_("the upstream branch or tag; defaults to the ref of the last import"))
+    sync.add_argument("--agent", choices=tuple(models.StartEvalRunRequestAgentName), help=_("the driver, instead of the last version's"))
+    sync.add_argument("-m", "--message", help=_("the version's message"))
     sync.set_defaults(handler=sync_command)
 
 
@@ -162,23 +164,34 @@ async def push_command(context: Context, args: argparse.Namespace) -> Result:
 
 _SAFE_SKILL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 _SLUG_BAD_RE = re.compile(r"[^a-z0-9._-]+")
+_COPY_IGNORE = shutil.ignore_patterns(".git", "__pycache__", ".DS_Store")
+# owner/repo, https://github.com/owner/repo or git@github.com:owner/repo (".git" optional), then @ref,
+# which may hold "/" (release/1.0).
+_GITHUB_SPEC = re.compile(
+    r"(?P<prefix>https://github\.com/|ssh://git@github\.com/|git@github\.com:)?"
+    r"(?P<owner>[A-Za-z0-9_.-]+)/(?P<repo>[A-Za-z0-9_.-]+?)(?:\.git)?/?(?:@(?P<ref>\S+))?"
+)
+# The variables that point git at a repository (git rev-parse --local-env-vars): inherited from a hook
+# or a worktree tool, they would make git work on that repository instead of the checkout.
+_GIT_REPO_ENV = frozenset({
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_CONFIG", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT", "GIT_OBJECT_DIRECTORY",
+    "GIT_DIR", "GIT_WORK_TREE", "GIT_IMPLICIT_WORK_TREE", "GIT_GRAFT_FILE", "GIT_INDEX_FILE", "GIT_NO_REPLACE_OBJECTS",
+    "GIT_REPLACE_REF_BASE", "GIT_PREFIX", "GIT_SHALLOW_FILE", "GIT_COMMON_DIR",
+})
 
 
 def _parse_git_spec(raw: str) -> tuple[str, str, str | None]:
-    """Split REPO[@REF] into (clone_url, normalized_repo_label, ref). Preserves git@host:path URLs."""
-    spec = raw.strip()
-    if not spec:
-        raise invalid_input("请提供 Git 仓库地址（如 owner/repo 或 https://github.com/owner/repo）")
-    # Only split @ref after the last path separator so SSH git@github.com:org/repo stays intact.
-    ref: str | None = None
-    last_slash = max(spec.rfind("/"), spec.rfind(":"))
-    at_idx = spec.rfind("@")
-    if at_idx > last_slash:
-        spec, ref = spec[:at_idx], spec[at_idx + 1:] or None
-    if re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", spec):
-        return f"https://github.com/{spec}.git", spec, ref
-    label = spec.removeprefix("https://github.com/").removeprefix("http://github.com/").removesuffix(".git")
-    return spec, label, ref
+    """Split REPO[@REF] into (clone_url, label, ref). GitHub only: for sync the address comes from the
+    service, where any member can record one, and a local path or another host would be fetched with
+    this computer's access. The label is what is stored: owner/repo, or the SSH form, which sync
+    fetches over SSH again."""
+    match = _GITHUB_SPEC.fullmatch(raw.strip())
+    if match is None:
+        raise invalid_input(_("not a GitHub repository: give owner/repo, https://github.com/owner/repo or git@github.com:owner/repo, optionally with @ref"))
+    owner, repo, ref = match["owner"], match["repo"], match["ref"]
+    if match["prefix"] in ("git@github.com:", "ssh://git@github.com/"):
+        return f"git@github.com:{owner}/{repo}.git", f"git@github.com:{owner}/{repo}", ref
+    return f"https://github.com/{owner}/{repo}.git", f"{owner}/{repo}", ref
 
 
 def _derive_harness_name(repo_label: str, subpath: str) -> str:
@@ -186,41 +199,68 @@ def _derive_harness_name(repo_label: str, subpath: str) -> str:
     raw = Path(clean_sub).name if clean_sub and clean_sub != "." else Path(repo_label.rstrip("/")).name
     slug = _SLUG_BAD_RE.sub("-", raw.lower()).strip("._-")
     if not slug or slug in ("candidates", "plaza"):
-        raise invalid_input(f"无法从 {raw!r} 推导合法的配置名，请通过 --name 指定")
+        raise invalid_input(_("cannot make a harness name from {value}: give one with --name").format(value=raw))
     return slug[:64]
 
 
-def _checkout_git_repo(clone_url: str, ref: str | None, dest: Path) -> tuple[str, str]:
+def _git(dest: Path, environ: Mapping[str, str], *args: str) -> str:
+    """Runs git in `dest` without its hooks and returns what it printed; a failure is git_failed, with git's own words."""
+    env = {key: value for key, value in environ.items() if key not in _GIT_REPO_ENV}
+    try:
+        done = subprocess.run(["git", "-c", "core.hooksPath=/dev/null", *args], cwd=dest, env=env, text=True, capture_output=True, check=False)
+    except FileNotFoundError as exc:
+        raise CliError("git_unavailable", _("git is not installed: install it, then try again"), USAGE) from exc
+    if done.returncode != 0:
+        raise CliError("git_failed", _("git {command} failed: {error}").format(command=args[0], error=done.stderr.strip()), USAGE)
+    return done.stdout.strip()
+
+
+def _checkout_git_repo(clone_url: str, ref: str | None, dest: Path, environ: Mapping[str, str]) -> tuple[str, str]:
     """Shallow-clone using user's local git credentials without executing hooks. Returns (commit_sha, resolved_ref)."""
     dest.mkdir(parents=True, exist_ok=True)
-    run_git = lambda *args: subprocess.run(
-        ["git", "-c", "core.hooksPath=/dev/null", *args],
-        cwd=dest, text=True, capture_output=True, check=False,
-    )
-    for step in (("init", "-q"), ("remote", "add", "origin", clone_url)):
-        res = run_git(*step)
-        if res.returncode != 0:
-            raise invalid_input(f"git {step[0]} 失败: {res.stderr.strip()}")
     target_ref = ref or "HEAD"
-    fetch = run_git("fetch", "--depth=1", "origin", target_ref)
-    if fetch.returncode != 0:
-        raise invalid_input(f"拉取上游仓库 {clone_url} ({target_ref}) 失败: {fetch.stderr.strip()}")
-    co = run_git("checkout", "-q", "FETCH_HEAD")
-    if co.returncode != 0:
-        raise invalid_input(f"检出上游提交失败: {co.stderr.strip()}")
-    sha_res = run_git("rev-parse", "HEAD")
-    if sha_res.returncode != 0:
-        raise invalid_input(f"无法读取提交 SHA: {sha_res.stderr.strip()}")
-    return sha_res.stdout.strip(), target_ref
+    # The address and ref come from the command line or, for sync, from the service: --end-of-options
+    # keeps one that starts with "-" (--upload-pack=...) from being read as an option of git.
+    _git(dest, environ, "init", "-q")
+    _git(dest, environ, "remote", "add", "--end-of-options", "origin", clone_url)
+    _git(dest, environ, "fetch", "--depth=1", "--end-of-options", "origin", target_ref)
+    _git(dest, environ, "checkout", "-q", "FETCH_HEAD")
+    return _git(dest, environ, "rev-parse", "HEAD"), target_ref
+
+
+def _inside(repo_root: Path, path: Path) -> bool:
+    return path.resolve().is_relative_to(repo_root.resolve())
+
+
+def _refuse_odd_links(repo_root: Path, directory: Path) -> None:
+    """A link in what is copied is copied as the file it points to, so it must point to a file of the
+    checkout outside .git: one out of it would upload a file of this computer, one to a directory can
+    loop, one to nothing cannot be copied. The repository is refused instead."""
+    root = repo_root.resolve()
+    for current, names, files in os.walk(directory):
+        names[:] = [name for name in names if name != ".git"]
+        for entry in (*names, *files):
+            path = Path(current, entry)
+            if not path.is_symlink():
+                continue
+            try:
+                target = path.resolve(strict=True)
+            except (OSError, RuntimeError):  # nothing there, or a loop of links
+                target = None
+            if target is None or not target.is_file() or not target.is_relative_to(root) or ".git" in target.relative_to(root).parts:
+                raise invalid_input(_("{path} in the repository links to a directory, to nothing, or out of the repository: only links to its files can be imported").format(
+                    path=path.relative_to(repo_root)))
 
 
 def _materialize_agent_bundle(repo_root: Path, subpath: str, staging: Path) -> tuple[bool, str | None]:
     """Copy subpath into staging, materialize declared shared skills, and infer portable/driver from agent.toml."""
     clean_sub = subpath.strip().strip("/")
     src_dir = repo_root if clean_sub in ("", ".") else repo_root / clean_sub
-    if not src_dir.is_dir():
-        raise invalid_input(f"仓库中不存在子目录 {subpath!r}")
-    shutil.copytree(src_dir, staging, ignore=shutil.ignore_patterns(".git", "__pycache__", ".DS_Store"))
+    # For sync the subpath comes from the service: it must stay in the checkout.
+    if not src_dir.is_dir() or not _inside(repo_root, src_dir):
+        raise invalid_input(_("the repository has no directory {path}").format(path=subpath))
+    _refuse_odd_links(repo_root, src_dir)
+    shutil.copytree(src_dir, staging, ignore=_COPY_IGNORE)
 
     portable = False
     inferred_driver: str | None = None
@@ -230,11 +270,11 @@ def _materialize_agent_bundle(repo_root: Path, subpath: str, staging: Path) -> t
     if agent_toml.is_file():
         try:
             cfg = tomllib.loads(agent_toml.read_text(encoding="utf-8"))
-        except tomllib.TOMLDecodeError as exc:
-            raise invalid_input(f"agent.toml 格式无效: {exc}") from exc
+        except (tomllib.TOMLDecodeError, UnicodeDecodeError) as exc:
+            raise invalid_input(_("agent.toml is not valid TOML: {error}").format(error=exc)) from exc
         if cfg.get("driver") == "portable" or cfg.get("portable") is True:
             portable = True
-            inferred_driver = cfg.get("default_driver") or "claude"
+            inferred_driver = cfg.get("default_driver")
         elif isinstance(cfg.get("driver"), str) and cfg["driver"].strip():
             inferred_driver = cfg["driver"].strip()
         if isinstance(cfg.get("uses_skills"), list):
@@ -244,20 +284,21 @@ def _materialize_agent_bundle(repo_root: Path, subpath: str, staging: Path) -> t
     if agent_json.is_file():
         try:
             jcfg = json.loads(agent_json.read_text(encoding="utf-8"))
-        except json.JSONDecodeError as exc:
-            raise invalid_input(f"agent.json 格式无效: {exc}") from exc
+        except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+            raise invalid_input(_("agent.json is not valid JSON: {error}").format(error=exc)) from exc
         if isinstance(jcfg, dict) and jcfg.get("runtime") == "cowork" and isinstance(jcfg.get("skills"), list):
             shared_skills.extend(str(x).strip() for x in jcfg["skills"] if isinstance(x, str) and x.strip())
 
     for skill in dict.fromkeys(shared_skills):
         if not _SAFE_SKILL_RE.match(skill):
-            raise invalid_input(f"共享技能名无效: {skill!r}")
+            raise invalid_input(_("invalid shared skill name: {name}").format(name=skill))
         skill_src = repo_root / "skills" / skill
-        if not (skill_src / "SKILL.md").is_file():
-            raise invalid_input(f"上游仓库缺少声明的共享技能 skills/{skill}/SKILL.md")
+        if not (skill_src / "SKILL.md").is_file() or not _inside(repo_root, skill_src):
+            raise invalid_input(_("the repository lacks the shared skill it declares: skills/{name}/SKILL.md").format(name=skill))
         dst = staging / "skills" / skill
         if not dst.exists():
-            shutil.copytree(skill_src, dst, ignore=shutil.ignore_patterns(".git", "__pycache__", ".DS_Store"))
+            _refuse_odd_links(repo_root, skill_src)
+            shutil.copytree(skill_src, dst, ignore=_COPY_IGNORE)
 
     return portable, inferred_driver
 
@@ -269,7 +310,7 @@ async def import_command(context: Context, args: argparse.Namespace) -> Result:
     with tempfile.TemporaryDirectory(prefix="se-harness-import-") as tmp:
         repo_dir = Path(tmp) / "repo"
         staging = Path(tmp) / "bundle"
-        commit_sha, resolved_ref = _checkout_git_repo(clone_url, ref, repo_dir)
+        commit_sha, resolved_ref = _checkout_git_repo(clone_url, ref, repo_dir, context.environ)
         inferred_portable, inferred_driver = _materialize_agent_bundle(repo_dir, subpath, staging)
         portable = args.portable or inferred_portable
         driver = args.agent or inferred_driver
@@ -281,10 +322,11 @@ async def import_command(context: Context, args: argparse.Namespace) -> Result:
                     portable=portable, source="git_import", source_repo=repo_label,
                     source_ref=resolved_ref, source_commit=commit_sha, source_subpath=subpath,
                 )
-    verb = "已导入" if row.created else "内容未变"
+    done = (_("Imported {name}@v{version}  source: {source}  driver: {agent}") if row.created
+            else _("No change: {name}@v{version}  source: {source}  driver: {agent}"))
     return Result(
         data=row.to_dict(),
-        lines=[f"{verb} {row.name}@v{row.version}  来源: {repo_label}@{commit_sha[:7]}  驱动: {row.agent}"],
+        lines=[done.format(name=row.name, version=row.version, source=f"{repo_label}@{commit_sha[:7]}", agent=row.agent)],
         brief=f"{row.name}@v{row.version}",
     )
 
@@ -295,15 +337,15 @@ async def sync_command(context: Context, args: argparse.Namespace) -> Result:
     data = entry.to_dict()
     source_repo = data.get("source_repo")
     if not isinstance(source_repo, str) or not source_repo.strip():
-        raise invalid_input(f"{args.name} 没有记录上游 Git 仓库（请先通过 se harness import 导入）")
+        raise invalid_input(_("{name} records no upstream Git repository: import it with se harness import first").format(name=args.name))
     ref = args.ref or (data.get("source_ref") if isinstance(data.get("source_ref"), str) else None)
     subpath = data.get("source_subpath") if isinstance(data.get("source_subpath"), str) and data.get("source_subpath") else "."
-    clone_url, repo_label, _ = _parse_git_spec(source_repo)
+    clone_url, repo_label, _ref = _parse_git_spec(source_repo)
     base = DownloadedHarness(entry.workspace_id, entry.name, entry.latest_version, str(entry.latest_sha256), str(entry.agent))
     with tempfile.TemporaryDirectory(prefix="se-harness-sync-") as tmp:
         repo_dir = Path(tmp) / "repo"
         staging = Path(tmp) / "bundle"
-        commit_sha, resolved_ref = _checkout_git_repo(clone_url, ref, repo_dir)
+        commit_sha, resolved_ref = _checkout_git_repo(clone_url, ref, repo_dir, context.environ)
         inferred_portable, inferred_driver = _materialize_agent_bundle(repo_dir, subpath, staging)
         portable = bool(data.get("portable")) or inferred_portable
         driver = args.agent or inferred_driver or str(entry.agent)
@@ -315,9 +357,10 @@ async def sync_command(context: Context, args: argparse.Namespace) -> Result:
                     portable=portable, source="git_import", source_repo=repo_label,
                     source_ref=resolved_ref, source_commit=commit_sha, source_subpath=subpath,
                 )
-    verb = "已同步新版本" if row.created else "上游无内容变化"
+    done = (_("Synced a new version {name}@v{version}  upstream: {source}") if row.created
+            else _("No upstream change: {name}@v{version}  upstream: {source}"))
     return Result(
         data=row.to_dict(),
-        lines=[f"{verb} {row.name}@v{row.version}  上游: {repo_label}@{commit_sha[:7]}"],
+        lines=[done.format(name=row.name, version=row.version, source=f"{repo_label}@{commit_sha[:7]}")],
         brief=f"{row.name}@v{row.version}",
     )
