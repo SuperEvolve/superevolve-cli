@@ -325,7 +325,7 @@ async def publish_command(context: Context, args: argparse.Namespace) -> Result:
                 raise CliError("invalid_answer", _("SuperEval did not return an upload id"), UNAVAILABLE)
             await asyncio.sleep(context.poll)
             upload = await client.get("/v1/datasets/uploads/{upload_id}", path={"upload_id": upload.upload_id}, model=models.DatasetUpload)
-    return _pushed(upload, drafts["name"])
+    return _pushed(upload, drafts["name"], based=True)
 
 
 def _place(tasks: list[str], unpacked: Path, into: Path, job_id: str) -> None:
