@@ -3656,10 +3656,20 @@ msgid "{ready}/{target} task written"
 msgid_plural "{ready}/{target} tasks written"
 msgstr[0] "已写 {ready}/{target} 道"
 
+#: commands/harness.py
+#, python-brace-format
+msgid "{source} has no branch or tag named {ref}"
+msgstr "{source} 没有名为 {ref} 的分支或 Tag"
+
 #: commands/benchmark_versions.py
 #, python-brace-format
 msgid "{status} (reused)"
 msgstr "{status}(沿用)"
+
+#: commands/harness.py
+#, python-brace-format
+msgid "{subpath} in the repository links out of it or into .git: name a directory of the repository itself"
+msgstr "仓库中的 {subpath} 链接到了仓库之外或 .git 里：请指定仓库自身的目录"
 
 #: commands/accept_install.py
 #, python-brace-format

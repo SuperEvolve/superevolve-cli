@@ -264,8 +264,10 @@ def test_se_harness_sync_fetches_only_github_and_never_runs_a_recorded_ref_as_a_
     ran = tmp_path / "ran"
     api = FakeApi({"GET /v1/harnesses/agent": httpx.Response(200, json=_recorded("acme/ppt-agents", f"--upload-pack=touch {ran}; git-upload-pack"))})
     injected = se(["harness", "sync", "agent", "--json"], home=tmp_path, api=api, env=env)
+    # The ref is only ever looked up, never given to git fetch: no such branch or tag, nothing ran.
     assert injected.code == 2
-    assert injected.error()["code"] == "git_failed"
+    assert injected.error()["code"] == "invalid_input"
+    assert "has no branch or tag named --upload-pack=" in injected.error()["message"]
     assert not ran.exists()
 
     for elsewhere in (str(upstream), f"file://{upstream}", "https://gitlab.com/acme/agents"):
@@ -324,3 +326,94 @@ def test_se_harness_import_refuses_an_agent_toml_that_names_no_single_driver(tmp
     assert dict(api.sent[-1].url.params)["agent"] == "claude"
     with tarfile.open(fileobj=io.BytesIO(api.sent[-1].content)) as tf:
         assert "AGENTS.md" in tf.getnames()
+
+
+def _row(**more) -> dict:
+    return {
+        "workspace_id": "ws_home", "name": "agent", "version": 1, "candidate_id": "a" * 16, "sha256": "1" * 64,
+        "agent": "claude", "source": "git_import", "source_repo": "acme/ppt-agents", "source_ref": "trunk",
+        "source_commit": "c" * 40, "source_subpath": "agent", "message": "Imported", "snapshot_id": None,
+        "publication_id": None, "created_by": "user:alice", "created_at": "2026-12-18T00:00:00Z", "created": True, **more,
+    }
+
+
+def _import(tmp_path: Path, env: dict[str, str], source: str, *more: str):
+    api = FakeApi({"POST /v1/harnesses/agent/versions": httpx.Response(201, json=_row())})
+    ran = se(["harness", "import", source, "--subpath", "agent", "--agent", "claude", *more, "--json"], home=tmp_path, api=api, env=env)
+    return ran, (dict(api.sent[-1].url.params) if api.sent else None), api
+
+
+def test_se_harness_import_records_the_ref_it_fetched(tmp_path):
+    upstream, _subpath = _upstream(tmp_path)
+    _git(upstream, "symbolic-ref", "HEAD", "refs/heads/trunk")
+    _commit(upstream)
+    first = _git(upstream, "rev-parse", "HEAD")
+    _git(upstream, "tag", "trunk")
+    (upstream / "agent" / "AGENTS.md").write_text("# Agent v2\n", encoding="utf-8")
+    _commit(upstream)
+    head = _git(upstream, "rev-parse", "HEAD")
+    env = _github(tmp_path, upstream)
+
+    # No ref: the default branch's name, not HEAD. A tag of the same name does not stand in for the branch.
+    for source in ("acme/ppt-agents", "acme/ppt-agents@trunk"):
+        ran, params, _api = _import(tmp_path, env, source)
+        assert ran.code == 0, ran.err
+        assert (params["source_ref"], params["source_commit"]) == ("trunk", head), source
+    ran, params, _api = _import(tmp_path, env, f"acme/ppt-agents@{first}")
+    assert ran.code == 0, ran.err
+    assert (params["source_ref"], params["source_commit"]) == (first, first)
+
+    # A remote HEAD that names no branch: the commit is recorded.
+    _git(upstream, "checkout", "-q", "--detach")
+    ran, params, _api = _import(tmp_path, env, "acme/ppt-agents")
+    assert ran.code == 0, ran.err
+    assert (params["source_ref"], params["source_commit"]) == (head, head)
+
+    # A ref the repository does not have is the command line's mistake.
+    ran, params, api = _import(tmp_path, env, "acme/ppt-agents@no-such-branch")
+    assert ran.code == 2 and ran.error()["code"] == "invalid_input", ran.err
+    assert ran.error()["message"] == "acme/ppt-agents has no branch or tag named no-such-branch"
+    assert api.sent == []
+
+
+def test_se_harness_git_failures_say_whose_they_are(tmp_path):
+    upstream, _subpath = _upstream(tmp_path)
+    _commit(upstream)
+    # GitHub does not serve the repository: a dependency that failed, which may work later.
+    unserved = _github(tmp_path, tmp_path / "nowhere")
+    ran, _params, api = _import(tmp_path, unserved, "acme/ppt-agents")
+    assert ran.code == 5 and ran.error()["code"] == "git_failed", ran.err
+    assert api.sent == []
+    # No git on this computer: its setup, not the service.
+    no_git = tmp_path / "empty-bin"
+    no_git.mkdir()
+    ran, _params, api = _import(tmp_path, {**_github(tmp_path, upstream), "PATH": str(no_git)}, "acme/ppt-agents")
+    assert ran.code == 2 and ran.error()["code"] == "git_unavailable", ran.err
+    assert api.sent == []
+
+
+def test_se_harness_import_takes_no_directory_that_links_out_or_into_git(tmp_path):
+    upstream, _subpath = _upstream(tmp_path)
+    outside = tmp_path / "private"
+    outside.mkdir()
+    (outside / "AGENTS.md").write_text("not for upload\n", encoding="utf-8")
+    (upstream / "linked").symlink_to(outside)
+    (upstream / "meta").symlink_to(".GIT")
+    _commit(upstream)
+    env = _github(tmp_path, upstream)
+    for subpath in ("linked", ".git", ".git/refs", "meta", ".GIT"):
+        api = FakeApi({"POST /v1/harnesses/x/versions": httpx.Response(201, json=_row(name="x"))})
+        ran = se(["harness", "import", "acme/ppt-agents", "--subpath", subpath, "--name", "x", "--agent", "claude", "--json"], home=tmp_path, api=api, env=env)
+        assert ran.code == 2 and ran.error()["code"] == "invalid_input", (subpath, ran.err)
+        # .GIT is .git only where names ignore case (macOS); elsewhere it is no directory at all.
+        if subpath in ("linked", ".git", ".git/refs") or (upstream / ".GIT").is_dir():
+            assert "links out of it or into .git" in ran.error()["message"], subpath
+        assert api.sent == [], subpath
+
+    # A file link into .git under another case is refused like one out of the repository.
+    (upstream / "agent" / "notes.md").symlink_to("../.GIT/config")
+    _commit(upstream)
+    ran, _params, api = _import(tmp_path, env, "acme/ppt-agents")
+    assert ran.code == 2 and ran.error()["code"] == "invalid_input", ran.err
+    assert ran.error()["message"].startswith("agent/notes.md in the repository links to")
+    assert api.sent == []

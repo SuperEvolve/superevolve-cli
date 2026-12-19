@@ -23,7 +23,7 @@ from superevolve_sdk import (
 )
 
 from ..context import Context, packed, write_whole
-from ..errors import REFUSED, USAGE, CliError, invalid_input
+from ..errors import REFUSED, UNAVAILABLE, USAGE, CliError, invalid_input
 from ..i18n import _, ngettext
 from ..output import Result, Table
 from .datasets import _unpack
@@ -171,6 +171,9 @@ _GITHUB_SPEC = re.compile(
     r"(?P<prefix>https://github\.com/|ssh://git@github\.com/|git@github\.com:)?"
     r"(?P<owner>[A-Za-z0-9_.-]+)/(?P<repo>[A-Za-z0-9_.-]+?)(?:\.git)?/?(?:@(?P<ref>\S+))?"
 )
+_COMMIT_RE = re.compile(r"[0-9a-f]{40}")
+# git ls-remote --symref: the branch a remote's HEAD points to.
+_SYMREF_RE = re.compile(r"^ref: refs/heads/(\S+)\tHEAD$", re.MULTILINE)
 # The variables that point git at a repository (git rev-parse --local-env-vars): inherited from a hook
 # or a worktree tool, they would make git work on that repository instead of the checkout.
 _GIT_REPO_ENV = frozenset({
@@ -204,32 +207,59 @@ def _derive_harness_name(repo_label: str, subpath: str) -> str:
 
 
 def _git(dest: Path, environ: Mapping[str, str], *args: str) -> str:
-    """Runs git in `dest` without its hooks and returns what it printed; a failure is git_failed, with git's own words."""
+    """Runs git in `dest` without its hooks and returns what it printed. A failure is git_failed, with
+    git's own words: GitHub did not serve the repository (the network, the address, access), a
+    dependency that failed, not a mistake on the command line."""
     env = {key: value for key, value in environ.items() if key not in _GIT_REPO_ENV}
     try:
         done = subprocess.run(["git", "-c", "core.hooksPath=/dev/null", *args], cwd=dest, env=env, text=True, capture_output=True, check=False)
     except FileNotFoundError as exc:
         raise CliError("git_unavailable", _("git is not installed: install it, then try again"), USAGE) from exc
     if done.returncode != 0:
-        raise CliError("git_failed", _("git {command} failed: {error}").format(command=args[0], error=done.stderr.strip()), USAGE)
+        raise CliError("git_failed", _("git {command} failed: {error}").format(command=args[0], error=done.stderr.strip()), UNAVAILABLE)
     return done.stdout.strip()
 
 
-def _checkout_git_repo(clone_url: str, ref: str | None, dest: Path, environ: Mapping[str, str]) -> tuple[str, str]:
-    """Shallow-clone using user's local git credentials without executing hooks. Returns (commit_sha, resolved_ref)."""
+def _advertised(listing: str, ref: str) -> str | None:
+    """The full name of `ref` among the refs git ls-remote listed: itself, else the branch, else the tag."""
+    names = {line.split("\t", 1)[1] for line in listing.splitlines() if "\t" in line}
+    return next((name for name in (ref, f"refs/heads/{ref}", f"refs/tags/{ref}") if name in names), None)
+
+
+def _checkout_git_repo(clone_url: str, repo_label: str, ref: str | None, dest: Path, environ: Mapping[str, str]) -> tuple[str, str]:
+    """Fetches the ref at depth 1 into `dest` with this computer's git credentials, without running
+    hooks. Returns (commit, ref): the ref asked for; else the branch the remote's HEAD points to, or
+    the commit when that HEAD is detached."""
     dest.mkdir(parents=True, exist_ok=True)
-    target_ref = ref or "HEAD"
-    # The address and ref come from the command line or, for sync, from the service: --end-of-options
-    # keeps one that starts with "-" (--upload-pack=...) from being read as an option of git.
     _git(dest, environ, "init", "-q")
-    _git(dest, environ, "remote", "add", "--end-of-options", "origin", clone_url)
-    _git(dest, environ, "fetch", "--depth=1", "--end-of-options", "origin", target_ref)
+    _git(dest, environ, "remote", "add", "origin", clone_url)
+    if ref is None:
+        branch = _SYMREF_RE.search(_git(dest, environ, "ls-remote", "--symref", "origin", "HEAD"))
+        ref = branch.group(1) if branch else None
+        wanted = f"refs/heads/{ref}" if ref else "HEAD"
+    elif _COMMIT_RE.fullmatch(ref):
+        wanted = ref
+    else:
+        # The ref comes from the command line or, for sync, from the service, where any member can
+        # record it. Given to git fetch, one that starts with "-" (--upload-pack=...) would be read as
+        # an option and run a command; it goes only to ls-remote, which reads no option after the
+        # remote's name (--end-of-options says so outright), and fetch gets the full name listed.
+        found = _advertised(_git(dest, environ, "ls-remote", "--end-of-options", "origin", ref), ref)
+        if found is None:
+            raise invalid_input(_("{source} has no branch or tag named {ref}").format(source=repo_label, ref=ref))
+        wanted = found
+    _git(dest, environ, "fetch", "--depth=1", "origin", wanted)
     _git(dest, environ, "checkout", "-q", "FETCH_HEAD")
-    return _git(dest, environ, "rev-parse", "HEAD"), target_ref
+    commit = _git(dest, environ, "rev-parse", "HEAD")
+    return commit, ref or commit
 
 
-def _inside(repo_root: Path, path: Path) -> bool:
-    return path.resolve().is_relative_to(repo_root.resolve())
+def _in_checkout(repo_root: Path, path: Path) -> bool:
+    """Whether `path`, links followed, is in the checkout and out of its .git (under any case: .GIT is
+    .git where names ignore case, as on macOS)."""
+    root = repo_root.resolve()
+    resolved = path.resolve()
+    return resolved.is_relative_to(root) and ".git" not in (part.casefold() for part in resolved.relative_to(root).parts)
 
 
 def _refuse_odd_links(repo_root: Path, directory: Path) -> None:
@@ -247,7 +277,7 @@ def _refuse_odd_links(repo_root: Path, directory: Path) -> None:
                 target = path.resolve(strict=True)
             except (OSError, RuntimeError):  # nothing there, or a loop of links
                 target = None
-            if target is None or not target.is_file() or not target.is_relative_to(root) or ".git" in target.relative_to(root).parts:
+            if target is None or not target.is_file() or not _in_checkout(root, target):
                 raise invalid_input(_("{path} in the repository links to a directory, to nothing, or out of the repository: only links to its files can be imported").format(
                     path=path.relative_to(repo_root)))
 
@@ -265,9 +295,12 @@ def _materialize_agent_bundle(repo_root: Path, subpath: str, staging: Path) -> s
     """Copy subpath into staging, materialize declared shared skills, and return the driver agent.toml names, as written."""
     clean_sub = subpath.strip().strip("/")
     src_dir = repo_root if clean_sub in ("", ".") else repo_root / clean_sub
-    # For sync the subpath comes from the service: it must stay in the checkout.
-    if not src_dir.is_dir() or not _inside(repo_root, src_dir):
+    if not src_dir.is_dir():
         raise invalid_input(_("the repository has no directory {path}").format(path=subpath))
+    # For sync the subpath comes from the service: a link out of the checkout would upload this
+    # computer's files, one into .git the checkout's git metadata.
+    if not _in_checkout(repo_root, src_dir):
+        raise invalid_input(_("{subpath} in the repository links out of it or into .git: name a directory of the repository itself").format(subpath=subpath))
     _refuse_odd_links(repo_root, src_dir)
     shutil.copytree(src_dir, staging, ignore=_COPY_IGNORE)
 
@@ -298,7 +331,7 @@ def _materialize_agent_bundle(repo_root: Path, subpath: str, staging: Path) -> s
         if not _SAFE_SKILL_RE.match(skill):
             raise invalid_input(_("invalid shared skill name: {name}").format(name=skill))
         skill_src = repo_root / "skills" / skill
-        if not (skill_src / "SKILL.md").is_file() or not _inside(repo_root, skill_src):
+        if not (skill_src / "SKILL.md").is_file() or not _in_checkout(repo_root, skill_src):
             raise invalid_input(_("the repository lacks the shared skill it declares: skills/{name}/SKILL.md").format(name=skill))
         dst = staging / "skills" / skill
         if not dst.exists():
@@ -315,7 +348,7 @@ async def import_command(context: Context, args: argparse.Namespace) -> Result:
     with tempfile.TemporaryDirectory(prefix="se-harness-import-") as tmp:
         repo_dir = Path(tmp) / "repo"
         staging = Path(tmp) / "bundle"
-        commit_sha, resolved_ref = _checkout_git_repo(clone_url, ref, repo_dir, context.environ)
+        commit_sha, resolved_ref = _checkout_git_repo(clone_url, repo_label, ref, repo_dir, context.environ)
         declared = _materialize_agent_bundle(repo_dir, subpath, staging)
         driver = args.agent or _known_driver(declared)
         message = args.message or f"Imported from {repo_label}@{commit_sha[:7]}"
@@ -349,7 +382,7 @@ async def sync_command(context: Context, args: argparse.Namespace) -> Result:
     with tempfile.TemporaryDirectory(prefix="se-harness-sync-") as tmp:
         repo_dir = Path(tmp) / "repo"
         staging = Path(tmp) / "bundle"
-        commit_sha, resolved_ref = _checkout_git_repo(clone_url, ref, repo_dir, context.environ)
+        commit_sha, resolved_ref = _checkout_git_repo(clone_url, repo_label, ref, repo_dir, context.environ)
         declared = _materialize_agent_bundle(repo_dir, subpath, staging)
         driver = args.agent or _known_driver(declared) or str(entry.agent)
         message = args.message or f"Synced from {repo_label}@{commit_sha[:7]}"
