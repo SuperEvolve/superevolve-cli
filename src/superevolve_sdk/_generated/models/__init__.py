@@ -39,6 +39,8 @@ from .benchmark_check_matrix_tasks_item import BenchmarkCheckMatrixTasksItem
 from .benchmark_check_matrix_tasks_item_checks import (
     BenchmarkCheckMatrixTasksItemChecks,
 )
+from .benchmark_display_metadata import BenchmarkDisplayMetadata
+from .benchmark_source import BenchmarkSource
 from .benchmark_splits import BenchmarkSplits
 from .benchmark_splits_additional_property import BenchmarkSplitsAdditionalProperty
 from .benchmark_task_detail import BenchmarkTaskDetail
@@ -76,6 +78,8 @@ from .candidate_provenance_train_objectives import CandidateProvenanceTrainObjec
 from .check import Check
 from .check_started import CheckStarted
 from .checked_task import CheckedTask
+from .clone_plaza_agent_request import ClonePlazaAgentRequest
+from .clone_plaza_agent_request_agent import ClonePlazaAgentRequestAgent
 from .create_account_api_key_body import CreateAccountApiKeyBody
 from .create_account_api_key_response_201 import CreateAccountApiKeyResponse201
 from .create_account_api_key_response_201_cli_env import (
@@ -170,7 +174,9 @@ from .get_scenario_response_4xx import GetScenarioResponse4XX
 from .harness import Harness
 from .harness_candidate import HarnessCandidate
 from .harness_candidate_files_item import HarnessCandidateFilesItem
+from .harness_display_metadata import HarnessDisplayMetadata
 from .harness_version import HarnessVersion
+from .harness_version_display_metadata import HarnessVersionDisplayMetadata
 from .harness_version_files_item import HarnessVersionFilesItem
 from .hosted_session import HostedSession
 from .hosted_session_models import HostedSessionModels
@@ -222,6 +228,7 @@ from .list_model_bridges_response_200_models_item import (
 from .list_models_response_200 import ListModelsResponse200
 from .list_models_response_200_defaults import ListModelsResponse200Defaults
 from .list_models_response_200_models_item import ListModelsResponse200ModelsItem
+from .list_plaza_agents_response_200 import ListPlazaAgentsResponse200
 from .list_runtimes_response_200 import ListRuntimesResponse200
 from .list_runtimes_response_200_runtimes_item import (
     ListRuntimesResponse200RuntimesItem,
@@ -248,10 +255,18 @@ from .list_workspaces_response_200 import ListWorkspacesResponse200
 from .listed_account import ListedAccount
 from .material_attachment import MaterialAttachment
 from .package_pointer import PackagePointer
+from .plaza_agent import PlazaAgent
+from .plaza_agent_detail import PlazaAgentDetail
+from .plaza_agent_detail_display_metadata import PlazaAgentDetailDisplayMetadata
+from .plaza_agent_detail_files_item import PlazaAgentDetailFilesItem
+from .plaza_agent_display_metadata import PlazaAgentDisplayMetadata
+from .plaza_agent_version import PlazaAgentVersion
+from .plaza_agent_version_display_metadata import PlazaAgentVersionDisplayMetadata
 from .published_drafts import PublishedDrafts
 from .published_drafts_unreviewed_tasks_item import PublishedDraftsUnreviewedTasksItem
 from .published_session_file import PublishedSessionFile
 from .push_harness_version_agent import PushHarnessVersionAgent
+from .push_harness_version_source import PushHarnessVersionSource
 from .put_dataset_upload_part_response_200 import PutDatasetUploadPartResponse200
 from .read_scenario_snapshot_file_response_4xx import (
     ReadScenarioSnapshotFileResponse4XX,
@@ -394,6 +409,8 @@ __all__ = (
     "BenchmarkCheckMatrixRolloutMeans",
     "BenchmarkCheckMatrixTasksItem",
     "BenchmarkCheckMatrixTasksItemChecks",
+    "BenchmarkDisplayMetadata",
+    "BenchmarkSource",
     "BenchmarkSplits",
     "BenchmarkSplitsAdditionalProperty",
     "BenchmarkTaskDetail",
@@ -427,6 +444,8 @@ __all__ = (
     "Check",
     "CheckStarted",
     "CheckedTask",
+    "ClonePlazaAgentRequest",
+    "ClonePlazaAgentRequestAgent",
     "CreateAccountApiKeyBody",
     "CreateAccountApiKeyResponse201",
     "CreateAccountApiKeyResponse201CliEnv",
@@ -505,7 +524,9 @@ __all__ = (
     "Harness",
     "HarnessCandidate",
     "HarnessCandidateFilesItem",
+    "HarnessDisplayMetadata",
     "HarnessVersion",
+    "HarnessVersionDisplayMetadata",
     "HarnessVersionFilesItem",
     "HostedSession",
     "HostedSessionModels",
@@ -545,6 +566,7 @@ __all__ = (
     "ListModelsResponse200",
     "ListModelsResponse200Defaults",
     "ListModelsResponse200ModelsItem",
+    "ListPlazaAgentsResponse200",
     "ListRuntimesResponse200",
     "ListRuntimesResponse200RuntimesItem",
     "ListSandboxesResponse200",
@@ -563,10 +585,18 @@ __all__ = (
     "ListedAccount",
     "MaterialAttachment",
     "PackagePointer",
+    "PlazaAgent",
+    "PlazaAgentDetail",
+    "PlazaAgentDetailDisplayMetadata",
+    "PlazaAgentDetailFilesItem",
+    "PlazaAgentDisplayMetadata",
+    "PlazaAgentVersion",
+    "PlazaAgentVersionDisplayMetadata",
     "PublishedDrafts",
     "PublishedDraftsUnreviewedTasksItem",
     "PublishedSessionFile",
     "PushHarnessVersionAgent",
+    "PushHarnessVersionSource",
     "PutDatasetUploadPartResponse200",
     "ReadScenarioSnapshotFileResponse4XX",
     "ReadScenarioSnapshotFileResponse200",

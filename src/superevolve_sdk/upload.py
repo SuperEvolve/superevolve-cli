@@ -130,20 +130,37 @@ async def push_harness_version(
     base: DownloadedHarness | None,
     agent: str | None = None,
     message: str | None = None,
+    source: str | None = None,
+    source_repo: str | None = None,
+    source_ref: str | None = None,
+    source_commit: str | None = None,
+    source_subpath: str | None = None,
 ) -> models.HarnessVersion:
     """Create a name, or push on top of the working copy pulled as `base` (its version, sha256 and
     workspace, which the service checks). With no `agent`, the pulled version's; for a new name, the
     one the files mark (the service refuses one that marks none: harness_driver_required)."""
     if base is not None and base.name != name:
         raise ValueError("the selected harness does not own this working copy")
+    query: dict[str, object] = {
+        "base_version": 0 if base is None else base.version,
+        "base_sha256": None if base is None else base.sha256,
+        "base_workspace_id": None if base is None else base.workspace_id,
+        "agent": base.agent if agent is None and base is not None else agent,
+        "message": message,
+    }
+    if source is not None:
+        query["source"] = source
+    if source_repo is not None:
+        query["source_repo"] = source_repo
+    if source_ref is not None:
+        query["source_ref"] = source_ref
+    if source_commit is not None:
+        query["source_commit"] = source_commit
+    if source_subpath is not None:
+        query["source_subpath"] = source_subpath
     return await client.post(
         "/v1/harnesses/{name}/versions", path={"name": name},
-        query={
-            "base_version": 0 if base is None else base.version,
-            "base_sha256": None if base is None else base.sha256,
-            "base_workspace_id": None if base is None else base.workspace_id,
-            "agent": base.agent if agent is None and base is not None else agent, "message": message,
-        },
+        query=query,
         content=_chunks(archive), content_type="application/gzip", model=models.HarnessVersion,
     )
 
@@ -175,4 +192,32 @@ async def download_harness_archive(
         await response.aclose()
         raise IntegrityError("incomplete harness version receipt", None, None) from exc
     await save_verified(response, out_file, archive_digest, f"harness {name}@v{base.version}", client.url(route, path))
+    return base
+
+
+async def download_plaza_agent_archive(
+    client: Client, name: str, version: str, out_file: Path,
+) -> DownloadedHarness:
+    """Download an immutable public Agent Plaza version tar.gz into `out_file` and verify its sha256."""
+    route = "/v1/harnesses/plaza/{name}/versions/{version}/archive"
+    path = {"name": name, "version": version}
+    response = await client.send("GET", route, path=path, headers={"accept": "application/gzip"}, stream=True)
+    try:
+        headers = response.headers
+        base = DownloadedHarness(
+            headers["x-workspace-id"], name, int(headers["x-harness-version"]),
+            headers["x-harness-sha256"], headers["x-harness-agent"],
+        )
+        archive_digest = headers["x-archive-sha256"]
+        if (
+            base.version < 1
+            or not re.fullmatch(r"[0-9a-f]{64}", base.sha256)
+            or not re.fullmatch(r"[0-9a-f]{64}", archive_digest)
+            or base.agent not in models.StartEvalRunRequestAgentName
+        ):
+            raise ValueError("invalid plaza archive receipt")
+    except (KeyError, ValueError) as exc:
+        await response.aclose()
+        raise IntegrityError("incomplete plaza agent archive receipt", None, None) from exc
+    await save_verified(response, out_file, archive_digest, f"plaza agent {name}@{version}", client.url(route, path))
     return base

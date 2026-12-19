@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING, NoReturn, TextIO
 from superevolve_sdk import ApiConnectionError, ApiError, IntegrityError, Patience, Retry
 
 from . import __version__
-from .commands import auth, author, bridge, check, conversations, datasets, evolve, harness, runs, skills, tools, trajectories, workspace
+from .commands import agents, auth, author, bridge, check, conversations, datasets, evolve, harness, runs, skills, tools, trajectories, workspace
 from .context import Context
 from .errors import BUG, INTERRUPTED, USAGE, CliError, from_failure, from_integrity, usage
 from .i18n import _, activate, system_language
@@ -26,7 +26,7 @@ from .output import Output
 if TYPE_CHECKING:
     import httpx
 
-AREAS = (auth, bridge, datasets, author, runs, check, evolve, harness, skills, tools, trajectories, conversations, workspace)
+AREAS = (agents, auth, bridge, datasets, author, runs, check, evolve, harness, skills, tools, trajectories, conversations, workspace)
 
 
 # argparse's own messages, which it writes in English whatever the language: each is said again

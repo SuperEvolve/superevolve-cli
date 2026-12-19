@@ -4,8 +4,9 @@ Exit codes (stable; README.md lists them):
   0  done.
   1  done, and the result is a failure, printed on stdout: a check with a task that did not pass,
      an upload the service refused, a run or acceptance waited for that ended failed.
-  2  the command line or a local file is wrong (`usage`, `invalid_input`), or a local directory
-     cannot be written (`tasks_unplaced`).
+  2  the command line or a local file is wrong (`usage`, `invalid_input`), a local directory
+     cannot be written (`tasks_unplaced`), or git is missing or cannot fetch the repository given
+     (`git_unavailable`, `git_failed`).
   3  no address or key, a config that cannot be read, or a key the service does not know.
   4  the service refused the request (its error code says why).
   5  the service failed or did not answer; the same command may succeed later.

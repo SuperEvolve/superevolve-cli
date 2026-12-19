@@ -398,6 +398,10 @@ msgstr "在用版本"
 msgid "Address  {api} (from {source})"
 msgstr "接入地址  {api}（来自 {source}）"
 
+#: commands/agents.py
+msgid "Agent"
+msgstr "智能体"
+
 #: commands/runs.py
 #, python-brace-format
 msgid "Agent {agent}, model {model}"
@@ -471,6 +475,10 @@ msgid "Candidate {candidate} ({count} file, sha256 {sha256}…), mounted at {pat
 msgid_plural "Candidate {candidate} ({count} files, sha256 {sha256}…), mounted at {path} at run time"
 msgstr[0] "候选包 {candidate}（{count} 个文件，sha256 {sha256}…），运行时挂在 {path}"
 
+#: commands/agents.py
+msgid "Categories"
+msgstr "分类"
+
 #: commands/skills.py
 #, python-brace-format
 msgid "Channel {channel} is still at sha256 {sha256}, which is installed; nothing changed"
@@ -493,6 +501,11 @@ msgstr "核对密钥能读到账户，再把接入地址和密钥写进 ~/.confi
 #, python-brace-format
 msgid "Checks: {gates}"
 msgstr "四关汇总：{gates}"
+
+#: commands/agents.py
+#, python-brace-format
+msgid "Cloned {name}@v{version}  driver: {agent}  {sha256}"
+msgstr "已导入 {name}@v{version}  驱动: {agent}  {sha256}"
 
 #: commands/bridge.py
 #, python-brace-format
@@ -559,7 +572,7 @@ msgid "Downloaded {count} file ({size}) to {path}"
 msgid_plural "Downloaded {count} files ({size}) to {path}"
 msgstr[0] "已下载 {count} 个文件（{size}）到 {path}"
 
-#: commands/harness.py
+#: commands/agents.py commands/harness.py
 msgid "Driver"
 msgstr "驱动"
 
@@ -628,6 +641,11 @@ msgstr "配置 {harness}（本地路径，提交时先上传成候选包）"
 #, python-brace-format
 msgid "Harness {harness} (resolved by the service when submitted)"
 msgstr "配置 {harness}（提交时由服务端解析）"
+
+#: commands/harness.py
+#, python-brace-format
+msgid "Imported {name}@v{version}  source: {source}  driver: {agent}"
+msgstr "已导入 {name}@v{version}  来源: {source}  驱动: {agent}"
 
 #: trajectories.py
 #, python-brace-format
@@ -721,6 +739,11 @@ msgstr "当前工作区暂无在线的自带模型"
 msgid "No bridges on this computer"
 msgstr "本机暂无连接"
 
+#: commands/harness.py
+#, python-brace-format
+msgid "No change: {name}@v{version}  source: {source}  driver: {agent}"
+msgstr "内容未变 {name}@v{version}  来源: {source}  驱动: {agent}"
+
 #: commands/evolve.py
 #, python-brace-format
 msgid "No guidance has been sent to scenario {scenario} yet"
@@ -737,6 +760,11 @@ msgstr "还没有提交过任务"
 #: commands/evolve.py
 msgid "No scenarios yet: se evolve start --benchmark <benchmark> --name <name> --effort balanced"
 msgstr "还没有进化项目：se evolve start --benchmark <评测集> --name <名字> --effort balanced"
+
+#: commands/harness.py
+#, python-brace-format
+msgid "No upstream change: {name}@v{version}  upstream: {source}"
+msgstr "上游无内容变化 {name}@v{version}  上游: {source}"
 
 #: commands/accept_install.py
 #, python-brace-format
@@ -803,7 +831,7 @@ msgid "Pulled {count} draft task to {path}; after editing, push it back with se 
 msgid_plural "Pulled {count} draft tasks to {path}; after editing, push each back with se benchmark push <task directory>"
 msgstr[0] "已拉取 {count} 道草稿至 {path}，修改后用 se benchmark push <单题目录> 推回"
 
-#: commands/harness.py
+#: commands/agents.py commands/harness.py
 #, python-brace-format
 msgid "Pulled {name}@v{version} into {path}"
 msgstr "{name}@v{version} 已拉取到 {path}"
@@ -935,6 +963,11 @@ msgstr "大小"
 msgid "Source"
 msgstr "来源"
 
+#: commands/agents.py
+#, python-brace-format
+msgid "Source: {source}"
+msgstr "来源: {source}"
+
 #: commands/benchmark_versions.py commands/datasets.py
 msgid "Split"
 msgstr "切分"
@@ -977,6 +1010,11 @@ msgstr "已提交 {task}，用 se benchmark tasks {job} 查看校验结果"
 msgid "SuperEval did not return an upload id"
 msgstr "SuperEval 未返回上传编号"
 
+#: commands/harness.py
+#, python-brace-format
+msgid "Synced a new version {name}@v{version}  upstream: {source}"
+msgstr "已同步新版本 {name}@v{version}  上游: {source}"
+
 #: commands/author.py commands/benchmark_versions.py commands/check.py
 #: commands/datasets.py commands/runs.py
 msgid "Task"
@@ -1000,6 +1038,11 @@ msgstr "共 {tasks} 题，预计新增 {trials} 次试跑，分 {batches} 批审
 msgid "The SuperEvolve command line: author benchmarks in the cloud, upload them, run evaluations, evolve agents, accept new versions, install the SuperEvolve skills, and import agent trajectories."
 msgstr "SuperEvolve 的命令行：云端出题、上传评测集、评测、进化、验收新版本、安装 SuperEvolve 技能、导入智能体的轨迹。"
 
+#: commands/agents.py
+#, python-brace-format
+msgid "The agent was built with {built}; the platform hasn't run it with {agent}. Evaluate it before you rely on it."
+msgstr "这个智能体是用 {built} 做的，平台没有用 {agent} 跑过它。用之前先自己评测。"
+
 #: commands/author.py
 msgid "The detailed differences show only some of the tasks."
 msgstr "详细差异仅展示部分题目。"
@@ -1016,6 +1059,11 @@ msgstr "已授权网页访问"
 #, python-brace-format
 msgid "The whole bundle is at {path}"
 msgstr "整个包放在 {path}"
+
+#: commands/agents.py
+#, python-brace-format
+msgid "The workspace already has this version: {name}@v{version}  driver: {agent}  {sha256}"
+msgstr "工作区已有相同版本 {name}@v{version}  驱动: {agent}  {sha256}"
 
 #: commands/check.py
 #, python-brace-format
@@ -1042,7 +1090,7 @@ msgstr "当前工作区没有可用的预设环境。"
 msgid "Time"
 msgstr "时间"
 
-#: commands/author.py commands/tools.py
+#: commands/agents.py commands/author.py commands/tools.py
 msgid "Title"
 msgstr "标题"
 
@@ -1104,8 +1152,8 @@ msgstr "用已有的进化项目 {name}（{id}），评测集 {benchmark}"
 msgid "Verdict"
 msgstr "结论"
 
-#: commands/author.py commands/datasets.py commands/evolve.py
-#: commands/harness.py
+#: commands/agents.py commands/author.py commands/datasets.py
+#: commands/evolve.py commands/harness.py
 msgid "Version"
 msgstr "版本"
 
@@ -1151,6 +1199,10 @@ msgstr "自带模型 {model} 用于作答，进化分析由平台模型完成，
 msgid "[{elapsed}s] {state}  finished {finished}/{total}  running {running}  queued {queued}  {rewards}"
 msgstr "[{elapsed}s] {state}  完成 {finished}/{total}  在跑 {running}  排队 {queued}  {rewards}"
 
+#: commands/harness.py
+msgid "a GitHub repository URL or owner/repo, optionally with @tag, @branch or @<full commit SHA>"
+msgstr "GitHub 仓库 URL 或 owner/repo，可附 @tag / @branch / @完整 commit SHA"
+
 #: commands/tools.py
 msgid "a JSON object in the tool's input format; write - to read it from stdin"
 msgstr "符合工具输入格式的 JSON 对象，写 - 从标准输入读取"
@@ -1187,6 +1239,10 @@ msgstr "驱动参数。deadline_sec 为单题时限（秒）。仅 train 可用 
 msgid "a file's path, such as agent/trajectory.json"
 msgstr "文件路径，如 agent/trajectory.json"
 
+#: commands/harness.py
+msgid "a harness imported with se harness import"
+msgstr "工作区中已导入的配置名"
+
 #: commands/evolve.py
 msgid "a harness saved in the workspace: NAME (its latest version) or NAME@vN, e.g. support@v2"
 msgstr "使用工作区内已保存的配置：NAME（最新版）或 NAME@vN，例如 support@v2"
@@ -1195,6 +1251,10 @@ msgstr "使用工作区内已保存的配置：NAME（最新版）或 NAME@vN，
 #, python-brace-format
 msgid "a member must sign in to the console, check {task} and give the reason for the waiver. Job page: {page}"
 msgstr "请成员登录控制台复核 {task} 并填写豁免理由。作业页 {page}"
+
+#: commands/agents.py
+msgid "a note for this import"
+msgstr "本次导入说明"
 
 #: commands/accept.py
 msgid "a note on the approval"
@@ -1237,6 +1297,10 @@ msgstr "版本号或标签，默认最新"
 msgid "a version number, or latest for the latest version only"
 msgstr "版本号，或 latest 只删最新的一版"
 
+#: commands/agents.py
+msgid "a version tag, vN or latest; defaults to the latest version"
+msgstr "指定版本 tag、vN 或 latest（默认最新版）"
+
 #: commands/tools.py
 msgid "a word in the name or the description"
 msgstr "名称或说明中的关键词"
@@ -1262,6 +1326,21 @@ msgstr "在用"
 #, python-brace-format
 msgid "agent {agent}, grading {verifier}"
 msgstr "作答 {agent}，判分 {verifier}"
+
+#: commands/harness.py
+#, python-brace-format
+msgid "agent.json is not valid JSON: {error}"
+msgstr "agent.json 格式无效: {error}"
+
+#: commands/harness.py
+#, python-brace-format
+msgid "agent.toml is not valid TOML: {error}"
+msgstr "agent.toml 格式无效: {error}"
+
+#: commands/harness.py
+#, python-brace-format
+msgid "agent.toml names driver {driver}: name the one driver the agent was built with ({drivers}), or pass --agent"
+msgstr "agent.toml 写的驱动是 {driver}：写上做这个智能体时用的那一个驱动（{drivers}），或者用 --agent 指定"
 
 #: commands/datasets.py
 msgid "all passed; pushing again…"
@@ -1362,6 +1441,10 @@ msgstr "评测集 {name} 留出的是 {splits}；进化要只留出 {split}"
 msgid "binary file"
 msgstr "二进制文件"
 
+#: commands/agents.py
+msgid "browse the public Agent Plaza, inspect an agent, and clone it into the workspace"
+msgstr "浏览公开智能体广场、查看详情并一键导入工作区"
+
 #: commands/tools.py
 msgid "call a tool by its name in the catalog; takes only registered tools and JSON input"
 msgstr "按目录名称调用工具，仅接收已登记的工具和 JSON 参数"
@@ -1390,6 +1473,11 @@ msgstr "读不了（{error}）"
 #: commands/bridge.py
 msgid "cannot check the OpenCode harness package for credentials"
 msgstr "无法检查 OpenCode 配置包"
+
+#: commands/harness.py
+#, python-brace-format
+msgid "cannot make a harness name from {value}: give one with --name"
+msgstr "无法从 {value} 推导合法的配置名，请通过 --name 指定"
 
 #: commands/datasets.py
 #, python-brace-format
@@ -1499,6 +1587,10 @@ msgstr "计算校验值完成（共 {size}）"
 msgid "choose a model id from se models that names exactly one model"
 msgstr "请从 se models 中选择唯一的模型编号"
 
+#: commands/agents.py
+msgid "clone a Plaza agent into the workspace as a harness you can evaluate and evolve"
+msgstr "将公开广场的智能体克隆为本工作区可评测/可进化的配置"
+
 #: commands/author.py
 msgid "comment on the whole draft or on one task"
 msgstr "评论整套草稿或指定一道题"
@@ -1561,6 +1653,10 @@ msgstr "什么都不做也能得分，校验太松"
 msgid "don't verify the tasks automatically for now; publishing still needs them to pass the checks"
 msgstr "暂不自动验题，发布仍须通过校验"
 
+#: commands/agents.py
+msgid "download a Plaza agent's package and unpack it into a local directory"
+msgstr "下载并解压公开智能体标准包到本地目录"
+
 #: commands/datasets.py
 msgid "download a version's tasks, splits and version record"
 msgstr "按需下载指定版本的题目、切分和版本信息"
@@ -1605,6 +1701,10 @@ msgstr "进化：在 train 上试改动、在 dev 上给每版打分"
 msgid "failed"
 msgstr "失败"
 
+#: commands/harness.py
+msgid "fetch the upstream Git repository's latest commit and save it as a new version"
+msgstr "从上游 Git 仓库拉取最新提交并发布新不可变版本"
+
 #: commands/files.py
 #, python-brace-format
 msgid "files not saved yet ({state})"
@@ -1629,6 +1729,15 @@ msgstr "手动续查同一次质检。原命令断线重试时自动复用"
 #: commands/runs.py
 msgid "for the custom driver: the path of the ACP script inside the package"
 msgstr "custom 驱动的包内 ACP 脚本相对路径"
+
+#: commands/harness.py
+msgid "git is not installed: install it, then try again"
+msgstr "没有安装 git：请先安装再重试"
+
+#: commands/harness.py
+#, python-brace-format
+msgid "git {command} failed: {error}"
+msgstr "git {command} 失败: {error}"
 
 #: commands/evolve.py
 msgid "give --benchmark and --name (or --scenario for an existing scenario)"
@@ -1669,6 +1778,10 @@ msgstr "每道题重复几次，默认 1"
 #: commands/evolve.py
 msgid "if a step is running, cancel its train evaluation now and apply this guidance in the next step"
 msgstr "若有正在运行的进化步，立即取消当前训练集评测并在下一步应用此指导"
+
+#: commands/harness.py
+msgid "import a harness from a public or private GitHub repository, with this computer's git credentials"
+msgstr "从公开或私有 GitHub 仓库导入智能体配置（复用本机 git 凭据）"
 
 #: commands/trajectories.py
 msgid "import agent trajectories"
@@ -1713,6 +1826,11 @@ msgstr "说明"
 #: cli.py
 msgid "interrupted: only the wait on this computer stopped; work already started in the cloud goes on"
 msgstr "已中断：只停止了本机的等待，云端已经开始的任务照常进行"
+
+#: commands/harness.py
+#, python-brace-format
+msgid "invalid shared skill name: {name}"
+msgstr "共享技能名无效: {name}"
 
 #: commands/evolve.py
 msgid "keep it as a standing constraint for every later step (by default it applies once)"
@@ -1762,6 +1880,10 @@ msgstr "查看或创建当前账户下的工作区"
 #: commands/datasets.py
 msgid "list tasks with their full task.toml [metadata] (implies --tasks)"
 msgstr "列出题目时附带完整的 task.toml [metadata]（隐含 --tasks）"
+
+#: commands/agents.py
+msgid "list the agents of the public Agent Plaza"
+msgstr "列出全站公开智能体广场中的智能体"
 
 #: commands/author.py
 msgid "list the authoring jobs in your account"
@@ -1929,6 +2051,10 @@ msgstr "（无）"
 msgid "not JSON ({error})"
 msgstr "不是 JSON（{error}）"
 
+#: commands/harness.py
+msgid "not a GitHub repository: give owner/repo, https://github.com/owner/repo or git@github.com:owner/repo, optionally with @ref"
+msgstr "不是 GitHub 仓库：请写 owner/repo、https://github.com/owner/repo 或 git@github.com:owner/repo，可附 @ref"
+
 #: config.py
 msgid "not a JSON object"
 msgstr "不是 JSON 对象"
@@ -2001,6 +2127,14 @@ msgstr "单次指导"
 #: commands/author_review.py
 msgid "only a specific defect the review found can be waived"
 msgstr "只能豁免审题判定的具体缺陷"
+
+#: commands/agents.py
+msgid "only agents built with this driver"
+msgstr "只看用这个驱动做的智能体"
+
+#: commands/agents.py
+msgid "only agents in this category"
+msgstr "按领域/分类过滤"
 
 #: commands/trajectories.py
 msgid "only one of --choices and --words can read stdin"
@@ -2236,6 +2370,10 @@ msgstr "services 里写了 {service}；服务只有 {services}"
 msgid "services.{service} is not a string"
 msgstr "services.{service} 不是字符串"
 
+#: commands/agents.py
+msgid "show a Plaza agent's metadata, versions and files"
+msgstr "查看公开智能体的详细元数据、版本与文件清单"
+
 #: commands/tools.py
 msgid "show a call's state and charge"
 msgstr "查看调用状态和扣费"
@@ -2446,6 +2584,10 @@ msgstr "这次用的接入地址，优先于 SE_API 和配置文件"
 msgid "the agent to install into"
 msgstr "装进哪个智能体"
 
+#: commands/agents.py
+msgid "the agent's name on the Plaza"
+msgstr "公开广场智能体名称"
+
 #: commands/evolve.py
 msgid "the agent's starting prompt for a new scenario (prompts/main.md)"
 msgstr "新建项目时智能体的起始提示词（prompts/main.md）"
@@ -2555,6 +2697,10 @@ msgstr "目标目录，默认用作业编号"
 msgid "the directory to store into; default ~/files/trajectories"
 msgstr "存到哪个目录，默认 ~/files/trajectories"
 
+#: commands/agents.py
+msgid "the directory to unpack into; defaults to a new directory named after the agent"
+msgstr "目标目录（默认当前目录下的同名目录）"
+
 #: commands/author.py
 #, python-brace-format
 msgid "the draft is saved in the cloud, but its digest could not be written on this computer; pull {task} again"
@@ -2584,6 +2730,18 @@ msgstr "这套题要评的智能体驱动（用户自己的 harness × model）�
 #: commands/harness.py
 msgid "the driver this version uses; defaults to the pulled version's, or for a new harness is told from the directory's files (give it when it cannot be told)"
 msgstr "这版用的驱动；不写时沿用拉取的那版，新建时按目录里的文件认（认不出要写）"
+
+#: commands/agents.py
+msgid "the driver to run it with; defaults to the one the agent was built with"
+msgstr "用哪个驱动跑；默认用做这个智能体时用的驱动"
+
+#: commands/harness.py
+msgid "the driver, instead of the last version's"
+msgstr "覆盖运行驱动"
+
+#: commands/harness.py
+msgid "the driver; without it, told from agent.toml or the files"
+msgstr "运行驱动（不写时从 agent.toml 或文件自动识别）"
 
 #: commands/author.py
 msgid "the earlier task's version, split or digest does not match the request"
@@ -2621,6 +2779,18 @@ msgstr "写到哪个文件，默认 ./<验收编号>.tar.gz"
 #: commands/evolve.py
 msgid "the guidance is empty"
 msgstr "指导内容不能为空"
+
+#: commands/agents.py
+msgid "the harness name in the workspace; defaults to the agent's name"
+msgstr "导入到工作区后的名称（默认同名）"
+
+#: commands/harness.py
+msgid "the harness name in the workspace; defaults to the directory's or the repository's name"
+msgstr "导入后的工作区配置名（默认取子目录或仓库名）"
+
+#: commands/harness.py
+msgid "the harness's directory in the repository; defaults to the repository's root"
+msgstr "仓库内智能体所在子目录（默认仓库根目录）"
 
 #: commands/author.py
 msgid "the highest mean score the target agent may get over all tasks (0–1); default 0.8"
@@ -2758,6 +2928,16 @@ msgstr "标准解不到 {min} 分"
 msgid "the report is out of date: review the current draft again first"
 msgstr "请先对当前草稿重新质检"
 
+#: commands/harness.py
+#, python-brace-format
+msgid "the repository has no directory {path}"
+msgstr "仓库中不存在子目录 {path}"
+
+#: commands/harness.py
+#, python-brace-format
+msgid "the repository lacks the shared skill it declares: skills/{name}/SKILL.md"
+msgstr "上游仓库缺少声明的共享技能 skills/{name}/SKILL.md"
+
 #: commands/check.py
 msgid "the request id of this check; after a dropped connection, running the same command again reuses it"
 msgstr "本次验题的请求编号。断线后重试原命令可自动复用"
@@ -2872,6 +3052,10 @@ msgstr "轨迹文件：Claude Code、Codex（可以是 .zst）、dsh 的会话�
 msgid "the upload stopped at {state}, which is neither ready nor failed"
 msgstr "上传停在了 {state}，既不是 ready 也不是 failed"
 
+#: commands/harness.py
+msgid "the upstream branch or tag; defaults to the ref of the last import"
+msgstr "覆盖上游分支或 tag（默认沿用上次导入的 ref）"
+
 #: templates.py
 msgid "the verifier script; it writes the score to /logs/verifier/reward.txt"
 msgstr "校验脚本，把得分写到 /logs/verifier/reward.txt"
@@ -2895,6 +3079,10 @@ msgstr "目标版本（如 v0.2 或 2）"
 #: commands/evolve.py
 msgid "the version to switch to (se evolve versions lists them)"
 msgstr "换成哪一版（se evolve versions 列出各版）"
+
+#: commands/harness.py
+msgid "the version's message"
+msgstr "版本说明"
 
 #: cli.py
 msgid "the workspace for this request"
@@ -3314,6 +3502,11 @@ msgstr "{name} 后面要写一个值"
 msgid "{name} needs at least one value"
 msgstr "{name} 后面至少要写一个值"
 
+#: commands/harness.py
+#, python-brace-format
+msgid "{name} records no upstream Git repository: import it with se harness import first"
+msgstr "{name} 没有记录上游 Git 仓库（请先通过 se harness import 导入）"
+
 #: commands/bridge.py
 #, python-brace-format
 msgid "{name} sets a model address or credentials: remove them, and set the model up on this computer with se bridge"
@@ -3346,7 +3539,7 @@ msgstr "{name}：{value} 不是有效的 {kind}"
 msgid "{origin} has no skills/ directory (a skills bundle holds skills/<name>/SKILL.md)"
 msgstr "{origin} 里没有 skills/ 目录（技能包里是 skills/<名字>/SKILL.md）"
 
-#: commands/harness.py
+#: commands/agents.py commands/harness.py
 #, python-brace-format
 msgid "{path}  {size} byte"
 msgid_plural "{path}  {size} bytes"
@@ -3391,6 +3584,11 @@ msgstr "{path} 里没有内容"
 #, python-brace-format
 msgid "{path} holds no tasks: it has no task.toml and no subdirectories"
 msgstr "{path} 里没有题目：它没有 task.toml，也没有子目录"
+
+#: commands/harness.py
+#, python-brace-format
+msgid "{path} in the repository links to a directory, to nothing, or out of the repository: only links to its files can be imported"
+msgstr "仓库中的 {path} 链接到目录、不存在的路径或仓库之外：只能导入指向仓库内文件的链接"
 
 #: commands/author.py
 #, python-brace-format
@@ -3437,7 +3635,7 @@ msgstr "{path} 不是 se 写的版本记录"
 msgid "{path} is not an install record se wrote: delete it and install again"
 msgstr "{path} 不是 se 写的安装记录；删掉它再装"
 
-#: commands/harness.py
+#: commands/agents.py commands/harness.py
 #, python-brace-format
 msgid "{path} is not empty: give an empty directory"
 msgstr "{path} 已有文件，请指定空目录"
@@ -3458,10 +3656,20 @@ msgid "{ready}/{target} task written"
 msgid_plural "{ready}/{target} tasks written"
 msgstr[0] "已写 {ready}/{target} 道"
 
+#: commands/harness.py
+#, python-brace-format
+msgid "{source} has no branch or tag named {ref}"
+msgstr "{source} 没有名为 {ref} 的分支或 Tag"
+
 #: commands/benchmark_versions.py
 #, python-brace-format
 msgid "{status} (reused)"
 msgstr "{status}(沿用)"
+
+#: commands/harness.py
+#, python-brace-format
+msgid "{subpath} in the repository links out of it or into .git: name a directory of the repository itself"
+msgstr "仓库中的 {subpath} 链接到了仓库之外或 .git 里：请指定仓库自身的目录"
 
 #: commands/accept_install.py
 #, python-brace-format
