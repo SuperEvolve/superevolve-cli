@@ -122,41 +122,54 @@ def parse_git_source(
 
     parsed = urlparse(text)
     if parsed.scheme in ("https", "http", "ssh") and parsed.netloc:
+        # The address is recorded with the benchmark, where every member of the workspace reads it,
+        # and printed: a token in it would be handed out. Not echoed here for the same reason.
+        if parsed.password is not None or (parsed.scheme != "ssh" and parsed.username is not None):
+            raise invalid_input(_("give the repository's address without a user name or password: se records it with the benchmark for every member of the workspace to read, and git takes credentials from its credential helper"))
+        if parsed.scheme == "http":
+            raise invalid_input(_("{source} would be fetched without encryption: give its https address").format(source=raw))
         parts = [p for p in parsed.path.split("/") if p]
         if len(parts) < 2:
             raise invalid_input(_("{source} names no repository: write it as https://<host>/<owner>/<repo>").format(source=raw))
-        owner = parts[0]
-        repo_name = parts[1].removesuffix(".git")
-        url_ref: str | None = None
-        url_subpath = "."
-        if len(parts) >= 4 and parts[2] == "tree":
-            url_ref = parts[3]
-            if len(parts) > 4:
-                url_subpath = _normalize_subpath("/".join(parts[4:]))
+        github = parsed.hostname == "github.com"
+        extra = parts[2:] if github else []
+        if extra and (extra[0] != "tree" or len(extra) < 2):
+            raise invalid_input(_("{source}: after owner/repo, a GitHub address takes only /tree/<ref>/<subpath>").format(source=raw))
+        # Another host's address is the repository's own, whole (GitLab groups nest): --ref and
+        # --subpath name the rest.
+        repo_path = "/".join(parts[:2]).removesuffix(".git") if github else "/".join(parts)
+        url_ref = extra[1] if extra else None
+        url_subpath = _normalize_subpath("/".join(extra[2:])) if len(extra) > 2 else "."
         final_subpath = subpath if subpath_override is not None else url_subpath
-        canonical = f"{parsed.scheme}://{parsed.netloc}/{owner}/{repo_name}"
+        canonical = f"{parsed.scheme}://{parsed.netloc}/{repo_path}"
         return GitSource(
             repo=canonical,
-            clone_url=f"{canonical}.git" if parsed.netloc == "github.com" else canonical,
+            clone_url=f"{canonical}.git" if github else canonical,
             ref=ref or url_ref,
             subpath=final_subpath,
-            default_name=_default_name(final_subpath, repo_name),
+            default_name=_default_name(final_subpath, repo_path.split("/")[-1].removesuffix(".git")),
         )
 
     raise invalid_input(_("{source} is not a repository se can fetch: give a GitHub URL, git@github.com:owner/repo, owner/repo or a local Git path").format(source=raw))
 
 
-def _run_git(args: list[str], cwd: Path, env: Mapping[str, str]) -> str:
+def _run_git(args: list[str], cwd: Path, env: Mapping[str, str], failed: int) -> str:
     """Runs git in `cwd` without its hooks and returns what it printed. A failure is git_failed, with
-    git's own words: mostly a fetch the remote did not serve (the network, the address, access, the
-    ref), so it ends as a dependency that failed, not as a mistake on the command line."""
+    git's own words, ending with `failed`: for a remote repository a dependency that failed (the
+    network, the address, access), for a local one the command line."""
     try:
         done = subprocess.run(["git", "-c", "core.hooksPath=/dev/null", *args], cwd=cwd, env=env, text=True, capture_output=True, check=False)
     except FileNotFoundError as exc:
         raise CliError("git_unavailable", _("git is not installed: install it, then try again"), USAGE) from exc
     if done.returncode != 0:
-        raise CliError("git_failed", _("git {command} failed: {error}").format(command=args[0], error=done.stderr.strip()), UNAVAILABLE)
+        raise CliError("git_failed", _("git {command} failed: {error}").format(command=args[0], error=done.stderr.strip()), failed)
     return done.stdout.strip()
+
+
+def _advertised(listing: str, ref: str) -> str | None:
+    """The full name of `ref` among the refs git ls-remote listed: itself, else the branch, else the tag."""
+    names = {line.split("\t", 1)[1] for line in listing.splitlines() if "\t" in line}
+    return next((name for name in (ref, f"refs/heads/{ref}", f"refs/tags/{ref}") if name in names), None)
 
 
 def shallow_checkout(source: GitSource, dest: Path, environ: Mapping[str, str]) -> tuple[str, str]:
@@ -164,19 +177,33 @@ def shallow_checkout(source: GitSource, dest: Path, environ: Mapping[str, str]) 
     running hooks. Returns (commit, ref): the ref asked for; else the branch the remote's HEAD points
     to, or the commit when that HEAD is detached."""
     env = {key: value for key, value in environ.items() if key not in GIT_REPO_ENV} | {"GIT_TERMINAL_PROMPT": "0"}
+    failed = USAGE if source.repo is None else UNAVAILABLE
+
+    def git(*args: str) -> str:
+        return _run_git(list(args), dest, env, failed)
+
     dest.mkdir(parents=True)
-    _run_git(["init", "-q"], dest, env)
-    # The address and ref come from the command line or, for sync, from the service, where any member
-    # can record them: --end-of-options keeps one that starts with "-" (--upload-pack=...) from being
-    # read as an option of git.
-    _run_git(["remote", "add", "--end-of-options", "origin", source.clone_url], dest, env)
+    git("init", "-q")
+    git("remote", "add", "origin", source.clone_url)
     ref = source.ref
     if ref is None:
-        branch = SYMREF_RE.search(_run_git(["ls-remote", "--symref", "origin", "HEAD"], dest, env))
+        branch = SYMREF_RE.search(git("ls-remote", "--symref", "origin", "HEAD"))
         ref = branch.group(1) if branch else None
-    _run_git(["fetch", "--depth=1", "--end-of-options", "origin", ref or "HEAD"], dest, env)
-    _run_git(["checkout", "-q", "FETCH_HEAD"], dest, env)
-    commit = _run_git(["rev-parse", "HEAD"], dest, env)
+        wanted = f"refs/heads/{ref}" if ref else "HEAD"
+    elif COMMIT_RE.match(ref):
+        wanted = ref
+    else:
+        # The ref comes from the command line or, for sync, from the service, where any member can
+        # record it. Given to git fetch, one that starts with "-" (--upload-pack=...) would be read as
+        # an option and run a command; it goes only to ls-remote, which reads no option after the
+        # remote's name (--end-of-options says so outright), and fetch gets the full name listed.
+        found = _advertised(git("ls-remote", "--end-of-options", "origin", ref), ref)
+        if found is None:
+            raise invalid_input(_("{source} has no branch or tag named {ref}: name another with --ref").format(source=source.repo or source.clone_url, ref=ref))
+        wanted = found
+    git("fetch", "--depth=1", "origin", wanted)
+    git("checkout", "-q", "FETCH_HEAD")
+    commit = git("rev-parse", "HEAD")
     if not COMMIT_RE.match(commit):
         # A SHA-256 repository (init.defaultObjectFormat): the service records 40-character commits.
         raise invalid_input(_("git gave {output} for the commit, which is not a 40-character commit hash").format(output=commit))
@@ -192,7 +219,8 @@ def benchmark_dir(checkout: Path, subpath: str, missing: str) -> Path:
         raise invalid_input(missing)
     root = checkout.resolve()
     resolved = target.resolve()
-    if not resolved.is_relative_to(root) or ".git" in resolved.relative_to(root).parts:
+    # casefold: .GIT is .git where names ignore case (macOS, Windows).
+    if not resolved.is_relative_to(root) or ".git" in (part.casefold() for part in resolved.relative_to(root).parts):
         raise invalid_input(_("{subpath} in the repository links out of it or into .git: name a directory of the repository itself").format(subpath=subpath))
     return target
 

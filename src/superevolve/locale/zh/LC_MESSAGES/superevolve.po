@@ -1697,6 +1697,10 @@ msgstr "请提供 Git 仓库地址（如 https://github.com/owner/repo 或 owner
 msgid "give the name of the environment variable that holds the API key"
 msgstr "请填写保存密钥的环境变量名"
 
+#: commands/dataset_git.py
+msgid "give the repository's address without a user name or password: se records it with the benchmark for every member of the workspace to read, and git takes credentials from its credential helper"
+msgstr "请给出不带用户名和密码的仓库地址：se 会把地址随评测集记录下来，工作区每个成员都能看到；凭据由 git 的凭据助手提供"
+
 #: commands/author.py
 msgid "hand a new authoring job to AutoBench"
 msgstr "将出题作业交给 AutoBench"
@@ -2884,6 +2888,11 @@ msgid "the scenario's name; when a scenario of this name on this benchmark exist
 msgstr "进化项目的名字；同名同评测集的项目已有就在它上面开始"
 
 #: commands/datasets.py
+#, python-brace-format
+msgid "the service answered the source of benchmark {name} in a shape se does not know: {source}"
+msgstr "服务端返回的评测集 {name} 的来源格式 se 无法识别：{source}"
+
+#: commands/datasets.py
 msgid "the service asked for a check first (check_required) but did not say which tasks"
 msgstr "服务端说要先验题（check_required），却没说是哪些题"
 
@@ -3585,6 +3594,11 @@ msgid "{ready}/{target} task written"
 msgid_plural "{ready}/{target} tasks written"
 msgstr[0] "已写 {ready}/{target} 道"
 
+#: commands/dataset_git.py
+#, python-brace-format
+msgid "{source} has no branch or tag named {ref}: name another with --ref"
+msgstr "{source} 没有名为 {ref} 的分支或 Tag：请用 --ref 指定其他分支或 Tag"
+
 #: commands/datasets.py
 #, python-brace-format
 msgid "{source} is a local repository, so no source is recorded and se dataset sync cannot follow it: import from GitHub to sync"
@@ -3599,6 +3613,16 @@ msgstr "不支持的仓库地址格式：{source}（支持 GitHub URL、git@gith
 #, python-brace-format
 msgid "{source} names no repository: write it as https://<host>/<owner>/<repo>"
 msgstr "无法解析仓库地址：{source}，请写成 https://<host>/<owner>/<repo>"
+
+#: commands/dataset_git.py
+#, python-brace-format
+msgid "{source} would be fetched without encryption: give its https address"
+msgstr "{source} 会以不加密的方式拉取：请给出它的 https 地址"
+
+#: commands/dataset_git.py
+#, python-brace-format
+msgid "{source}: after owner/repo, a GitHub address takes only /tree/<ref>/<subpath>"
+msgstr "{source}：GitHub 地址在 owner/repo 之后只能接 /tree/<ref>/<subpath>"
 
 #: commands/benchmark_versions.py
 #, python-brace-format

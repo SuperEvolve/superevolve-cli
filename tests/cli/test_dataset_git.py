@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import gzip
+import io
 import json
 import os
 import re
 import subprocess
+import tarfile
 from pathlib import Path
 from typing import Any
 
@@ -16,14 +19,14 @@ from superevolve.errors import CliError
 TOML = 'id = "sql-opt"\ntitle = "SQL Opt"\ntitle_zh = "SQL 优化"\ndomain = "代码"\nsource_label = "Acme"\ndescription = "SQL tuning"\nauthors = ["alice"]\n'
 
 
-def _git_env(home: Path) -> dict[str, str]:
+def _git_env(home: Path, *, https: bool = True) -> dict[str, str]:
     """git as se runs it in these tests: this machine's PATH, a global config of the test's own that
-    serves https://github.com/ and git@github.com: from <home>/github, and nothing else of this
-    machine's git (its config, or a repository a hook points at)."""
-    config = home / "gitconfig"
-    if not config.exists():
-        mirror = f"file://{home / 'github'}/"
-        config.write_text(f'[url "{mirror}"]\n\tinsteadOf = https://github.com/\n\tinsteadOf = git@github.com:\n', encoding="utf-8")
+    serves git@github.com: (and https://github.com/ unless `https` is False) from <home>/github, and
+    nothing else of this machine's git (its config, or a repository a hook points at)."""
+    config = home / ("gitconfig" if https else "gitconfig-ssh-only")
+    mirror = f"file://{home / 'github'}/"
+    rules = f"\tinsteadOf = git@github.com:\n" + ("\tinsteadOf = https://github.com/\n" if https else "")
+    config.write_text(f'[url "{mirror}"]\n{rules}', encoding="utf-8")
     kept = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
     return {**kept, "GIT_CONFIG_GLOBAL": str(config), "GIT_CONFIG_NOSYSTEM": "1", "SE_API": API, "SE_KEY": KEY}
 
@@ -33,7 +36,7 @@ def _commit(repo: Path, home: Path, files: dict[str, str], message: str) -> str:
     if not (repo / ".git").exists():
         repo.mkdir(parents=True, exist_ok=True)
         subprocess.run(["git", "init", "-q"], cwd=repo, env=env, check=True)
-        subprocess.run(["git", "symbolic-ref", "HEAD", "refs/heads/main"], cwd=repo, env=env, check=True)
+        subprocess.run(["git", "symbolic-ref", "HEAD", "refs/heads/trunk"], cwd=repo, env=env, check=True)
     for path, content in files.items():
         (repo / path).parent.mkdir(parents=True, exist_ok=True)
         (repo / path).write_text(content, encoding="utf-8")
@@ -59,14 +62,20 @@ DISPLAY_KEYS = {"namespace", "title", "title_zh", "domain", "source_label", "aut
 
 class Eval:
     """The eval service's datasets as SuperMono main answers them (super-eval/eval/src/datasets.ts,
-    versions.ts, benchmarks.ts): beginDatasetUpload refuses what its strict schema refuses; a package
-    whose bytes a version already has is that version, already registered, which keeps the commit and
-    source it was registered with; the catalog answers the latest version's source as stored."""
+    versions.ts, benchmarks.ts): beginDatasetUpload refuses what its strict schema refuses and a tag
+    another package has; a package a version already has is that version, already registered, which
+    keeps the commit and source it was registered with; the same package under another tag fails as
+    dataset_conflict once uploaded; the catalog answers the latest version's source as stored. Each
+    package's bytes are kept (`packages`)."""
 
     def __init__(self) -> None:
         self.versions: list[dict[str, Any]] = []
+        self.uploads: dict[str, dict[str, Any]] = {}
+        self.packages: list[bytes] = []
         self.api = FakeApi({
             "POST /v1/datasets/uploads": self.begin,
+            "PUT /v1/datasets/uploads/{upload_id}/parts/{part}": self.part,
+            "POST /v1/datasets/uploads/{upload_id}/complete": self.complete,
             "GET /v1/benchmarks": lambda _request: {"benchmarks": [self.entry()] if self.versions else []},
             "GET /v1/datasets/{name}": lambda _request: {"name": "sql-opt", "versions": [self.view(item) for item in self.versions]},
         })
@@ -79,11 +88,29 @@ class Eval:
         refused = self.refusal(body)
         if refused:
             return error(400, "invalid_request", refused)
+        tag = body.get("version_tag")
+        taken = next((item for item in self.versions if item["tag"] == tag), None)
+        if taken is not None and taken["sha256"] != body["sha256"]:
+            return error(409, "dataset_conflict", f"version {tag} of {body['name']} already exists and is immutable; choose a new version tag")
+        same = next((item for item in self.versions if item["sha256"] == body["sha256"]), None)
+        if same is not None and tag in (None, same["tag"]):
+            return {"state": "ready", "already_registered": True, "result": self.view(same)}
+        upload_id = f"up_{len(self.uploads) + 1}"
+        self.uploads[upload_id] = body
+        return {"upload_id": upload_id, "name": body["name"], "state": "uploading", "parts": 1, "part_size": 64 << 20, "received": []}
+
+    def part(self, request: httpx.Request) -> dict[str, Any]:
+        self.packages.append(request.content)
+        return {}
+
+    def complete(self, request: httpx.Request) -> dict[str, Any]:
+        body = self.uploads[request.url.path.split("/")[-2]]
         same = next((item for item in self.versions if item["sha256"] == body["sha256"]), None)
         if same is not None:
-            return {"state": "ready", "already_registered": True, "result": self.view(same)}
-        self.versions.append({**body, "number": len(self.versions) + 1})
-        return {"upload_id": f"up_{len(self.versions)}", "state": "ready", "already_registered": False, "result": self.view(self.versions[-1])}
+            return {"state": "failed", "error_code": "dataset_conflict", "error": f"this content already belongs to {same['tag']}; no new version was created"}
+        number = len(self.versions) + 1
+        self.versions.append({**body, "number": number, "tag": body.get("version_tag") or f"v{number}"})
+        return {"state": "ready", "already_registered": False, "result": self.view(self.versions[-1])}
 
     @staticmethod
     def refusal(body: dict[str, Any]) -> str | None:
@@ -101,7 +128,7 @@ class Eval:
         return None
 
     def view(self, item: dict[str, Any]) -> dict[str, Any]:
-        return version(item["number"], name=item["name"], runtime=item.get("runtime"), description=item.get("description") or "",
+        return version(item["number"], name=item["name"], version_tag=item["tag"], runtime=item.get("runtime"), description=item.get("description") or "",
                        commit_sha=item.get("commit_sha"), split_source="auto" if item.get("auto_split") else "default")
 
     def entry(self) -> dict[str, Any]:
@@ -111,6 +138,13 @@ class Eval:
         return {**benchmark("sql-opt", runtime=latest.get("runtime")), "description": latest.get("description") or "", "version": latest["number"],
                 "versions": [item["number"] for item in self.versions], "commit_sha": latest.get("commit_sha"), "source": source,
                 "display_metadata": latest.get("display_metadata")}
+
+
+def _unpacked(package: bytes) -> tuple[list[str], bytes]:
+    """A package's entry names, and all its bytes uncompressed."""
+    with tarfile.open(fileobj=io.BytesIO(package), mode="r:gz") as archive:
+        names = archive.getnames()
+    return names, gzip.decompress(package)
 
 
 def test_parse_git_source_variants() -> None:
@@ -124,11 +158,25 @@ def test_parse_git_source_variants() -> None:
     s3 = parse_git_source("acme/my-bench", ref_override="main", subpath_override="sub")
     assert (s3.repo, s3.ref, s3.subpath, s3.default_name) == ("https://github.com/acme/my-bench", "main", "sub", "sub")
 
+    # Another host's address is the repository's, whole: a GitLab subgroup is not cut to two parts.
+    s4 = parse_git_source("https://gitlab.com/group/subgroup/repo.git")
+    assert (s4.repo, s4.clone_url, s4.ref, s4.subpath, s4.default_name) == (
+        "https://gitlab.com/group/subgroup/repo.git", "https://gitlab.com/group/subgroup/repo.git", None, ".", "repo")
+
+    def refused(raw: str) -> str:
+        with pytest.raises(CliError) as caught:
+            parse_git_source(raw)
+        assert caught.value.code == "invalid_input"
+        return caught.value.message
+
     # What sync parses comes from the service: a local path there is refused, never fetched from this computer.
     for recorded in ("/Users/someone/bench", "file:///Users/someone/bench", "~/bench"):
-        with pytest.raises(CliError) as refused:
-            parse_git_source(recorded)
-        assert refused.value.code == "invalid_input"
+        refused(recorded)
+    # A token in the address would be recorded for every member to read, and printed: refused without echoing it.
+    for address in ("https://x-access-token:ghp_SECRET@github.com/acme/bench", "https://oauth2:glpat-SECRET@gitlab.com/g/r", "ssh://git:SECRET@host/g/r"):
+        assert "SECRET" not in refused(address)
+    assert "without encryption" in refused("http://example.com/acme/bench")
+    assert "only /tree/<ref>/<subpath>" in refused("https://github.com/acme/bench/blob/main/README.md")
 
 
 def test_dataset_import_and_sync_from_github(tmp_path: Path) -> None:
@@ -142,10 +190,12 @@ def test_dataset_import_and_sync_from_github(tmp_path: Path) -> None:
     assert r1.code == 0, r1.err
     begin = service.begins()[0]
     assert begin["name"] == "sql-opt"
-    assert (begin["source_repo"], begin["source_ref"], begin["source_subpath"], begin["commit_sha"]) == ("https://github.com/acme/sql-bench", "main", "bench", commit1)
+    assert (begin["source_repo"], begin["source_ref"], begin["source_subpath"], begin["commit_sha"]) == ("https://github.com/acme/sql-bench", "trunk", "bench", commit1)
     assert (begin["runtime"], begin["auto_split"], begin["description"]) == ("python-3.12", {"ratios": {"train": 0.5, "test": 0.5}}, "SQL tuning")
     assert begin["display_metadata"] == {"title": "SQL Opt", "title_zh": "SQL 优化", "domain": "代码", "source_label": "Acme", "authors": ["alice"]}
-    assert r1.json()["source"] == {"repo": "https://github.com/acme/sql-bench", "ref": "main", "commit": commit1, "subpath": "bench"}
+    assert r1.json()["source"] == {"repo": "https://github.com/acme/sql-bench", "ref": "trunk", "commit": commit1, "subpath": "bench"}
+    names, _content = _unpacked(service.packages[0])
+    assert sorted(names) == ["benchmark.toml", "task-001", "task-001/instruction.md", "task-001/task.toml", "task-001/tests", "task-001/tests/test.sh"]
 
     # 2. Upstream has not moved: nothing is fetched beyond the commit, nothing uploaded.
     r2 = se(["dataset", "sync", "sql-opt", "--json"], home=tmp_path, api=service.api, env=env)
@@ -172,6 +222,10 @@ def test_dataset_import_and_sync_from_github(tmp_path: Path) -> None:
     assert out4["source"]["commit"] == commit1
     plain = se(["dataset", "sync", "sql-opt", "--auto-split", "train=0.5,test=0.5"], home=tmp_path, api=service.api, env=env)
     assert plain.out.splitlines()[0] == "same content as version 1, already registered; no new version:"
+    # Under a new tag the same content is refused; the hint for a pulled directory is not given.
+    tagged = se(["dataset", "sync", "sql-opt", "--auto-split", "train=0.5,test=0.5", "--version", "v1.0.1"], home=tmp_path, api=service.api, env=env)
+    assert tagged.code == 1
+    assert tagged.out.splitlines() == ["sql-opt was not registered: this content already belongs to v1.0.0; no new version was created (dataset_conflict)"]
     assert len(service.versions) == 1
 
     # 5. A new task: a new version, registered with the runtime and ratios the benchmark had.
@@ -181,21 +235,28 @@ def test_dataset_import_and_sync_from_github(tmp_path: Path) -> None:
     out5 = r5.json()
     assert (out5["synced"], out5["previous_commit"], out5["commit"]) == (True, commit1, commit3)
     synced = service.begins()[-1]
-    assert (synced["commit_sha"], synced["source_ref"], synced["source_subpath"], synced["version_tag"]) == (commit3, "main", "bench", "v1.1.0")
+    assert (synced["commit_sha"], synced["source_ref"], synced["source_subpath"], synced["version_tag"]) == (commit3, "trunk", "bench", "v1.1.0")
     assert (synced["runtime"], synced["auto_split"], synced["description"]) == ("python-3.12", {"ratios": {"train": 0.5, "test": 0.5}}, "SQL tuning")
     assert len(service.versions) == 2
 
 
 def test_import_over_ssh_syncs_over_ssh(tmp_path: Path) -> None:
-    env = _git_env(tmp_path)
-    _repo, commit = _github_repo(tmp_path, {**_task("task-001", "."), "benchmark.toml": 'id = "sql-opt"\n'})
+    # Only the SSH address reaches the repository here: a sync that fetched over https would fail.
+    env = _git_env(tmp_path, https=False)
+    repo, _commit1 = _github_repo(tmp_path, {**_task("task-001", "."), "benchmark.toml": 'id = "sql-opt"\n'})
     service = Eval()
-    imported = se(["dataset", "import", "git@github.com:acme/sql-bench.git", "--json"], home=tmp_path, api=service.api, env=env)
+    imported = se(["dataset", "import", "git@github.com:acme/sql-bench.git", "--description", "Custom bench", "--json"], home=tmp_path, api=service.api, env=env)
     assert imported.code == 0, imported.err
     assert (service.begins()[0]["source_repo"], service.begins()[0]["source_subpath"]) == ("git@github.com:acme/sql-bench", ".")
+
+    # Split by the default: a sync needs no ratios. The description given at import carries over.
+    commit2 = _commit(repo, tmp_path, _task("task-002", "."), "add task-002")
     synced = se(["dataset", "sync", "sql-opt", "--json"], home=tmp_path, api=service.api, env=env)
     assert synced.code == 0, synced.err
-    assert synced.json()["up_to_date"] is True and synced.json()["commit"] == commit
+    assert (synced.json()["synced"], synced.json()["commit"]) == (True, commit2)
+    begin = service.begins()[-1]
+    assert (begin["source_repo"], begin["commit_sha"], begin["description"]) == ("git@github.com:acme/sql-bench", commit2, "Custom bench")
+    assert "auto_split" not in begin and "runtime" not in begin
 
 
 def test_import_from_a_local_repository_records_no_source(tmp_path: Path) -> None:
@@ -209,7 +270,9 @@ def test_import_from_a_local_repository_records_no_source(tmp_path: Path) -> Non
     begin = service.begins()[0]
     assert begin["commit_sha"] == commit
     assert not {"source_repo", "source_ref", "source_subpath"} & set(begin)
-    assert str(tmp_path) not in service.api.sent[0].content.decode()
+    names, content = _unpacked(service.packages[0])
+    assert not any(".git" in Path(name.casefold()).parts for name in names)
+    assert str(tmp_path).encode() not in content and str(tmp_path).encode() not in service.api.sent[0].content
     assert (r.json()["source"], r.json()["commit"]) == (None, commit)
     plain = se(["dataset", "import", "./sql-bench"], home=tmp_path, api=service.api, env=env, cwd=work)
     assert "se dataset sync cannot follow it" in plain.out
@@ -223,17 +286,35 @@ def test_sync_refuses_a_local_path_recorded_by_another_client(tmp_path: Path) ->
     env = _git_env(tmp_path)
     upstream = tmp_path / "upstream"
     _commit(upstream, tmp_path, _task("task-001"), "first")
-    entry = {**benchmark("sql-opt"), "source": {"repo": str(upstream), "ref": "main", "commit": "0" * 40, "subpath": "bench"}}
+    entry = {**benchmark("sql-opt"), "source": {"repo": str(upstream), "ref": "trunk", "commit": "0" * 40, "subpath": "bench"}}
     api = FakeApi({"GET /v1/benchmarks": {"benchmarks": [entry]}})
     r = se(["dataset", "sync", "sql-opt", "--json"], home=tmp_path, api=api, env=env)
     assert r.code == 2 and r.error()["code"] == "invalid_input", r.err
     assert "records a source se cannot fetch" in r.error()["message"]
     assert api.bodies("POST", "/v1/datasets/uploads") == []
 
+    # A source the contract does not describe is the service's fault, not the command line's.
+    odd = FakeApi({"GET /v1/benchmarks": {"benchmarks": [{**benchmark("sql-opt"), "source": {"repo": "acme/sql-bench"}}]}})
+    r = se(["dataset", "sync", "sql-opt", "--json"], home=tmp_path, api=odd, env=env)
+    assert r.code == 5 and r.error()["code"] == "invalid_answer", r.err
+
+
+def test_a_branch_is_fetched_as_the_branch_when_a_tag_has_its_name(tmp_path: Path) -> None:
+    env = _git_env(tmp_path)
+    repo, tagged = _github_repo(tmp_path, _task("task-001", "."))
+    subprocess.run(["git", "tag", "trunk"], cwd=repo, env=env, check=True)
+    head = _commit(repo, tmp_path, _task("task-002", "."), "add task-002")
+    service = Eval()
+    for argv in ([], ["--ref", "trunk"]):
+        r = se(["dataset", "import", "acme/sql-bench", "--name", "sql-opt", *argv, "--json"], home=tmp_path, api=service.api, env=env)
+        assert r.code == 0, r.err
+        assert (r.json()["commit"], r.json()["source"]["ref"]) == (head, "trunk"), tagged
+
 
 @pytest.mark.parametrize(("files", "argv", "says"), [
     ({"bench/benchmark.toml": 'id = "SQL_Opt"\n'}, ["--subpath", "bench"], "SQL_Opt cannot be a benchmark name"),
     ({}, ["--subpath", "nope"], "the repository has no directory nope"),
+    ({}, ["--ref", "no-such-branch"], "has no branch or tag named no-such-branch"),
     ({"bench/benchmark.toml": "id = \n"}, ["--subpath", "bench"], "cannot be read"),
     ({"bench/benchmark.toml": 'authors = "alice"\n'}, ["--subpath", "bench", "--name", "sql-opt"], "authors must be a list of non-empty texts"),
     ({"bench/benchmark.toml": 'title = 3\n'}, ["--subpath", "bench", "--name", "sql-opt"], "title must be non-empty text"),
@@ -249,13 +330,17 @@ def test_import_refuses_what_it_cannot_register(tmp_path: Path, files: dict[str,
     assert service.begins() == []
 
 
-def test_git_failures_are_dependency_failures(tmp_path: Path) -> None:
+def test_git_failures(tmp_path: Path) -> None:
     env = _git_env(tmp_path)
     _github_repo(tmp_path, _task("task-001"))
     service = Eval()
-    for argv in (["acme/missing"], ["acme/sql-bench", "--ref", "no-such-branch"]):
-        r = se(["dataset", "import", *argv, "--json"], home=tmp_path, api=service.api, env=env)
-        assert r.code == 5 and r.error()["code"] == "git_failed", r.err
+    # A remote that does not serve the repository: a dependency that failed.
+    r = se(["dataset", "import", "acme/missing", "--json"], home=tmp_path, api=service.api, env=env)
+    assert r.code == 5 and r.error()["code"] == "git_failed", r.err
+    # A local directory that is not a repository: the command line is wrong.
+    (tmp_path / "plain").mkdir()
+    r = se(["dataset", "import", "./plain", "--json"], home=tmp_path, api=service.api, env=env)
+    assert r.code == 2 and r.error()["code"] == "git_failed", r.err
     no_git = tmp_path / "empty-bin"
     no_git.mkdir()
     r = se(["dataset", "import", "acme/sql-bench", "--json"], home=tmp_path, api=service.api, env={**env, "PATH": str(no_git)})
@@ -271,7 +356,7 @@ def test_repository_input_cannot_run_commands_or_reach_other_files(tmp_path: Pat
     # A ref is never read as an option of git: --upload-pack would run a command on this computer.
     marker = tmp_path / "ran"
     r = se(["dataset", "import", str(repo), "--ref", f"--upload-pack=touch {marker};", "--json"], home=tmp_path, api=service.api, env=env)
-    assert r.code == 5 and r.error()["code"] == "git_failed", r.err
+    assert r.code == 2 and r.error()["code"] == "invalid_input", r.err
     assert not marker.exists()
 
     # A repository an inherited GIT_DIR names is not the one git works on.
@@ -283,14 +368,19 @@ def test_repository_input_cannot_run_commands_or_reach_other_files(tmp_path: Pat
     assert subprocess.check_output(["git", "remote"], cwd=other, env=env, text=True) == ""
     assert subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=other, env=env, text=True) == head
 
-    # A benchmark directory that links out of the checkout is refused: it would upload this computer's files.
+    # A benchmark directory that links out of the checkout, or into .git under any case, is refused:
+    # it would upload this computer's files, or the checkout's git metadata.
     outside = tmp_path / "private"
     (outside / "t1").mkdir(parents=True)
     (outside / "t1" / "secret.txt").write_text("not for upload\n")
     (repo / "linked").symlink_to(outside)
-    _commit(repo, tmp_path, {}, "link")
+    (repo / "meta").symlink_to(".GIT")
+    _commit(repo, tmp_path, {}, "links")
     before = len(service.begins())
-    r = se(["dataset", "import", "acme/sql-bench", "--subpath", "linked", "--name", "linked", "--json"], home=tmp_path, api=service.api, env=env)
-    assert r.code == 2 and r.error()["code"] == "invalid_input", r.err
-    assert "links out of it" in r.error()["message"]
+    for subpath in ("linked", ".git/refs", "meta", ".GIT"):
+        r = se(["dataset", "import", "acme/sql-bench", "--subpath", subpath, "--name", "linked", "--json"], home=tmp_path, api=service.api, env=env)
+        assert r.code == 2 and r.error()["code"] == "invalid_input", (subpath, r.err)
+        # .GIT is .git only where names ignore case (macOS); elsewhere it is no directory at all.
+        if subpath in ("linked", ".git/refs") or (repo / ".GIT").is_dir():
+            assert "links out of it or into .git" in r.error()["message"], subpath
     assert len(service.begins()) == before

@@ -225,7 +225,7 @@ async def push_command(context: Context, args: argparse.Namespace) -> Result:
             return Result(data={"upload": upload.to_dict(), "checks": [checked.to_dict() for checked in checks]}, lines=lines, brief="check_failed", exit_code=FAILED)
         context.out.progress(_("all passed; pushing again…"))
         upload = await send()
-    pushed = _pushed(upload, name)
+    pushed = _pushed(upload, name, based=base is not None)
     if upload.state == "ready" and isinstance(upload.result, models.DatasetVersion):
         result_ver = upload.result
         if base is not None:
@@ -296,7 +296,7 @@ async def import_command(context: Context, args: argparse.Namespace) -> Result:
         recorded = None if source.repo is None else models.BenchmarkSource(repo=source.repo, ref=ref, commit=commit, subpath=source.subpath)
         description = {"description": manifest_desc} if manifest_desc and "description" not in options else {}
         upload = await _upload_checked_out_dir(context, target, name=name, options=options | description | _source_options(recorded, commit, display))
-    pushed = _pushed(upload, name)
+    pushed = _pushed(upload, name, based=False)
     lines = pushed.lines
     if recorded is None and pushed.exit_code == 0:
         lines = [*lines, _("{source} is a local repository, so no source is recorded and se dataset sync cannot follow it: import from GitHub to sync").format(source=source.clone_url)]
@@ -322,6 +322,8 @@ async def sync_command(context: Context, args: argparse.Namespace) -> Result:
     if matched is None:
         raise invalid_input(_("this workspace has no benchmark {name}: import it first with se dataset import").format(name=args.name))
     recorded = matched.source
+    if isinstance(recorded, dict):
+        raise CliError("invalid_answer", _("the service answered the source of benchmark {name} in a shape se does not know: {source}").format(name=args.name, source=recorded), UNAVAILABLE)
     if not isinstance(recorded, models.BenchmarkSource):
         raise invalid_input(_("benchmark {name} has no Git source recorded, so it cannot be synced: import it from a GitHub repository with se dataset import").format(name=args.name))
     try:
@@ -346,11 +348,11 @@ async def sync_command(context: Context, args: argparse.Namespace) -> Result:
             await _refuse_lost_ratios(context, matched)
         fetched = models.BenchmarkSource(repo=recorded.repo, ref=ref, commit=commit, subpath=source.subpath)
         # What the benchmark was registered with carries over: its runtime, and its description unless
-        # the upstream benchmark.toml now gives one.
+        # the upstream benchmark.toml gives one, which is followed as upstream's.
         kept = {"description": manifest_desc or matched.description} | ({"runtime": matched.runtime} if matched.runtime is not None else {})
         options = kept | split | _version_options(args) | _source_options(fetched, commit, display)
         upload = await _upload_checked_out_dir(context, target, name=args.name, options=options)
-    pushed = _pushed(upload, args.name)
+    pushed = _pushed(upload, args.name, based=False)
     # Content the service already has is not registered again, and its version keeps the commit it
     # was registered with: nothing was synced.
     synced = upload.state == "ready" and upload.already_registered is not True
@@ -392,15 +394,17 @@ async def _check_changed(context: Context, directory: Path, named: list[models.I
     return checks
 
 
-def _pushed(upload: models.DatasetUpload, name: str) -> Result:
+def _pushed(upload: models.DatasetUpload, name: str, *, based: bool) -> Result:
+    """The result of an upload. `based`: the upload is based on a version (a pulled directory, a job's
+    drafts), which the hints for workspace_mismatch and dataset_conflict are about."""
     data = {"upload": upload.to_dict()}
     if upload.state == "failed":
         lines = [_("{name} was not registered: {error} ({code})").format(name=name, error=upload.error, code=upload.error_code)]
         for task in upload.invalid_tasks if isinstance(upload.invalid_tasks, list) else []:
             lines.append(f"  {task.task_id}: {task.error}")
-        if upload.error_code == "workspace_mismatch":
+        if based and upload.error_code == "workspace_mismatch":
             lines.append(_("this directory was pulled from another workspace: push it back there with --workspace; to save it here as a new benchmark, delete its .superevolve/dataset.json first"))
-        if upload.error_code == "dataset_conflict":
+        if based and upload.error_code == "dataset_conflict":
             lines.append(_("the benchmark has a newer version than the one you pulled. Pull the latest into another directory (se dataset pull {name} --to <new directory>), move your changes there, and push that directory").format(name=name))
         return Result(data=data, lines=lines, brief=str(upload.error_code), exit_code=FAILED)
     if upload.state != "ready" or not isinstance(upload.result, models.DatasetVersion):
