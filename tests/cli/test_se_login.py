@@ -8,13 +8,13 @@ import httpx
 from se_fake import API, KEY, FakeApi, Waits, account, error, se
 
 CODE = {"device_code": "dev-secret-code", "user_code": "WDJB-MJHT", "verification_uri": "https://www.superevolve.ai/device",
-        "verification_uri_complete": "https://www.superevolve.ai/device?user_code=WDJB-MJHT", "expires_in": 600, "interval": 5}
+        "verification_uri_complete": "https://www.superevolve.ai/device?user_code=WDJB-MJHT", "expires_in": 1800, "interval": 5}
 ACCESS = "device-access-token-0123456789"
 NEW_KEY = "se_personal_0123456789abcdef"
-CREATED = {"key_id": "key_1", "key": NEW_KEY, "name": "se · host", "eval_splits": ["train", "dev"], "models": None,
-           "cli_env": {"se_api": "https://platform.superevolve.ai", "se_eval_api": "https://eval.superevolve.ai",
-                       "se_autobench_api": "https://www.superevolve.ai/autobench", "se_molt_api": "https://www.superevolve.ai/molt"},
-           "approves_versions": False, "account": {"account_id": "acct_1", "name": "Acme"}}
+CREATED = {"key_id": "key_1", "key": NEW_KEY, "name": "se · host", "eval_splits": None, "models": True, "approves_versions": False,
+           "cli_env": {"SE_API": "https://platform.superevolve.ai", "SE_EVAL_API": "https://eval.superevolve.ai",
+                       "SE_AUTOBENCH_API": "https://www.superevolve.ai/autobench", "SE_MOLT_API": "https://www.superevolve.ai/molt"},
+           "model_base_url": "https://platform.superevolve.ai/v1", "account": {"account_id": "acct_1", "name": "Acme"}}
 # A browser to open the page in, wherever the tests run.
 SCREEN = {"DISPLAY": ":0"}
 
@@ -113,6 +113,14 @@ def test_a_sign_in_service_that_answers_out_of_contract_is_its_fault(tmp_path):
     assert ran.code == 4 and not config_of(tmp_path).exists()
 
 
+def test_the_key_is_named_after_this_computer_within_the_platforms_64_characters(tmp_path, monkeypatch):
+    monkeypatch.setattr("socket.gethostname", lambda: "build-runner-" + "x" * 80)
+    api = device_api({"access_token": ACCESS, "token_type": "Bearer", "expires_in": 1800})
+    assert se(["login"], home=tmp_path, api=api, env=SCREEN).code == 0
+    [body] = api.bodies("POST", "/v1/accounts/personal/api-keys")
+    assert body["name"] == ("se · build-runner-" + "x" * 80)[:64] and len(body["name"]) == 64
+
+
 def test_a_used_sign_in_cannot_create_a_key(tmp_path):
     api = device_api({"access_token": ACCESS, "token_type": "Bearer", "expires_in": 600})
     api.routes["POST /v1/accounts/personal/api-keys"] = error(401, "unauthenticated")
@@ -153,11 +161,27 @@ def test_logout_revokes_the_saved_key_then_removes_only_the_key(tmp_path):
 def test_logout_of_a_key_the_service_no_longer_takes_still_removes_it_and_says_so(tmp_path):
     config = config_of(tmp_path)
     config.parent.mkdir(parents=True)
+    # The platform answers a revoked or expired key with 401 invalid_api_key.
+    for answer in (error(401, "invalid_api_key"), error(401, "unauthenticated")):
+        config.write_text(json.dumps({"api": API, "key": KEY}))
+        api = FakeApi({"DELETE /v1/accounts/current/api-keys/self": answer})
+        ran = se(["logout", "--json"], home=tmp_path, api=api, env={})
+        assert (ran.code, ran.json()["revoked"], ran.json()["removed"]) == (0, "already_invalid", True)
+        assert "key" not in json.loads(config.read_text())
     config.write_text(json.dumps({"api": API, "key": KEY}))
-    api = FakeApi({"DELETE /v1/accounts/current/api-keys/self": error(401, "unauthenticated")})
+    said = se(["logout"], home=tmp_path, api=FakeApi({"DELETE /v1/accounts/current/api-keys/self": error(401, "invalid_api_key")}), env={})
+    assert said.out == f"Logged out: the service no longer accepted the key (it was already revoked or expired); removed it from {config}\n"
+
+
+def test_logout_with_a_key_that_may_not_revoke_itself_keeps_it(tmp_path):
+    # A member's or a sandbox's key, or a signed-in session: 403 forbidden.
+    config = config_of(tmp_path)
+    config.parent.mkdir(parents=True)
+    config.write_text(json.dumps({"api": API, "key": KEY}))
+    api = FakeApi({"DELETE /v1/accounts/current/api-keys/self": error(403, "forbidden", "only an account API key can revoke itself")})
     ran = se(["logout", "--json"], home=tmp_path, api=api, env={})
-    assert (ran.code, ran.json()["revoked"], ran.json()["removed"]) == (0, "already_invalid", True)
-    assert "key" not in json.loads(config.read_text())
+    assert (ran.code, ran.error()["code"]) == (4, "forbidden")
+    assert json.loads(config.read_text())["key"] == KEY
 
 
 def test_logout_that_cannot_reach_the_service_keeps_the_key(tmp_path):

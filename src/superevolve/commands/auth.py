@@ -37,6 +37,8 @@ CLIENT_ID = "se-cli"
 DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
 # RFC 8628 3.5: a slow_down answer adds 5 seconds to the polling interval, for good.
 SLOW_DOWN = 5
+# The platform takes key names of up to 64 characters.
+KEY_NAME_LIMIT = 64
 
 
 def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentParser) -> None:
@@ -153,7 +155,7 @@ async def _device_login(context: Context, chosen: Settings) -> tuple[str, dict[s
         access = await _access_token(context, client, code)
     context.out.secrets.append(access)
     async with context.client(replace(chosen, key=access)) as client:
-        created = await client.post("/v1/accounts/personal/api-keys", json={"name": f"se · {socket.gethostname()}"})
+        created = await client.post("/v1/accounts/personal/api-keys", json={"name": f"se · {socket.gethostname()}"[:KEY_NAME_LIMIT]})
     if not isinstance(created, dict) or not isinstance(created.get("key"), str) or not created["key"]:
         raise CliError("invalid_response", _("the platform created no API key for this sign-in"), UNAVAILABLE)
     context.out.secrets.append(created["key"])
@@ -208,7 +210,9 @@ async def logout_command(context: Context, args: argparse.Namespace) -> Result:
         async with context.client() as client:
             await client.delete("/v1/accounts/current/api-keys/self")
     except ApiError as error:
-        if error.code != "unauthenticated":
+        # 401 (invalid_api_key): the key was revoked or expired already. Anything else, such as 403
+        # forbidden for a member's or a sandbox's key, keeps the key and fails.
+        if error.status != 401:
             raise
         revoked = "already_invalid"
     saved_here = settings.key_from == str(settings.path)
