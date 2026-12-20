@@ -159,8 +159,9 @@ async def _access_token(context: Context, client: Client, code: dict[str, Any]) 
     raise CliError("login_expired", _("the sign-in code expired before it was approved; run se login again for a new one"), AUTH)
 
 
-async def _device_login(context: Context, chosen: Settings) -> tuple[str, dict[str, Any]]:
-    """A new personal key from a sign-in in the browser, and what the person was shown."""
+async def _device_login(context: Context, chosen: Settings) -> tuple[str, str, dict[str, Any]]:
+    """A new personal key from a sign-in in the browser, the email of the person who approved it, and
+    what the person was shown."""
     async with context.client(chosen, signed=False) as client:
         try:
             answer = await client.post("/api/auth/device/code", engine="platform", json={"client_id": CLIENT_ID})
@@ -181,10 +182,13 @@ async def _device_login(context: Context, chosen: Settings) -> tuple[str, dict[s
     context.out.secrets.append(access)
     async with context.client(replace(chosen, key=access)) as client:
         created = await client.post("/v1/accounts/personal/api-keys", json={"name": f"se · {socket.gethostname()}"[:KEY_NAME_LIMIT]})
-    if not isinstance(created, dict) or not isinstance(created.get("key"), str) or not created["key"]:
-        raise CliError("invalid_response", _("the platform created no API key for this sign-in"), UNAVAILABLE)
+    user = created.get("user") if isinstance(created, dict) else None
+    if (not isinstance(created, dict) or not isinstance(created.get("key"), str) or not created["key"]
+            or not isinstance(user, dict) or not isinstance(user.get("email"), str) or not user["email"]):
+        raise CliError("invalid_response", _("the platform's answer to creating this sign-in's API key is incomplete"), UNAVAILABLE,
+                       extra={"fields": ["key", "user.email"]})
     context.out.secrets.append(created["key"])
-    return created["key"], shown
+    return created["key"], user["email"], shown
 
 
 async def login_command(context: Context, args: argparse.Namespace) -> Result:
@@ -204,7 +208,7 @@ async def login_command(context: Context, args: argparse.Namespace) -> Result:
         services={**(HOSTED_SERVICES if hosted else {}), **current.services, **_services(args.service)},
         console=flag_address(args.console, "--console") if args.console else current.console or (HOSTED_CONSOLE if hosted else None),
     )
-    device, account, rejected = None, None, False
+    device, email, account, rejected = None, None, None, False
     if key is None and current.key is not None:
         # The key there is (SE_KEY, or the one saved before) is checked, as in 0.2. A saved key the
         # service no longer accepts (401) is replaced by a sign-in in the browser, and the result says so.
@@ -216,7 +220,7 @@ async def login_command(context: Context, args: argparse.Namespace) -> Result:
             rejected = True
     if account is None:
         if key is None:
-            key, device = await _device_login(context, chosen)
+            key, email, device = await _device_login(context, chosen)
         context.out.secrets.append(key)
         chosen = replace(chosen, key=key, key_from="se login" if device is not None else "--key")
         account = await _account(context, chosen)
@@ -228,9 +232,12 @@ async def login_command(context: Context, args: argparse.Namespace) -> Result:
     write_config(current.path, saved)
     key_from = "device" if device is not None else "--key" if key is not None else "SE_KEY" if from_env else "config"
     data = {"account": account.to_dict(), "api": chosen.api, "services": chosen.services, "console": chosen.console, "config": str(current.path),
-            "key_from": key_from, "saved_key_rejected": rejected, **({"device": device} if device is not None else {})}
+            "key_from": key_from, "saved_key_rejected": rejected, **({"device": device, "user": {"email": email}} if device is not None else {})}
     lines = [_("The saved key was no longer accepted; signed in again with a new key")] if rejected else []
-    lines += [_("✓ Logged in to {api} as {name}").format(api=chosen.api, name=account.name),
+    # After a sign-in in the browser, who approved it comes first: someone whose code another person
+    # approved sees an email that is not theirs.
+    lines += [_("✓ Signed in as {email} (account {name}) at {api}").format(email=email, name=account.name, api=chosen.api) if device is not None
+              else _("✓ Logged in to {api} as {name}").format(api=chosen.api, name=account.name),
               _("  Saved in {path} (readable only by you)").format(path=current.path)]
     return Result(data=data, lines=lines, brief=account.name)
 

@@ -3157,8 +3157,8 @@ msgid "the plan digest preview gave; if the drafts or the review settings change
 msgstr "preview 给出的计划指纹；草稿或质检配置变了就不启动（review_plan_changed），重新 preview"
 
 #: commands/auth.py
-msgid "the platform created no API key for this sign-in"
-msgstr "平台没有为这次登录创建 API 密钥"
+msgid "the platform's answer to creating this sign-in's API key is incomplete"
+msgstr "平台为这次登录创建 API 密钥的应答不完整"
 
 #: commands/catalog.py
 msgid "the prepared environments this workspace can use, with their packages and drivers (a task names one in environment/se-environment.json)"
@@ -4224,4 +4224,9 @@ msgstr[0] "✓ 已拉下评测集 {name} 第 {version} 版：{count} 道题（{s
 #, python-brace-format
 msgid "✓ Registered benchmark {name}:"
 msgstr "✓ 已登记评测集 {name}："
+
+#: commands/auth.py
+#, python-brace-format
+msgid "✓ Signed in as {email} (account {name}) at {api}"
+msgstr "✓ 已登录为 {email}（账户 {name}），站点 {api}"
 

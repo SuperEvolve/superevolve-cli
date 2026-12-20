@@ -80,12 +80,15 @@ Behaviour that changed:
 ### Added
 
 - `se login` in the browser: the OAuth device authorization grant (RFC 8628). `se` prints the link
-  with the code in it and the code to compare with the page, opens the link when there is a screen, polls at the interval the service asks for
-  (5 seconds more after each `slow_down`), and then creates a personal API key named after this
-  computer. A denied or expired sign-in fails with `login_denied` or `login_expired`, and any other
-  refusal of the sign-in service with `login_failed` and its own description (exit 3).
-  `SE_KEY`, `--key KEY` and `--key -` work as before, and a key already saved is checked as before;
-  only a saved key the service no longer accepts makes `se login` sign in again, and it says so.
+  with the code in it and the code to compare with the page, opens the link when there is a screen,
+  polls at the interval the service asks for (5 seconds more after each `slow_down`), and then
+  creates a personal API key named after this computer. It then says who approved the sign-in:
+  `Signed in as ada@example.com (account Acme)` (`user.email` in `--json`), so a code someone else
+  approved shows an email that is not yours. A denied or expired sign-in fails with `login_denied`
+  or `login_expired`, and any other refusal of the sign-in service with `login_failed` and its own
+  description (exit 3). `SE_KEY`, `--key KEY` and `--key -` work as before, and a key already saved
+  is checked as before; only a saved key the service no longer accepts makes `se login` sign in
+  again, and it says so.
 - `se logout`: the saved key revokes itself at the address it was saved with, then `se` removes it
   from the config file. A key the service no longer accepts is removed too, and the result says so.
   A key only in `SE_KEY` is not `se`'s to revoke: `se logout` says it is still set.

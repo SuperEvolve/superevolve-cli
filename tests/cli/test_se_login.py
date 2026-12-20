@@ -17,7 +17,8 @@ NEW_KEY = "se_personal_0123456789abcdef"
 CREATED = {"key_id": "key_1", "key": NEW_KEY, "name": "se · host", "eval_splits": None, "models": True, "approves_versions": False,
            "cli_env": {"SE_API": "https://platform.superevolve.ai", "SE_EVAL_API": "https://eval.superevolve.ai",
                        "SE_AUTOBENCH_API": "https://www.superevolve.ai/autobench", "SE_MOLT_API": "https://www.superevolve.ai/molt"},
-           "model_base_url": "https://platform.superevolve.ai/v1", "account": {"account_id": "acct_1", "name": "Acme"}}
+           "model_base_url": "https://platform.superevolve.ai/v1", "account": {"account_id": "acct_1", "name": "Acme"},
+           "user": {"email": "ada@example.com"}}
 # A browser to open the page in, wherever the tests run.
 SCREEN = {"DISPLAY": ":0"}
 # What the device page shows as the program asking to sign in.
@@ -66,8 +67,9 @@ def test_login_without_a_key_signs_in_through_the_browser_and_saves_a_new_person
     assert (saved["api"], saved["key"]) == ("https://platform.superevolve.ai", NEW_KEY)
     assert ("To sign in, open https://www.superevolve.ai/device?user_code=WDJB-MJHT (opened in your browser)"
             " and check that the page shows the code WDJB-MJHT; waiting") in ran.err
-    # A personal account shows its name only: no type, slug or id.
-    assert ran.out.startswith("✓ Logged in to https://platform.superevolve.ai as Acme\n")
+    # Who approved the sign-in comes first, so a code someone else approved shows an unfamiliar email;
+    # the account shows its name only: no type, slug or id.
+    assert ran.out.startswith("✓ Signed in as ada@example.com (account Acme) at https://platform.superevolve.ai\n")
     assert all(secret not in ran.out + ran.err for secret in (ACCESS, NEW_KEY, "dev-secret-code"))
 
 
@@ -80,6 +82,7 @@ def test_login_as_json_gives_the_code_as_a_notice_and_the_whole_record(tmp_path)
         "login_code", "WDJB-MJHT", CODE["verification_uri_complete"], "no_display")
     body = ran.json()
     assert (body["key_from"], body["account"]["slug"], body["device"]["browser"]) == ("device", "acme", "no_display")
+    assert body["user"] == {"email": "ada@example.com"}
     assert NEW_KEY not in ran.out + ran.err
 
 
@@ -96,6 +99,7 @@ def test_a_browser_that_does_not_open_leaves_the_link_to_open_by_hand(tmp_path):
                   env={"SSH_CONNECTION": "10.0.0.1 22 10.0.0.2 22", "LC_ALL": "zh_CN.UTF-8"})
     assert over_ssh.code == 0, over_ssh.err
     assert "请打开 https://www.superevolve.ai/device?user_code=WDJB-MJHT，核对页面上的验证码是否为 WDJB-MJHT；正在等你确认" in over_ssh.err
+    assert over_ssh.out.startswith("✓ 已登录为 ada@example.com（账户 Acme），站点 https://platform.superevolve.ai\n")
 
 
 def test_a_denied_or_expired_sign_in_has_its_own_code_and_saves_nothing(tmp_path):
@@ -158,7 +162,8 @@ def test_login_with_a_saved_key_the_service_no_longer_takes_signs_in_again_and_s
     api.routes["GET /v1/accounts/current"] = [error(401, "invalid_api_key"), account()]
     ran = se(["login"], home=tmp_path, api=api, env=SCREEN)
     assert ran.code == 0, ran.err
-    assert ran.out.startswith("The saved key was no longer accepted; signed in again with a new key\n✓ Logged in to https://api.test as Acme\n")
+    assert ran.out.startswith("The saved key was no longer accepted; signed in again with a new key\n"
+                              "✓ Signed in as ada@example.com (account Acme) at https://api.test\n")
     assert json.loads(config.read_text())["key"] == NEW_KEY
     # Any other failure is not a reason to sign in again.
     config.write_text(json.dumps({"api": API, "key": KEY}))
@@ -174,6 +179,16 @@ def test_the_key_is_named_after_this_computer_within_the_platforms_64_characters
     assert se(["login"], home=tmp_path, api=api, env=SCREEN).code == 0
     [body] = api.bodies("POST", "/v1/accounts/personal/api-keys")
     assert body["name"] == ("se · build-runner-" + "x" * 80)[:64] and len(body["name"]) == 64
+
+
+def test_a_created_key_without_the_person_who_approved_it_is_the_platforms_fault_and_nothing_is_saved(tmp_path):
+    for user in (None, {}, {"email": ""}):
+        api = device_api({"access_token": ACCESS, "token_type": "Bearer", "expires_in": 600})
+        created = {name: value for name, value in CREATED.items() if name != "user"} | ({"user": user} if user is not None else {})
+        api.routes["POST /v1/accounts/personal/api-keys"] = httpx.Response(201, json=created)
+        ran = se(["login", "--json"], home=tmp_path, api=api, env=SCREEN)
+        assert (ran.code, ran.error()["code"], ran.error()["fields"]) == (5, "invalid_response", ["key", "user.email"])
+        assert not config_of(tmp_path).exists() and NEW_KEY not in ran.out + ran.err
 
 
 def test_a_used_sign_in_cannot_create_a_key(tmp_path):

@@ -65,8 +65,8 @@ pip install git+https://github.com/SuperEvolve/superevolve-cli
 
 ```bash
 # 1. 登录。se 打印带验证码的链接和验证码本身，并在浏览器中打开链接；核对网页上的验证码一致后确认。
-#    se 随后为这台电脑创建一把个人 API 密钥，存进 ~/.config/superevolve/config.json（只有自己能读）。
-#    再检查各项是否正常。
+#    se 随后为这台电脑创建一把个人 API 密钥，存进 ~/.config/superevolve/config.json（只有自己能读），
+#    并打印确认登录的邮箱。再检查各项是否正常。
 se login
 se doctor
 
