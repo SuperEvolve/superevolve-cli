@@ -454,6 +454,11 @@ msgid "Benchmark {name} has {count} version:"
 msgid_plural "Benchmark {name} has {count} versions:"
 msgstr[0] "评测集 {name} 共 {count} 个版本："
 
+#: commands/datasets.py
+#, python-brace-format
+msgid "Benchmark {name} is up to date ({commit}); nothing to sync"
+msgstr "评测集 {name} 已是最新（{commit}），无需同步"
+
 #: commands/author.py
 #, python-brace-format
 msgid "Benchmark {name}: {from_tag} → {to_tag}"
@@ -1199,6 +1204,10 @@ msgstr "自带模型 {model} 用于作答，进化分析由平台模型完成，
 msgid "[{elapsed}s] {state}  finished {finished}/{total}  running {running}  queued {queued}  {rewards}"
 msgstr "[{elapsed}s] {state}  完成 {finished}/{total}  在跑 {running}  排队 {queued}  {rewards}"
 
+#: commands/datasets.py
+msgid "a GitHub URL (/tree/<ref>/<subpath> works too), git@github.com:owner/repo, owner/repo or a local Git path"
+msgstr "GitHub URL（支持 /tree/<ref>/<subpath>）、git@github.com:owner/repo、owner/repo 或本地 Git 路径"
+
 #: commands/harness.py
 msgid "a GitHub repository URL or owner/repo, optionally with @tag, @branch or @<full commit SHA>"
 msgstr "GitHub 仓库 URL 或 owner/repo，可附 @tag / @branch / @完整 commit SHA"
@@ -1214,6 +1223,10 @@ msgstr "评测集名或版本 ID；省略时列出全部有权限访问的评测
 #: commands/author.py
 msgid "a benchmark or one of its versions, e.g. my-bench@v0.1"
 msgstr "评测集或指定版本，如 my-bench@v0.1"
+
+#: commands/datasets.py
+msgid "a branch, tag or 40-character commit; defaults to the repository's default branch"
+msgstr "指定分支、Tag 或 40 位 commit（默认仓库默认分支）"
 
 #: commands/bridge.py
 msgid "a bridge for this model is already running: see it with se bridge status, or stop it with se bridge stop"
@@ -1263,6 +1276,10 @@ msgstr "批准时的说明"
 #: commands/datasets.py
 msgid "a one-line description"
 msgstr "一句话说明"
+
+#: commands/datasets.py
+msgid "a one-line description; defaults to the one in benchmark.toml"
+msgstr "一句话说明（默认读 benchmark.toml）"
 
 #: commands/datasets.py
 #, python-brace-format
@@ -1426,6 +1443,11 @@ msgstr "评测集 {benchmark} 上已经有叫 {name} 的进化项目（{id}）�
 msgid "benchmark {benchmark} has {count} scenarios named {name}; pick one with --scenario: {ids}"
 msgstr "评测集 {benchmark} 上有 {count} 个叫 {name} 的进化项目，用 --scenario 指定一个：{ids}"
 
+#: commands/datasets.py
+#, python-brace-format
+msgid "benchmark {name} has no Git source recorded, so it cannot be synced: import it from a GitHub repository with se dataset import"
+msgstr "评测集 {name} 没有记录上游 Git 来源，无法 sync；请用 se dataset import 从 GitHub 仓库导入"
+
 #: commands/evolve.py
 #, python-brace-format
 msgid "benchmark {name} has no {splits} split, or no tasks in it; an evolution needs tasks in each of train, dev and test"
@@ -1436,6 +1458,11 @@ msgstr[0] "评测集 {name} 缺 {splits} 切分或其中没有题；进化要 tr
 #, python-brace-format
 msgid "benchmark {name} holds out {splits}; an evolution needs {split} held out and nothing else"
 msgstr "评测集 {name} 留出的是 {splits}；进化要只留出 {split}"
+
+#: commands/datasets.py
+#, python-brace-format
+msgid "benchmark {name} records a source se cannot fetch ({repo}, directory {subpath}): import it again from GitHub with se dataset import"
+msgstr "评测集 {name} 记录的来源 se 无法拉取（{repo}，目录 {subpath}）：请用 se dataset import 从 GitHub 重新导入"
 
 #: commands/author.py
 msgid "binary file"
@@ -1565,6 +1592,10 @@ msgstr "--from 是 tar.gz 时核对它的 SHA-256"
 msgid "check the benchmark, split and tasks and say how many trials it would make, without submitting"
 msgstr "只核对评测集、切分和题目，说会产生多少次试验，不提交"
 
+#: commands/datasets.py
+msgid "check the upstream Git repository of an imported benchmark, and register a new version when it has a new commit"
+msgstr "检查已导入评测集的上游 Git 仓库更新，有新提交则登记新版本"
+
 #: commands/author_review.py
 msgid "check whether a signed-in member can waive this task in the console"
 msgstr "检查该题能否由登录成员在控制台豁免"
@@ -1577,6 +1608,11 @@ msgstr "验题 {check} 还在跑，接着等它……"
 #: commands/benchmark_versions.py
 msgid "checking"
 msgstr "检查中"
+
+#: commands/datasets.py
+#, python-brace-format
+msgid "checking upstream {source}…"
+msgstr "正在检查上游 {source}……"
 
 #: commands/datasets.py
 #, python-brace-format
@@ -1705,6 +1741,11 @@ msgstr "失败"
 msgid "fetch the upstream Git repository's latest commit and save it as a new version"
 msgstr "从上游 Git 仓库拉取最新提交并发布新不可变版本"
 
+#: commands/datasets.py
+#, python-brace-format
+msgid "fetching {source}…"
+msgstr "正在拉取 {source}……"
+
 #: commands/files.py
 #, python-brace-format
 msgid "files not saved yet ({state})"
@@ -1730,11 +1771,16 @@ msgstr "手动续查同一次质检。原命令断线重试时自动复用"
 msgid "for the custom driver: the path of the ACP script inside the package"
 msgstr "custom 驱动的包内 ACP 脚本相对路径"
 
-#: commands/harness.py
+#: commands/dataset_git.py
+#, python-brace-format
+msgid "git gave {output} for the commit, which is not a 40-character commit hash"
+msgstr "解析提交哈希失败：git 给出的 {output} 不是 40 位提交哈希"
+
+#: commands/dataset_git.py commands/harness.py
 msgid "git is not installed: install it, then try again"
 msgstr "没有安装 git：请先安装再重试"
 
-#: commands/harness.py
+#: commands/dataset_git.py commands/harness.py
 #, python-brace-format
 msgid "git {command} failed: {error}"
 msgstr "git {command} 失败: {error}"
@@ -1743,9 +1789,17 @@ msgstr "git {command} 失败: {error}"
 msgid "give --benchmark and --name (or --scenario for an existing scenario)"
 msgstr "要写 --benchmark 和 --name（或已有项目的 --scenario）"
 
+#: commands/dataset_git.py
+msgid "give a Git repository, e.g. https://github.com/owner/repo or owner/repo"
+msgstr "请提供 Git 仓库地址（如 https://github.com/owner/repo 或 owner/repo）"
+
 #: commands/bridge.py
 msgid "give the name of the environment variable that holds the API key"
 msgstr "请填写保存密钥的环境变量名"
+
+#: commands/dataset_git.py
+msgid "give the repository's address without a user name or password: se records it with the benchmark for every member of the workspace to read, and git takes credentials from its credential helper"
+msgstr "请给出不带用户名和密码的仓库地址：se 会把地址随评测集记录下来，工作区每个成员都能看到；凭据由 git 的凭据助手提供"
 
 #: commands/author.py
 msgid "hand a new authoring job to AutoBench"
@@ -1778,6 +1832,10 @@ msgstr "每道题重复几次，默认 1"
 #: commands/evolve.py
 msgid "if a step is running, cancel its train evaluation now and apply this guidance in the next step"
 msgstr "若有正在运行的进化步，立即取消当前训练集评测并在下一步应用此指导"
+
+#: commands/datasets.py
+msgid "import a benchmark from a GitHub repository (public or private) or a local Git repository, recording the commit it came from"
+msgstr "从 GitHub 仓库（公开或私有）或本地 Git 仓库导入评测集并记录版本溯源"
 
 #: commands/harness.py
 msgid "import a harness from a public or private GitHub repository, with this computer's git credentials"
@@ -2287,6 +2345,10 @@ msgid "run se login first, or set SE_API and SE_KEY"
 msgstr "请先运行 se login，或配置 SE_API 和 SE_KEY"
 
 #: commands/datasets.py
+msgid "run the same se dataset import/sync again to go on: parts the service has are not sent again"
+msgstr "再运行同一条 se dataset import/sync 命令接着来：服务端已收到的分片不会重传"
+
+#: commands/datasets.py
 msgid "run the same se dataset push again to go on: parts the service has are not sent again, and a check under way is waited for"
 msgstr "再运行同一条 se dataset push 命令接着来：服务端已收到的分片不会重传，已在校验的会接着等"
 
@@ -2620,6 +2682,10 @@ msgstr "你拉下来之后评测集又登记了新版本。把最新版拉到另
 msgid "the benchmark's description"
 msgstr "评测集说明"
 
+#: commands/datasets.py
+msgid "the benchmark's directory inside the repository; defaults to its root"
+msgstr "仓库内评测集所在子目录（默认根目录）"
+
 #: commands/author.py
 msgid "the benchmark's name"
 msgstr "评测集名称"
@@ -2631,6 +2697,10 @@ msgstr "评测集名字，@ 后写版本号，不写用最新版"
 #: commands/datasets.py
 msgid "the benchmark's name; defaults to the directory's name (lowercase letters, digits, hyphens), or for a pulled directory the benchmark it came from"
 msgstr "评测集的名字，默认用目录名（小写字母、数字、连字符）；拉下来的目录默认用它来自的评测集"
+
+#: commands/datasets.py
+msgid "the benchmark's name; defaults to the id in benchmark.toml, else the directory's or repository's name"
+msgstr "评测集名称（默认取 benchmark.toml 的 id 或目录/仓库名）"
 
 #: commands/author.py
 msgid "the benchmark's name; with it, the directory is saved as an immutable version"
@@ -2870,6 +2940,10 @@ msgstr "同一连接的模型请求并发上限，默认 1"
 msgid "the most rounds the quality loop runs (author → four checks → send back for changes); default 5, 0 turns it off; trial runs and rework use credits"
 msgstr "质量闭环最多几轮（出题→四道关→交回改），默认 5，0 关闭，试跑与返工会消耗额度"
 
+#: commands/datasets.py
+msgid "the name of a benchmark imported into this workspace"
+msgstr "工作区中已导入的评测集名称"
+
 #: commands/author.py
 msgid "the name of the benchmark to publish; defaults to the job id"
 msgstr "要发布的评测集名，留空时用作业编号"
@@ -2933,6 +3007,11 @@ msgstr "请先对当前草稿重新质检"
 msgid "the repository has no directory {path}"
 msgstr "仓库中不存在子目录 {path}"
 
+#: commands/datasets.py
+#, python-brace-format
+msgid "the repository has no directory {subpath}: name the benchmark's directory with --subpath"
+msgstr "仓库中不存在子目录：{subpath}，请用 --subpath 指定评测集所在目录"
+
 #: commands/harness.py
 #, python-brace-format
 msgid "the repository lacks the shared skill it declares: skills/{name}/SKILL.md"
@@ -2978,6 +3057,11 @@ msgstr "评测集和任务能用的沙箱运行时"
 #: commands/evolve.py
 msgid "the scenario's name; when a scenario of this name on this benchmark exists, the run starts on it"
 msgstr "进化项目的名字；同名同评测集的项目已有就在它上面开始"
+
+#: commands/datasets.py
+#, python-brace-format
+msgid "the service answered the source of benchmark {name} in a shape se does not know: {source}"
+msgstr "服务端返回的评测集 {name} 的来源格式 se 无法识别：{source}"
 
 #: commands/datasets.py
 msgid "the service asked for a check first (check_required) but did not say which tasks"
@@ -3055,6 +3139,15 @@ msgstr "上传停在了 {state}，既不是 ready 也不是 failed"
 #: commands/harness.py
 msgid "the upstream branch or tag; defaults to the ref of the last import"
 msgstr "覆盖上游分支或 tag（默认沿用上次导入的 ref）"
+
+#: commands/datasets.py
+msgid "the upstream branch or tag; defaults to the source_ref recorded at import"
+msgstr "覆盖上游分支或 Tag（默认沿用导入时记录的 source_ref）"
+
+#: commands/datasets.py
+#, python-brace-format
+msgid "the upstream repository no longer has directory {subpath}: import it again with se dataset import --subpath"
+msgstr "上游仓库中不存在子目录：{subpath}，请用 se dataset import --subpath 重新导入"
 
 #: templates.py
 msgid "the verifier script; it writes the score to /logs/verifier/reward.txt"
@@ -3134,6 +3227,11 @@ msgstr "这一步出错了，排队重跑"
 msgid "this task is not in the report"
 msgstr "报告中没有这道题"
 
+#: commands/datasets.py
+#, python-brace-format
+msgid "this workspace has no benchmark {name}: import it first with se dataset import"
+msgstr "工作区中未找到评测集 {name}；先用 se dataset import 导入"
+
 #: commands/runs.py
 msgid "trial_tool needs a JSON object with name and max_charge_micro_credits"
 msgstr "trial_tool 需要含 name 和 max_charge_micro_credits 的 JSON 对象"
@@ -3212,6 +3310,11 @@ msgstr "已登记第 {version} 版，但没能写 {path}：{error}。下次推�
 
 #: commands/datasets.py
 #, python-brace-format
+msgid "version {version} of {name} was split by ratios, which the service does not return: give them again with --auto-split (and --stratify and --seed, if they were given)"
+msgstr "{name} 的版本 {version} 是按比例切分的，服务端不返回这些比例：请用 --auto-split 再给一次（当时给过 --stratify、--seed 的也一并给出）"
+
+#: commands/datasets.py
+#, python-brace-format
 msgid "v{version}"
 msgstr "第 {version} 版"
 
@@ -3272,6 +3375,10 @@ msgstr "为什么驳回"
 #: commands/datasets.py
 msgid "without splits.json, split by these ratios, e.g. train=0.6,dev=0.2,test=0.2"
 msgstr "没有 splits.json 时按比例切分，如 train=0.6,dev=0.2,test=0.2"
+
+#: commands/datasets.py
+msgid "without splits.json, split new tasks by these ratios; give the ones the benchmark was split by, which the service does not return"
+msgstr "没有 splits.json 时，新题按这些比例切分；请给出评测集原来的切分比例，服务端不返回它们"
 
 #: commands/check.py
 msgid "write an example task that passes se check as it is"
@@ -3560,7 +3667,7 @@ msgstr "{path} 已经存在且不是空目录"
 msgid "{path} already has files with the same names; pick another directory with --to"
 msgstr "{path} 已有同名文件，请用 --to 指定另一个目录"
 
-#: commands/trajectories.py
+#: commands/dataset_git.py commands/trajectories.py
 #, python-brace-format
 msgid "{path} cannot be read: {error}"
 msgstr "{path} 读不了：{error}"
@@ -3620,6 +3727,11 @@ msgstr "{path} 不是目录：使用 se harness push NAME DIR"
 msgid "{path} is not a file"
 msgstr "{path} 不是文件"
 
+#: commands/dataset_git.py
+#, python-brace-format
+msgid "{path} is not a valid subdirectory: write a relative path inside the repository, without . or .. parts"
+msgstr "无效的子目录路径：{path}，请写仓库内的相对路径，不要含 . 或 .."
+
 #: commands/harness.py
 #, python-brace-format
 msgid "{path} is not a version record se harness pull wrote: pull again into a new directory"
@@ -3645,6 +3757,21 @@ msgstr "{path} 已有文件，请指定空目录"
 msgid "{path} was not written by se dataset pull: to push back to the benchmark it came from, pull again; to save a new benchmark, delete it and name one with --name"
 msgstr "{path} 不是 se dataset pull 写的；要推回原评测集就重新拉；要另存成新评测集，删掉它再用 --name 起个新名字"
 
+#: commands/dataset_git.py
+#, python-brace-format
+msgid "{path}: homepage must be an http or https URL"
+msgstr "{path}：homepage 必须是 http 或 https 地址"
+
+#: commands/dataset_git.py
+#, python-brace-format
+msgid "{path}: {key} must be a list of non-empty texts"
+msgstr "{path}：{key} 必须是由非空文本组成的列表"
+
+#: commands/dataset_git.py
+#, python-brace-format
+msgid "{path}: {key} must be non-empty text"
+msgstr "{path}：{key} 必须是非空文本"
+
 #: commands/tools.py
 #, python-brace-format
 msgid "{price} per call, at most {cap} for one call"
@@ -3661,12 +3788,42 @@ msgstr[0] "已写 {ready}/{target} 道"
 msgid "{source} has no branch or tag named {ref}"
 msgstr "{source} 没有名为 {ref} 的分支或 Tag"
 
+#: commands/dataset_git.py
+#, python-brace-format
+msgid "{source} has no branch or tag named {ref}: name another with --ref"
+msgstr "{source} 没有名为 {ref} 的分支或 Tag：请用 --ref 指定其他分支或 Tag"
+
+#: commands/datasets.py
+#, python-brace-format
+msgid "{source} is a local repository, so no source is recorded and se dataset sync cannot follow it: import from GitHub to sync"
+msgstr "{source} 是本地仓库，不记录来源，se dataset sync 无法跟进它：要同步，请从 GitHub 导入"
+
+#: commands/dataset_git.py
+#, python-brace-format
+msgid "{source} is not a repository se can fetch: give a GitHub URL, git@github.com:owner/repo, owner/repo or a local Git path"
+msgstr "不支持的仓库地址格式：{source}（支持 GitHub URL、git@github.com:owner/repo、owner/repo 或本地 Git 路径）"
+
+#: commands/dataset_git.py
+#, python-brace-format
+msgid "{source} names no repository: write it as https://<host>/<owner>/<repo>"
+msgstr "无法解析仓库地址：{source}，请写成 https://<host>/<owner>/<repo>"
+
+#: commands/dataset_git.py
+#, python-brace-format
+msgid "{source} would be fetched without encryption: give its https address"
+msgstr "{source} 会以不加密的方式拉取：请给出它的 https 地址"
+
+#: commands/dataset_git.py
+#, python-brace-format
+msgid "{source}: after owner/repo, a GitHub address takes only /tree/<ref>/<subpath>"
+msgstr "{source}：GitHub 地址在 owner/repo 之后只能接 /tree/<ref>/<subpath>"
+
 #: commands/benchmark_versions.py
 #, python-brace-format
 msgid "{status} (reused)"
 msgstr "{status}(沿用)"
 
-#: commands/harness.py
+#: commands/dataset_git.py commands/harness.py
 #, python-brace-format
 msgid "{subpath} in the repository links out of it or into .git: name a directory of the repository itself"
 msgstr "仓库中的 {subpath} 链接到了仓库之外或 .git 里：请指定仓库自身的目录"

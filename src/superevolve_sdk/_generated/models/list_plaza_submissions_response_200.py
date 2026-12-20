@@ -1,0 +1,97 @@
+from __future__ import annotations
+
+from collections.abc import Mapping
+from typing import TYPE_CHECKING, Any, Self, TypeVar, cast
+
+from attrs import define as _attrs_define
+from attrs import field as _attrs_field
+
+if TYPE_CHECKING:
+    from ..models.plaza_submission import PlazaSubmission
+
+
+T = TypeVar("T", bound="ListPlazaSubmissionsResponse200")
+
+
+@_attrs_define
+class ListPlazaSubmissionsResponse200:
+    """
+    Attributes:
+        configured (bool):
+        repo (None | str):
+        submissions (list[PlazaSubmission]):
+    """
+
+    configured: bool
+    repo: None | str
+    submissions: list[PlazaSubmission]
+    additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
+
+    def to_dict(self) -> dict[str, Any]:
+        configured = self.configured
+
+        repo: None | str
+        repo = self.repo
+
+        submissions = []
+        for submissions_item_data in self.submissions:
+            submissions_item = submissions_item_data.to_dict()
+            submissions.append(submissions_item)
+
+        field_dict: dict[str, Any] = {}
+        field_dict.update(self.additional_properties)
+        field_dict.update(
+            {
+                "configured": configured,
+                "repo": repo,
+                "submissions": submissions,
+            }
+        )
+
+        return field_dict
+
+    @classmethod
+    def from_dict(cls, src_dict: Mapping[str, Any]) -> Self:
+        from ..models.plaza_submission import PlazaSubmission
+
+        d = dict(src_dict)
+        configured = d.pop("configured")
+
+        def _parse_repo(data: object) -> None | str:
+            if data is None:
+                return data
+            return cast(None | str, data)
+
+        repo = _parse_repo(d.pop("repo"))
+
+        submissions = []
+        _submissions = d.pop("submissions")
+        for submissions_item_data in _submissions:
+            submissions_item = PlazaSubmission.from_dict(submissions_item_data)
+
+            submissions.append(submissions_item)
+
+        list_plaza_submissions_response_200 = cls(
+            configured=configured,
+            repo=repo,
+            submissions=submissions,
+        )
+
+        list_plaza_submissions_response_200.additional_properties = d
+        return list_plaza_submissions_response_200
+
+    @property
+    def additional_keys(self) -> list[str]:
+        return list(self.additional_properties.keys())
+
+    def __getitem__(self, key: str) -> Any:
+        return self.additional_properties[key]
+
+    def __setitem__(self, key: str, value: Any) -> None:
+        self.additional_properties[key] = value
+
+    def __delitem__(self, key: str) -> None:
+        del self.additional_properties[key]
+
+    def __contains__(self, key: str) -> bool:
+        return key in self.additional_properties
