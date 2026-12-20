@@ -64,8 +64,9 @@ pip install git+https://github.com/SuperEvolve/superevolve-cli
 先要有 SuperEvolve 账户。评测、出题和进化消耗工作区的积分。
 
 ```bash
-# 1. 登录。se 打印一个链接和验证码，并在浏览器中打开链接；你在网页上确认后，它为这台电脑创建一把
-#    个人 API 密钥，存进 ~/.config/superevolve/config.json（只有自己能读）。再检查各项是否正常。
+# 1. 登录。se 打印带验证码的链接和验证码本身，并在浏览器中打开链接；核对网页上的验证码一致后确认。
+#    se 随后为这台电脑创建一把个人 API 密钥，存进 ~/.config/superevolve/config.json（只有自己能读）。
+#    再检查各项是否正常。
 se login
 se doctor
 

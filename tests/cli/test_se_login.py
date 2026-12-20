@@ -2,10 +2,13 @@
 person or an agent drives them: nothing is ever asked, and no key or token is ever printed."""
 
 import json
+import platform
 import socket
 
 import httpx
 from se_fake import API, KEY, FakeApi, Waits, account, error, se
+
+from superevolve import __version__
 
 CODE = {"device_code": "dev-secret-code", "user_code": "WDJB-MJHT", "verification_uri": "https://www.superevolve.ai/device",
         "verification_uri_complete": "https://www.superevolve.ai/device?user_code=WDJB-MJHT", "expires_in": 1800, "interval": 5}
@@ -17,6 +20,8 @@ CREATED = {"key_id": "key_1", "key": NEW_KEY, "name": "se · host", "eval_splits
            "model_base_url": "https://platform.superevolve.ai/v1", "account": {"account_id": "acct_1", "name": "Acme"}}
 # A browser to open the page in, wherever the tests run.
 SCREEN = {"DISPLAY": ":0"}
+# What the device page shows as the program asking to sign in.
+USER_AGENT = f"se/{__version__} ({platform.system()} {platform.machine()})"
 
 
 def grant(name: str) -> httpx.Response:
@@ -46,6 +51,8 @@ def test_login_without_a_key_signs_in_through_the_browser_and_saves_a_new_person
     assert api.bodies("POST", "/api/auth/device/code") == [{"client_id": "se-cli"}]
     assert api.sent[0].url.host == "platform.superevolve.ai" and "authorization" not in api.sent[0].headers
     assert waits.opened == [CODE["verification_uri_complete"]]
+    # Every request names se, its version and this computer's system, not the HTTP library.
+    assert {request.headers["user-agent"] for request in api.sent} == {USER_AGENT}
     # It polls at the interval asked for, and a slow_down adds 5 seconds for good.
     assert waits.slept == [5, 5, 10]
     assert api.bodies("POST", "/api/auth/device/token") == [
@@ -57,7 +64,8 @@ def test_login_without_a_key_signs_in_through_the_browser_and_saves_a_new_person
     assert api.sent[-1].headers["authorization"] == f"Bearer {NEW_KEY}"
     saved = json.loads(config_of(tmp_path).read_text())
     assert (saved["api"], saved["key"]) == ("https://platform.superevolve.ai", NEW_KEY)
-    assert "To sign in, open https://www.superevolve.ai/device and enter the code WDJB-MJHT (opened in your browser)" in ran.err
+    assert ("To sign in, open https://www.superevolve.ai/device?user_code=WDJB-MJHT (opened in your browser)"
+            " and check that the page shows the code WDJB-MJHT; waiting") in ran.err
     # A personal account shows its name only: no type, slug or id.
     assert ran.out.startswith("✓ Logged in to https://platform.superevolve.ai as Acme\n")
     assert all(secret not in ran.out + ran.err for secret in (ACCESS, NEW_KEY, "dev-secret-code"))
@@ -81,7 +89,13 @@ def test_a_browser_that_does_not_open_leaves_the_link_to_open_by_hand(tmp_path):
     ran = se(["login"], home=tmp_path, api=api, env=SCREEN, waits=waits)
     assert ran.code == 0, ran.err
     assert waits.opened == [CODE["verification_uri_complete"]]
-    assert "enter the code WDJB-MJHT; waiting" in ran.err and "opened in your browser" not in ran.err
+    # The link to open carries the code; the code is shown too, to compare with the page.
+    assert "open https://www.superevolve.ai/device?user_code=WDJB-MJHT and check that the page shows the code WDJB-MJHT; waiting" in ran.err
+    assert "opened in your browser" not in ran.err
+    over_ssh = se(["login"], home=tmp_path / "ssh", api=device_api({"access_token": ACCESS, "token_type": "Bearer", "expires_in": 600}),
+                  env={"SSH_CONNECTION": "10.0.0.1 22 10.0.0.2 22", "LC_ALL": "zh_CN.UTF-8"})
+    assert over_ssh.code == 0, over_ssh.err
+    assert "请打开 https://www.superevolve.ai/device?user_code=WDJB-MJHT，核对页面上的验证码是否为 WDJB-MJHT；正在等你确认" in over_ssh.err
 
 
 def test_a_denied_or_expired_sign_in_has_its_own_code_and_saves_nothing(tmp_path):
@@ -260,6 +274,27 @@ def test_whoami_lines_its_values_up_in_either_language(tmp_path):
     chinese = se(["whoami"], home=tmp_path, api=api, env={**env, "LC_ALL": "zh_CN.UTF-8"}).out.splitlines()
     # 接入地址 is 8 columns wide on a terminal; every value starts at column 10.
     assert chinese == ["账户      Acme", f"接入地址  {API}（来自 SE_API）", "  eval    https://eval.test", "密钥      来自 SE_KEY"]
+
+
+def test_a_key_the_service_no_longer_takes_says_to_sign_in_again_in_either_language(tmp_path):
+    revoked = FakeApi({"GET /v1/accounts/current": error(401, "invalid_api_key", "the API key is unknown, disabled or expired")})
+    config_of(tmp_path).parent.mkdir(parents=True)
+    config_of(tmp_path).write_text(json.dumps({"api": API, "key": KEY}))
+    english = se(["whoami"], home=tmp_path, api=revoked, env={})
+    assert english.code == 3
+    assert english.err.splitlines()[0] == (
+        "Error: the API key se sent no longer works (it was revoked, disabled or expired): run se login to sign in again; "
+        "if SE_KEY is set, se sends that key instead, so set it to a working key or unset it (invalid_api_key)")
+    chinese = se(["whoami"], home=tmp_path, api=revoked, env={"LC_ALL": "zh_CN.UTF-8"})
+    assert chinese.code == 3
+    assert chinese.err.splitlines()[0] == (
+        "错误：se 使用的 API 密钥已失效（已被撤销、停用或过期）：运行 se login 重新登录；"
+        "如果设置了 SE_KEY，se 用的是这个密钥，请换成有效的密钥或取消设置（invalid_api_key）")
+    # An agent keeps the code, the request id and the exit code; the words are the same as a person's.
+    as_json = se(["whoami", "--json"], home=tmp_path, api=revoked, env={})
+    assert as_json.code == 3
+    assert (as_json.error()["code"], as_json.error()["request_id"]) == ("invalid_api_key", "req_" + "0" * 32)
+    assert "run se login" in as_json.error()["message"]
 
 
 def test_credits_shows_the_balance_and_says_when_usage_ran_past_it(tmp_path):

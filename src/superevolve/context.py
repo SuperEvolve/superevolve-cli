@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, TextIO
 
 from superevolve_sdk import Client, Patience, Retry, pack_directory
 
-from . import __version__
+from . import CLIENT
 from .config import Settings, resolve
 from .errors import AUTH, CliError, invalid_input
 from .i18n import _
@@ -62,7 +62,7 @@ class Context:
         session_id = self.environ.get("SE_SESSION_ID") or None
         workspace = self.environ.get("SE_WORKSPACE_ID") or workspace_id
         return Client(
-            base_url=chosen.api, services=chosen.services, api_key=chosen.key if signed else None, session_id=session_id, workspace_id=workspace, client=f"se/{__version__}", retry=self.retry,
+            base_url=chosen.api, services=chosen.services, api_key=chosen.key if signed else None, session_id=session_id, workspace_id=workspace, client=CLIENT, retry=self.retry,
             transport=self.transport,
         )
 

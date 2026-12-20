@@ -2,12 +2,14 @@
 import asyncio
 import base64
 import json
+import platform
 
 import httpx
 import pytest
 from se_fake import FakeApi, eval_run, se
 from websockets.asyncio.server import serve
 
+from superevolve import __version__
 from superevolve.bridge import connect_model, forward
 
 
@@ -78,8 +80,11 @@ async def test_reconnect_pins_original_workspace_and_waits_for_server_to_expire_
     requests = []
     states = []
 
+    agents = set()
+
     def handshake(connection, request):
         requests.append(request.headers.get("X-Workspace-Id"))
+        agents.add(request.headers["User-Agent"])
         if len(requests) == 2:
             return connection.respond(409, "the previous connection is still expiring")
         return None
@@ -96,5 +101,6 @@ async def test_reconnect_pins_original_workspace_and_waits_for_server_to_expire_
         config = {"api": f"http://127.0.0.1:{port}", "model": "local", "credential": "test", "concurrency": 1}
         await asyncio.wait_for(connect_model(config, lambda state, **fields: states.append((state, fields))), 12)
     assert requests == [None, "ws_lab", "ws_lab"]
+    assert agents == {f"se/{__version__} ({platform.system()} {platform.machine()})"}
     assert [state for state, _ in states] == ["online", "reconnecting", "reconnecting", "online", "failed"]
     assert states[-1][1]["error"] == "bridge_rejected"

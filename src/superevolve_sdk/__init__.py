@@ -10,7 +10,7 @@ from . import models
 from ._contract import ERROR_CODES, SERVICE_NAMES, SERVICES, Service
 from .acceptances import download_accepted_bundle, wait_for_acceptance
 from .authoring import download_draft_task
-from .client import ENGINE_NAMES, SDK_VERSION, Client, Retry
+from .client import ENGINE_NAMES, SDK_VERSION, Client, Retry, user_agent
 from .datasets import download_dataset
 from .errors import ApiConnectionError, ApiError, ConfigError, IntegrityError
 from .pack import pack_directory
@@ -63,6 +63,7 @@ __all__ = [
     "sha256_of",
     "upload_dataset",
     "upload_harness_candidate",
+    "user_agent",
     "wait_for_acceptance",
     "wait_for_eval_run",
 ]

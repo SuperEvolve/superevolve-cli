@@ -16,7 +16,7 @@ from superevolve_sdk import ApiConnectionError, ApiError, Client, models
 from .. import __version__
 from ..config import Settings
 from ..context import Context
-from ..errors import FAILED, CliError
+from ..errors import FAILED, CliError, from_api
 from ..i18n import _
 from ..output import Result, Table
 
@@ -43,7 +43,8 @@ def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentP
 def _failure(error: ApiError | ApiConnectionError) -> str:
     if isinstance(error, ApiConnectionError):
         return _("no answer ({error})").format(error=error)
-    return _("answered {status} {code}: {message}").format(status=error.status, code=error.code or "-", message=error.message)
+    failure = from_api(error)
+    return _("answered {status} {code}: {message}").format(status=error.status, code=failure.code, message=failure.message)
 
 
 def _settings(context: Context) -> tuple[Settings | None, list[Check]]:
@@ -66,8 +67,7 @@ async def _online(context: Context, client: Client) -> list[Check]:
         account = await client.get("/v1/accounts/current", model=models.Account)
         checks.append(Check("key_valid", True, _("account {name}").format(name=account.name)))
     except (ApiError, ApiConnectionError) as error:
-        hint = _("; sign in again with se login") if isinstance(error, ApiError) and error.code == "unauthenticated" else ""
-        return [Check("key_valid", False, _failure(error) + hint)]
+        return [Check("key_valid", False, _failure(error))]
     for service, route, engine in SERVICE_READS:
         try:
             await client.get(route, engine=engine) if engine else await client.get(route)

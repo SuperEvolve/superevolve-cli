@@ -68,6 +68,11 @@ Behaviour that changed:
   the doubled `se: se 没有…`. `--json` errors are unchanged.
 - Notices go to stderr before the result or error: a text line `Notice: …`, or with `--json` a line
   `{"notice": {"code": ..., "message": ...}}`. With `--json`, the error is the last line of stderr.
+- A key the service no longer accepts (`invalid_api_key`) is reported in the system language with
+  what to do: run `se login`, or, when `SE_KEY` is set, give it a working key. The code, request id
+  and exit code (3) are unchanged; the service's own sentence is no longer shown.
+- Every request names `se`: `User-Agent: se/<version> (<system> <machine>)`, so the sign-in page
+  shows which program asks. `X-SE-Client` is unchanged.
 - `trajectory_converter_missing` exits 2 instead of 70: converting Claude Code, Codex, DSH and ATIF
   sessions is only available in the cloud, where `supereval-to-atif` is preinstalled.
 - `se benchmark init` writes a different example task (see Added).
@@ -75,7 +80,7 @@ Behaviour that changed:
 ### Added
 
 - `se login` in the browser: the OAuth device authorization grant (RFC 8628). `se` prints the link
-  and the code, opens the link when there is a screen, polls at the interval the service asks for
+  with the code in it and the code to compare with the page, opens the link when there is a screen, polls at the interval the service asks for
   (5 seconds more after each `slow_down`), and then creates a personal API key named after this
   computer. A denied or expired sign-in fails with `login_denied` or `login_expired`, and any other
   refusal of the sign-in service with `login_failed` and its own description (exit 3).

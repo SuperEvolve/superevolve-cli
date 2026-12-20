@@ -24,6 +24,8 @@ from typing import Any
 
 from superevolve_sdk import ApiConnectionError, ApiError, IntegrityError
 
+from .i18n import _
+
 OK = 0
 FAILED = 1
 USAGE = 2
@@ -58,7 +60,8 @@ def invalid_input(message: str) -> CliError:
 
 def from_api(error: ApiError, **extra: Any) -> CliError:
     """A service's refusal or failure: its code (`http_<status>` for an engine's own body), its
-    message, its request id, and the exit code its status calls for."""
+    message, its request id, and the exit code its status calls for. A key the service no longer
+    takes (`invalid_api_key`) says, in the reader's language, how to get one that works."""
     status = error.status
     if status == 401:
         exit_code = AUTH
@@ -71,7 +74,10 @@ def from_api(error: ApiError, **extra: Any) -> CliError:
         for field in ("invalid_tasks", "missing_parts"):
             if field in body_error:
                 extra.setdefault(field, body_error[field])
-    return CliError(error.code or f"http_{status}", error.message, exit_code, request_id=error.request_id, extra=extra)
+    message = (_("the API key se sent no longer works (it was revoked, disabled or expired): run se login to sign in again; "
+                 "if SE_KEY is set, se sends that key instead, so set it to a working key or unset it")
+               if error.code == "invalid_api_key" else error.message)
+    return CliError(error.code or f"http_{status}", message, exit_code, request_id=error.request_id, extra=extra)
 
 
 def from_connection(error: ApiConnectionError) -> CliError:

@@ -348,10 +348,6 @@ msgstr "；已打断运行 {run} 并在下一步立即应用"
 msgid "; removed {names}, which the bundle no longer has"
 msgstr "，删掉了不再有的 {names}"
 
-#: commands/doctor.py
-msgid "; sign in again with se login"
-msgstr "；请用 se login 重新登录"
-
 #: commands/accept.py commands/agent.py commands/author.py
 #: commands/author_review.py commands/benchmark.py commands/bridge.py
 #: commands/evolve.py commands/plaza.py commands/runs.py commands/skills.py
@@ -1199,8 +1195,8 @@ msgstr "标题"
 
 #: commands/auth.py
 #, python-brace-format
-msgid "To sign in, open {url} and enter the code {code}{opened}; waiting for you to approve…"
-msgstr "请打开 {url} 并输入验证码 {code}{opened}；正在等你确认……"
+msgid "To sign in, open {url}{opened} and check that the page shows the code {code}; waiting for you to approve…"
+msgstr "请打开 {url}{opened}，核对页面上的验证码是否为 {code}；正在等你确认……"
 
 #: commands/author_review.py
 #, python-brace-format
@@ -2809,6 +2805,10 @@ msgstr "密钥里有空格或换行：只给密钥本身"
 #: commands/auth.py
 msgid "the API key is empty"
 msgstr "密钥是空的"
+
+#: errors.py
+msgid "the API key se sent no longer works (it was revoked, disabled or expired): run se login to sign in again; if SE_KEY is set, se sends that key instead, so set it to a working key or unset it"
+msgstr "se 使用的 API 密钥已失效（已被撤销、停用或过期）：运行 se login 重新登录；如果设置了 SE_KEY，se 用的是这个密钥，请换成有效的密钥或取消设置"
 
 #: commands/auth.py
 msgid "the API key; write - to read it from stdin, so it stays out of your shell history"

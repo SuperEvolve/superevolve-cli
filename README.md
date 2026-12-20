@@ -70,9 +70,10 @@ pip install git+https://github.com/SuperEvolve/superevolve-cli
 You need a SuperEvolve account. Evaluations, authoring and evolution use your workspace's credits.
 
 ```bash
-# 1. Sign in. se prints a link and a code and opens the link in your browser; once you approve
-#    there, it creates a personal API key for this computer and stores it in
-#    ~/.config/superevolve/config.json (mode 0600). Then check that everything answers.
+# 1. Sign in. se prints a link with a code in it, and the code, and opens the link in your browser;
+#    check that the page shows the same code and approve there. se then creates a personal API key
+#    for this computer and stores it in ~/.config/superevolve/config.json (mode 0600). Then check
+#    that everything answers.
 se login
 se doctor
 

@@ -61,11 +61,11 @@ def test_doctor_without_a_key_checks_nothing_online_and_a_refused_key_says_to_si
     ran = se(["doctor", "--json"], home=tmp_path, api=api, env={"PATH": os.environ["PATH"]})
     assert (ran.code, api.sent) == (1, [])
     assert {name: status for name, status in statuses(ran).items() if status == "fail"} == {"address": "fail", "key": "fail", "key_valid": "fail"}
-    refused = FakeApi({"GET /v1/accounts/current": error(401, "unauthenticated", "the API key was revoked")})
+    refused = FakeApi({"GET /v1/accounts/current": error(401, "invalid_api_key", "the API key is unknown, disabled or expired")})
     ran = se(["doctor", "--json"], home=tmp_path, api=refused, env={"SE_API": API, "SE_KEY": KEY, "PATH": os.environ["PATH"]})
     assert ran.code == 1 and [request.url.path for request in refused.sent] == ["/v1/accounts/current"]
     [valid] = [check for check in ran.json()["checks"] if check["check"] == "key_valid"]
-    assert valid["detail"] == "answered 401 unauthenticated: the API key was revoked; sign in again with se login"
+    assert valid["detail"].startswith("answered 401 invalid_api_key: the API key se sent no longer works (it was revoked, disabled or expired): run se login")
 
 
 def test_doctor_reports_a_config_it_cannot_read_as_a_failed_check(tmp_path):
