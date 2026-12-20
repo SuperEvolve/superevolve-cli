@@ -21,7 +21,7 @@ from .streams import Streamed, follow_authoring_events, follow_results
 from .upload import (
     DownloadedHarness,
     UploadProgress,
-    download_harness_archive,
+    download_harness_archive, download_plaza_agent_archive,
     push_harness_version,
     sha256_of,
     upload_dataset,
@@ -52,7 +52,7 @@ __all__ = [
     "download_agent_packages",
     "download_dataset",
     "download_draft_task",
-    "download_harness_archive",
+    "download_harness_archive", "download_plaza_agent_archive",
     "follow",
     "follow_authoring_events",
     "follow_results",

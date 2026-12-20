@@ -139,6 +139,7 @@ ERROR_CODES: Final[dict[str, tuple[int, bool]]] = {
     "payment_integration_error": (500, False),
     "payment_method_unavailable": (503, False),
     "payment_unconfigured": (503, False),
+    "observability_unconfigured": (503, False),
     "sandboxd_integration_error": (500, False),
     "sandbox_refused": (503, False),
     "sandbox_creating": (409, True),

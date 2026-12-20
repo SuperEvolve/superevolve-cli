@@ -19,6 +19,7 @@ LOCALE_DIR = Path(__file__).parent / "locale"
 DOMAIN = "superevolve"
 
 _active: gettext.NullTranslations = gettext.NullTranslations()
+_spoken = "en"
 
 
 def system_language(environ: Mapping[str, str]) -> str:
@@ -67,8 +68,14 @@ def _macos_language() -> str | None:
 def activate(language: str) -> None:
     """Speaks `language` ("zh" or "en") from here on. A missing Chinese catalog is a broken install
     and raises: it never quietly turns into English."""
-    global _active
+    global _active, _spoken
     _active = gettext.translation(DOMAIN, LOCALE_DIR, languages=["zh"]) if language == "zh" else gettext.NullTranslations()
+    _spoken = language
+
+
+def spoken() -> str:
+    """"zh" or "en", as activate set it: for text a service gives in both languages."""
+    return _spoken
 
 
 def _(message: str) -> str:
