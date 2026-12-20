@@ -10,23 +10,55 @@ import os
 import re
 import sys
 import traceback
-from collections.abc import Mapping, Sequence
+import webbrowser
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, NoReturn, TextIO
 
-from superevolve_sdk import ApiConnectionError, ApiError, IntegrityError, Patience, Retry
+from superevolve_sdk import (
+    ApiConnectionError,
+    ApiError,
+    IntegrityError,
+    Patience,
+    Retry,
+)
 
 from . import __version__
-from .commands import agents, auth, author, bridge, check, conversations, datasets, evolve, harness, runs, skills, tools, trajectories, workspace
+from .commands import (
+    agent,
+    auth,
+    benchmark,
+    bridge,
+    catalog,
+    completion,
+    conversations,
+    doctor,
+    evolve,
+    plaza,
+    runs,
+    skills,
+    tools,
+    trajectories,
+    workspace,
+)
 from .context import Context
-from .errors import BUG, INTERRUPTED, USAGE, CliError, from_failure, from_integrity, usage
+from .errors import (
+    BUG,
+    INTERRUPTED,
+    USAGE,
+    CliError,
+    from_failure,
+    from_integrity,
+    usage,
+)
 from .i18n import _, activate, system_language
 from .output import Output
 
 if TYPE_CHECKING:
     import httpx
 
-AREAS = (agents, auth, bridge, datasets, author, runs, check, evolve, harness, skills, tools, trajectories, conversations, workspace)
+# In the order `se --help` lists them.
+AREAS = (auth, workspace, benchmark, runs, agent, plaza, evolve, bridge, skills, tools, trajectories, catalog, doctor, completion, conversations)
 
 
 # argparse's own messages, which it writes in English whatever the language: each is said again
@@ -127,6 +159,7 @@ def main(
     argv: Sequence[str] | None = None, *, environ: Mapping[str, str] | None = None, home: Path | None = None, cwd: Path | None = None,
     stdin: TextIO | None = None, stdout: TextIO | None = None, stderr: TextIO | None = None,
     transport: httpx.AsyncBaseTransport | None = None, poll: float = 5.0, retry: Retry = Retry(), patience: Patience = Patience(),
+    browser: Callable[[str], bool] = webbrowser.open, sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
 ) -> int:
     """Runs one command and returns its exit code (errors.py lists them). The keyword arguments
     stand in for the process's own (tests give a fake API as `transport`, and shorter waits)."""
@@ -136,6 +169,7 @@ def main(
     try:
         activate(system_language(environment))
         parser = build_parser()
+        completion.complete(parser)
         with contextlib.redirect_stdout(out.stdout):  # --help and --version print where results go
             args = parser.parse_args(words)
         if args.command is None:
@@ -151,6 +185,7 @@ def main(
         context = Context(
             out=out, environ=environment, home=home or Path.home(), cwd=cwd or Path.cwd(),
             stdin=stdin or sys.stdin, api_flag=args.api, transport=transport, poll=poll, retry=retry, patience=patience,
+            browser=browser, sleep=sleep,
         )
         result = asyncio.run(args.handler(context, args))
     except CliError as error:

@@ -1,4 +1,4 @@
-"""se evolve start|status|cancel|versions|list|activate: evolution on Molt.
+"""se evolve start|status|cancel|versions|list|activate|feedback|comments: evolution on Molt.
 
 An evolution tries changes on `train` and scores versions on `dev`; `test` is held out for
 acceptance. A scenario (an "evolution project" in the console) is an agent's files plus the benchmark it
@@ -14,17 +14,19 @@ import shlex
 from pathlib import Path
 from typing import Any
 
-from superevolve_sdk import ApiError, models
+from superevolve_sdk import ApiError, Client, models
+from superevolve_sdk.waiting import read_until
 
 from .. import text
 from ..context import Context
-from ..errors import REFUSED, CliError, invalid_input, usage
+from ..errors import FAILED, REFUSED, CliError, invalid_input, usage, while_waiting
 from ..i18n import _, ngettext
 from ..output import Result, Table
 from . import positive
 from .accept import key_refused
 from .accept import register as register_acceptance
 from .delegate import post_once
+from .runs import DRIVERS, driver_help
 
 # The splits an evolution needs, and the one it must hold out (StartEvolutionRunRequest).
 EVOLVE_SPLITS = ("train", "dev", "test")
@@ -61,13 +63,13 @@ def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentP
     register_acceptance(evolve, common)
     start = evolve.add_parser("start", parents=[common], help=_("start an evolve run (creating the scenario first when there is none)"))
     start.add_argument("--request-id", help=_("the id to reuse when retrying the same request, even from another device"))
-    start.add_argument("--harness", help=_("a harness saved in the workspace: NAME (its latest version) or NAME@vN, e.g. support@v2"))
+    start.add_argument("--agent", help=_("an agent saved in the workspace: NAME (its latest version) or NAME@vN, e.g. support@v2 (se agent list)"))
     start.add_argument("--benchmark", help=_("the benchmark: one with train/dev/test, or one with train only"))
-    start.add_argument("--agent", choices=tuple(models.StartEvalRunRequestAgentName), help=_("the driver of a new scenario; by default it is read from the harness itself (dsh when only a prompt is given)"))
+    start.add_argument("--driver", choices=DRIVERS, help=_("the driver of a new scenario; by default it is read from the agent itself (dsh when only a prompt is given). {drivers}").format(drivers=driver_help()))
     start.add_argument("--model", help=_("the starting model, or for an existing scenario, which of its allowed models this run starts from"))
     start.add_argument("--runtime", help=_("the runtime; defaults to the benchmark's or the platform catalog's"))
     start.add_argument("--allowed-models", help=_("model ids to optimize across, comma-separated; must include the starting model"))
-    start.add_argument("--harness-dir", help=_("start from the UTF-8 harness files and scripts in this directory"))
+    start.add_argument("--agent-dir", help=_("start from the UTF-8 agent files and scripts in this directory"))
     start.add_argument("--entrypoint", help=_("the path of a custom ACP adapter, relative to the starting directory"))
     start.add_argument("--name", help=_("the scenario's name; when a scenario of this name on this benchmark exists, the run starts on it"))
     start.add_argument("--prompt-file", help=_("the agent's starting prompt for a new scenario (prompts/main.md)"))
@@ -81,9 +83,11 @@ def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentP
     start.add_argument("--max-trials", type=positive, default=None, help=_(
         "override the effort's limit on train trials (a task already scored for the same bundle in this run is not counted again)"))
     start.add_argument("--objective", help=_("what to improve this time; by default the evolve engine decides"))
+    start.add_argument("--wait", action="store_true", help=_("wait until the evolve run ends; by default, return once it is started"))
     start.set_defaults(handler=start_command)
     status = evolve.add_parser("status", parents=[common], help=_("show an evolve run's state and progress"))
     status.add_argument("run_id")
+    status.add_argument("--watch", action="store_true", help=_("keep refreshing until it ends; exits 1 when it fails or is cancelled"))
     status.set_defaults(handler=status_command)
     cancel = evolve.add_parser("cancel", parents=[common], help=_("cancel an evolve run"))
     cancel.add_argument("run_id")
@@ -100,16 +104,16 @@ def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentP
     activate.add_argument("--snapshot", required=True, help=_("the version to switch to (se evolve versions lists them)"))
     activate.set_defaults(handler=activate_command)
     feedback = evolve.add_parser("feedback", parents=[common], help=_(
-        "send feedback or guidance to a scenario while it evolves (optionally anchored on a version, or interrupting the current step)"))
+        "send feedback or guidance to a scenario while it evolves (optionally anchored on a version, or interrupting the current step); se evolve comments lists it"))
     feedback.add_argument("scenario_id")
     feedback.add_argument("message", help=_("specific guidance or a constraint for the evolution agent"))
     feedback.add_argument("--anchor", help=_("optional anchor: a snapshot or candidate change id to branch the evolution from"))
     feedback.add_argument("--persistent", action="store_true", help=_("keep it as a standing constraint for every later step (by default it applies once)"))
     feedback.add_argument("--interrupt", action="store_true", help=_("if a step is running, cancel its train evaluation now and apply this guidance in the next step"))
     feedback.set_defaults(handler=feedback_command)
-    guidance = evolve.add_parser("guidance", parents=[common], help=_("list the guidance sent to a scenario and whether it has been applied"))
-    guidance.add_argument("scenario_id")
-    guidance.set_defaults(handler=guidance_command)
+    comments = evolve.add_parser("comments", parents=[common], help=_("list the feedback sent to a scenario and whether it has been applied"))
+    comments.add_argument("scenario_id")
+    comments.set_defaults(handler=comments_command)
 
 
 def _parse_objectives(raw: str | None) -> list[str] | None:
@@ -127,7 +131,7 @@ def _parse_objectives(raw: str | None) -> list[str] | None:
 
 def _seed_files(directory: Path) -> dict[str, str]:
     if not directory.is_dir():
-        raise invalid_input(_("--harness-dir needs a directory"))
+        raise invalid_input(_("--agent-dir needs a directory"))
     files: dict[str, str] = {}
     for path in directory.walk(on_error=_read_failed):
         root, folders, names = path
@@ -142,7 +146,7 @@ def _seed_files(directory: Path) -> dict[str, str]:
             except (OSError, UnicodeDecodeError) as exc:
                 raise invalid_input(_("cannot read {path} as UTF-8 text").format(path=relative)) from exc
     if not files:
-        raise invalid_input(_("the starting directory has no harness files or scripts"))
+        raise invalid_input(_("the starting directory has no agent files or scripts"))
     return files
 
 
@@ -155,7 +159,7 @@ def _prompt_files(driver: str, prompt: str) -> dict[str, str]:
     if driver == "dsh":
         return {"manifest.yaml": SEED_MANIFEST, "prompts/main.md": content}
     if driver == "custom":
-        raise usage(_("the custom driver needs --harness-dir and --entrypoint"))
+        raise usage(_("the custom driver needs --agent-dir and --entrypoint"))
     if driver == "claude":
         return {"CLAUDE.md": content}
     files = {"AGENTS.md": content}
@@ -264,9 +268,9 @@ async def _scenario(context: Context, client: Any, args: argparse.Namespace) -> 
     else one created now. Options only a creation takes, or other objectives, on one that exists
     are refused with the --scenario command that starts on it."""
     objectives = _parse_objectives(args.objectives)
-    creation_options = (args.agent, args.runtime, args.entrypoint, args.allowed_models, args.harness_dir, args.prompt_file, args.harness)
-    if sum(value is not None for value in (args.harness, args.harness_dir, args.prompt_file)) > 1:
-        raise usage(_("use only one of --harness, --prompt-file and --harness-dir"))
+    creation_options = (args.driver, args.runtime, args.entrypoint, args.allowed_models, args.agent_dir, args.prompt_file, args.agent)
+    if sum(value is not None for value in (args.agent, args.agent_dir, args.prompt_file)) > 1:
+        raise usage(_("use only one of --agent, --prompt-file and --agent-dir"))
     if args.scenario is not None:
         if args.benchmark is not None or args.name is not None or any(v is not None for v in creation_options) or objectives is not None:
             raise usage(_("--scenario cannot be used with --benchmark, --name, --prompt-file or --objectives"))
@@ -279,7 +283,7 @@ async def _scenario(context: Context, client: Any, args: argparse.Namespace) -> 
         if not path.is_file():
             raise invalid_input(_("{path} is not a file").format(path=args.prompt_file))
         prompt = path.read_text(encoding="utf-8")
-    files = _seed_files(context.path(args.harness_dir)) if args.harness_dir is not None else None
+    files = _seed_files(context.path(args.agent_dir)) if args.agent_dir is not None else None
     listed = await client.get("/v1/scenarios", engine="molt", model=models.ListScenariosResponse200)
     same = [scenario for scenario in listed.scenarios if scenario.name == args.name and scenario.benchmark == args.benchmark]
     if len(same) > 1:
@@ -300,19 +304,19 @@ async def _scenario(context: Context, client: Any, args: argparse.Namespace) -> 
     catalog = await client.get("/v1/benchmarks", model=models.ListBenchmarksResponse200)
     benchmark = next((item for item in catalog.benchmarks if item.name == args.benchmark), None)
     if benchmark is None:
-        raise CliError("benchmark_not_found", _("no benchmark {name} (se bench lists the ones you can use)").format(name=args.benchmark), REFUSED)
+        raise CliError("benchmark_not_found", _("no benchmark {name} (se benchmark list lists the ones you can use)").format(name=args.benchmark), REFUSED)
     problem = fit_problem(benchmark)
     if problem is not None:
         raise problem
-    # A harness says its own driver (molt reads it); only a harness made here from a prompt is DSH's.
+    # An agent says its own driver (molt reads it); only an agent made here from a prompt is DSH's.
     bridged = bool(args.model and args.model.startswith("bridge/"))
     if bridged and files:
         from .bridge import check_config
         for filename, contents in files.items():
             check_config(filename, contents.encode)
-    if bridged and (args.agent not in (None, "opencode") or args.allowed_models not in (None, args.model)):
+    if bridged and (args.driver not in (None, "opencode") or args.allowed_models not in (None, args.model)):
         raise usage(_("an evolution with your own model uses the OpenCode driver and that model only"))
-    agent = args.agent or ("opencode" if bridged else None if args.harness is not None or files is not None else "dsh")
+    agent = args.driver or ("opencode" if bridged else None if args.agent is not None or files is not None else "dsh")
     if args.entrypoint is not None and agent not in (None, "custom"):
         raise usage(_("only the custom driver takes --entrypoint"))
     if agent == "custom" and args.entrypoint is None:
@@ -326,8 +330,8 @@ async def _scenario(context: Context, client: Any, args: argparse.Namespace) -> 
         body["agent"] = agent
     if runtime is not None:
         body["runtime"] = runtime
-    if args.harness is not None:
-        body["harness"] = args.harness
+    if args.agent is not None:
+        body["harness"] = args.agent
     else:
         seed_files = files if files is not None else _prompt_files(agent, prompt or "")
         if args.entrypoint is not None and args.entrypoint not in seed_files:
@@ -364,7 +368,7 @@ async def start_command(context: Context, args: argparse.Namespace) -> Result:
         if args.model is not None:
             body["config"] = {"model": args.model}
         started = await post_once(context, client, "/v1/evolve-runs", args.request_id, json=body, model=models.StartedEvolutionRun)
-        run = started.run
+        run = await _watch(context, client, started.run) if args.wait else started.run
     split_note = _("tries changes and picks the best on train only, without held-out validation") if run.mode == "train_only" else _("tries changes on train, scores each version on dev")
     made = _("Created scenario {name} ({id}) on benchmark {benchmark}") if created else _("Using the existing scenario {name} ({id}) on benchmark {benchmark}")
     lines = [made.format(name=scenario.name, id=scenario.id, benchmark=scenario.benchmark),
@@ -373,13 +377,46 @@ async def start_command(context: Context, args: argparse.Namespace) -> Result:
              _("Progress: se evolve status {run}; versions: se evolve versions {scenario}").format(run=run.id, scenario=scenario.id)]
     if scenario.model.startswith("bridge/"):
         lines.append(_("Your own model {model} answers the tasks and cannot be used for a formal acceptance; a platform model does the evolution analysis.").format(model=scenario.model))
-    return Result(data={"scenario": scenario.to_dict(), "scenario_created": created, "evolve_run": run.to_dict()}, lines=lines, brief=run.id)
+    if args.wait:
+        lines.extend(run_lines(run))
+    return Result(data={"scenario": scenario.to_dict(), "scenario_created": created, "evolve_run": run.to_dict()}, lines=lines, brief=run.id,
+                  exit_code=_ended_badly(run) if args.wait else 0)
+
+
+async def _read_run(client: Client, run_id: str) -> models.EvolutionRun:
+    return await client.get("/v1/evolve-runs/{run_id}", engine="molt", path={"run_id": run_id}, model=models.EvolutionRun)
+
+
+async def _watch(context: Context, client: Client, run: models.EvolutionRun) -> models.EvolutionRun:
+    """Reads the run until it ends, printing its lines whenever they change."""
+    if run.status not in GOING_ON:
+        return run
+    last: list[str] = []
+
+    def report(reading: models.EvolutionRun) -> None:
+        line = run_lines(reading)[0]
+        if line not in last:
+            context.out.progress(line)
+            last[:] = [line]
+
+    resume = f"se evolve status {run.id} --watch"
+    hint = _("evolve run {run} goes on in the cloud; this computer stopped waiting. To wait again: {resume}").format(run=run.id, resume=resume)
+    with while_waiting(hint, evolve_run_id=run.id, resume=[resume]):
+        return await read_until(lambda: _read_run(client, run.id), lambda reading: reading.status not in GOING_ON,
+                                interval=context.poll, patience=context.patience, on_reading=report)
+
+
+def _ended_badly(run: models.EvolutionRun) -> int:
+    return FAILED if run.status in ("failed", "cancelled") else 0
 
 
 async def status_command(context: Context, args: argparse.Namespace) -> Result:
     async with context.client() as client:
-        run = await client.get("/v1/evolve-runs/{run_id}", engine="molt", path={"run_id": args.run_id}, model=models.EvolutionRun)
-    return Result(data={"evolve_run": run.to_dict()}, lines=[*run_lines(run), _("  Scenario {scenario}, started {when}").format(scenario=run.scenario_id, when=text.when(run.created_at))], brief=run.status)
+        run = await _read_run(client, args.run_id)
+        if args.watch:
+            run = await _watch(context, client, run)
+    return Result(data={"evolve_run": run.to_dict()}, lines=[*run_lines(run), _("  Scenario {scenario}, started {when}").format(scenario=run.scenario_id, when=text.when(run.created_at))],
+                  brief=run.status, exit_code=_ended_badly(run) if args.watch else 0)
 
 
 async def cancel_command(context: Context, args: argparse.Namespace) -> Result:
@@ -464,7 +501,7 @@ async def feedback_command(context: Context, args: argparse.Namespace) -> Result
     return Result(data=submitted.to_dict(), lines=lines, brief=g.id)
 
 
-async def guidance_command(context: Context, args: argparse.Namespace) -> Result:
+async def comments_command(context: Context, args: argparse.Namespace) -> Result:
     async with context.client() as client:
         listed = await client.get(
             "/v1/scenarios/{scenario_id}/guidance",

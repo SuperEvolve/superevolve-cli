@@ -18,7 +18,7 @@ from .delegate import delivery
 
 
 def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentParser) -> None:
-    area = subcommands.add_parser("tools", parents=[common], help=_("find and call the workspace's tools; a call that succeeds costs its price in credits, and a result lost to a dropped connection can be recovered"))
+    area = subcommands.add_parser("tool", parents=[common], help=_("find and call the workspace's tools; a call that succeeds costs its price in credits, and a result lost to a dropped connection can be recovered"))
     actions = area.add_subparsers(dest="action", required=True)
     listing = actions.add_parser("list", parents=[common], help=_("find tools by name and description, with their price and the most one call can cost"))
     listing.add_argument("keyword", nargs="?", help=_("a word in the name or the description"))
@@ -93,7 +93,7 @@ def _view(result: models.ToolCall) -> Result:
 
 def _name(value: str) -> str:
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", value):
-        raise invalid_input(_("not a tool name: use a name from se tools list"))
+        raise invalid_input(_("not a tool name: use a name from se tool list"))
     return value
 
 
@@ -120,7 +120,7 @@ async def call_command(context: Context, args: argparse.Namespace) -> Result:
                 result = await client.post("/v1/tools/{name}", path={"name": name}, model=models.ToolCall,
                                            json={**body, "idempotency_key": key})
             except (ApiConnectionError, ApiError) as error:
-                raise unanswered(error, _("no receipt came back: look it up with se tools recover {name} {key}, or run the same command again").format(name=name, key=shlex.quote(key)),
+                raise unanswered(error, _("no receipt came back: look it up with se tool recover {name} {key}, or run the same command again").format(name=name, key=shlex.quote(key)),
                                  idempotency_key=key, tool=name) from error
             return _view(result)
 

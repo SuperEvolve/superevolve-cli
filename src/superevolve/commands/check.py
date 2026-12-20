@@ -1,9 +1,11 @@
-"""se check: a nop run and an oracle run over tasks in the cloud (/v1/checks); se init: a task to start from."""
+"""se benchmark check: a nop run and an oracle run over tasks in the cloud (/v1/checks); se benchmark init: a task to start from."""
 
 from __future__ import annotations
 
 import argparse
 import hashlib
+import json
+import re
 import shutil
 import tempfile
 from contextlib import AbstractContextManager
@@ -17,11 +19,13 @@ from ..context import Context, chunks, pack
 from ..errors import FAILED, invalid_input, unanswered, while_waiting
 from ..i18n import _, ngettext
 from ..output import Result, Table, plain_table
-from ..templates import descriptions, task_files
+from ..templates import ENVIRONMENT_FILE, descriptions, task_files
 from .delegate import delivery
 from .runs import watch
 
 REQUIRED = ("task.toml", "instruction.md", "tests/test.sh")
+# SuperEval's form of a prepared environment's ref (environment/se-environment.json).
+ENVIRONMENT_REF = re.compile(r"[a-z][a-z0-9-]*@v[1-9][0-9]*")
 
 
 def verdicts() -> dict[str, str]:
@@ -45,9 +49,21 @@ def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentP
     check.add_argument("directory", help=_("a task's directory (with task.toml), or a benchmark directory with one subdirectory per task"))
     check.add_argument("--request-id", help=_("the request id of this check; after a dropped connection, running the same command again reuses it"))
     check.set_defaults(handler=check_command)
-    init = subcommands.add_parser("init", parents=[common], help=_("write an example task that passes se check as it is"))
+    init = subcommands.add_parser("init", parents=[common], help=_("write an example task that runs on the default runtime and passes se benchmark check as it is"), description=_(
+        "Writes a task that sums the numbers in an input file and has a model judge its one-sentence explanation. It needs no image of its own: "
+        "its input files are put in /app on the default runtime. With --environment, the task names a prepared environment instead "
+        "(se environments lists the ones this workspace can use)."))
     init.add_argument("directory")
+    init.add_argument("--environment", metavar="REF", type=environment_ref, help=_(
+        "a prepared environment, such as python-312@v1, written to environment/se-environment.json; se environments lists them"))
     init.set_defaults(handler=init_command)
+
+
+def environment_ref(value: str) -> str:
+    """A prepared environment's ref as SuperEval reads it: <name>@v<version>."""
+    if not ENVIRONMENT_REF.fullmatch(value):
+        raise argparse.ArgumentTypeError(_("{value} is not an environment ref: write it as <name>@v<version>, as se environments lists them").format(value=value))
+    return value
 
 
 def inspect(directory: Path) -> tuple[list[Path], list[dict[str, str]]]:
@@ -96,8 +112,8 @@ def watching_check(check_id: str, nop_run: str, oracle_run: str | None, then: st
     """Around waiting for a check's runs and reading its verdicts: giving up says the runs go on and
     how to wait for each, and what to do after (`then`, else read the scores)."""
     runs = [run_id for run_id in (nop_run, oracle_run) if run_id is not None]
-    resume = [f"se status {run_id} --watch" for run_id in runs]
-    after = then or _("To wait again: {commands}; once they end, se trials <run id> shows each task's score").format(commands=_("; ").join(resume))
+    resume = [f"se eval status {run_id} --watch" for run_id in runs]
+    after = then or _("To wait again: {commands}; once they end, se eval trials <run id> shows each task's score").format(commands=_("; ").join(resume))
     hint = _("the runs {runs} of check {check} go on in the cloud; this computer stopped waiting before they ended. {then}").format(
         runs=_(", ").join(runs), check=check_id, then=after)
     return while_waiting(hint, check_id=check_id, nop_run=nop_run, oracle_run=oracle_run, resume=resume)
@@ -148,8 +164,8 @@ class Checked:
 def advice(failing: list[models.CheckedTask]) -> list[str]:
     """What to do about the tasks that did not pass: fix those the check failed, check again those it did not run."""
     broken = sum(task.verdict != "not_run" for task in failing)
-    lines = [ngettext("{count} task did not pass. For one that hit an error, se trials <run id> shows the error type.",
-                      "{count} tasks did not pass. For one that hit an error, se trials <run id> shows the error type.", broken).format(count=broken)] if broken else []
+    lines = [ngettext("{count} task did not pass. For one that hit an error, se eval trials <run id> shows the error type.",
+                      "{count} tasks did not pass. For one that hit an error, se eval trials <run id> shows the error type.", broken).format(count=broken)] if broken else []
     if broken < len(failing):
         lines.append(ngettext("{count} task was not run: see why the check's runs above ended, deal with it, and check again.",
                               "{count} tasks were not run: see why the check's runs above ended, deal with it, and check again.",
@@ -219,6 +235,8 @@ async def init_command(context: Context, args: argparse.Namespace) -> Result:
     if directory.exists() and (not directory.is_dir() or any(directory.iterdir())):
         raise invalid_input(_("{path} already exists and is not an empty directory").format(path=args.directory))
     files = task_files()
+    if args.environment is not None:
+        files = {**files, ENVIRONMENT_FILE: json.dumps({"ref": args.environment}) + "\n"}
     for name, content in files.items():
         target = directory / name
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -226,5 +244,5 @@ async def init_command(context: Context, args: argparse.Namespace) -> Result:
         if name.endswith(".sh"):
             target.chmod(0o755)
     lines = [_("Wrote the task {path}:").format(path=args.directory), *[f"  {name:<20} {description}" for name, description in descriptions().items()],
-             _("This example task passes the check as it is. Make it your own task, then run: se check {path}").format(path=args.directory)]
+             _("This example task passes the check as it is. Make it your own task, then run: se benchmark check {path}").format(path=args.directory)]
     return Result(data={"directory": str(directory), "files": sorted(files)}, lines=lines, brief=str(directory))

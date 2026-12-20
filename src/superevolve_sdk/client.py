@@ -18,6 +18,10 @@ from .errors import ApiConnectionError, ApiError, ConfigError, invalid_response
 SDK_VERSION = "0.0.0"
 Engine = Literal["autobench", "molt"]
 ENGINE_NAMES: tuple[Engine, ...] = ("autobench", "molt")
+# The services whose own paths, outside the contract's /v1/, a caller may name with `engine`: the
+# engines, and the platform (its sign-in routes under /api/auth, such as the device authorization grant).
+Native = Literal["autobench", "molt", "platform"]
+NATIVE_NAMES: tuple[Native, ...] = (*ENGINE_NAMES, "platform")
 
 
 class _Model(Protocol):
@@ -136,9 +140,10 @@ class Client:
             filled = filled.replace(f"{{{name}}}", quote(str(path[name]), safe=""))
         return filled
 
-    def engine_url(self, engine: Engine, route: str, path: Mapping[str, Any] | None = None) -> str:
-        """An engine's native path on its own origin or below its prefix at the shared entry."""
-        if engine not in ENGINE_NAMES or not route.startswith("/") or route.startswith("//"):
+    def engine_url(self, engine: Native, route: str, path: Mapping[str, Any] | None = None) -> str:
+        """A service's native path: an engine's on its own origin or below its prefix at the shared
+        entry, the platform's on the platform's address."""
+        if engine not in NATIVE_NAMES or not route.startswith("/") or route.startswith("//"):
             raise ValueError("unknown engine or route")
         return self._bases[engine] + self._expand(route, path)
 
@@ -155,7 +160,7 @@ class Client:
         headers: Mapping[str, str] | None = None,
         idempotency_key: str | None = None,
         stream: bool = False,
-        engine: Engine | None = None,
+        engine: Native | None = None,
     ) -> httpx.Response:
         """The answer of a success; any other answer is raised as an ApiError. With `stream`, the
         body is not read: the caller reads it and closes the response."""

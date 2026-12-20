@@ -20,7 +20,7 @@ def test_search_returns_the_results_and_reads_never_buy_again(tmp_path):
     })
 
     def run(*args):
-        return se(["--workspace", workspace, "tools", *args, "--json"], api=api, home=tmp_path)
+        return se(["--workspace", workspace, "tool", *args, "--json"], api=api, home=tmp_path)
 
     assert run("list").json()["tools"] == [tool]
     assert run("search", "company", "--purpose", "public research", "--request-id", "research-1").json() == done
@@ -35,7 +35,7 @@ def test_search_returns_the_results_and_reads_never_buy_again(tmp_path):
 
 def test_search_retry_from_a_new_process_keeps_the_key_but_no_search_text(tmp_path):
     api = FakeApi({"POST " + search: dropped})
-    args = ["--workspace", workspace, "tools", "search", "public-info", "--purpose", "research", "--json"]
+    args = ["--workspace", workspace, "tool", "search", "public-info", "--purpose", "research", "--json"]
     assert se(args, api=api, home=tmp_path).code != 0
     key = api.bodies("POST", search)[0]["idempotency_key"]
     pending = tmp_path / ".cache" / "superevolve" / "pending"
@@ -60,7 +60,7 @@ def test_find_authorized_tool_inspect_parameters_read_page_and_run_registered_sc
     })
 
     def run(*args, stdin=""):
-        return se(["tools", *args, "--workspace", workspace, "--json"], home=tmp_path, api=api, stdin=stdin)
+        return se(["tool", *args, "--workspace", workspace, "--json"], home=tmp_path, api=api, stdin=stdin)
 
     assert run("list", "stock").json()["tools"] == [tools[1]]
     assert api.sent[0].url.params["q"] == "stock"
@@ -81,12 +81,12 @@ def test_find_authorized_tool_inspect_parameters_read_page_and_run_registered_sc
 def test_recover_named_tool_by_request_id_without_another_post_or_secret(tmp_path):
     route = "/v1/tools/revenue"
     api = FakeApi({"POST " + route: dropped})
-    args = ["--workspace", workspace, "tools", "call", "revenue", "--input", '{"quarter":4}', "--purpose", "forecast", "--json"]
+    args = ["--workspace", workspace, "tool", "call", "revenue", "--input", '{"quarter":4}', "--purpose", "forecast", "--json"]
     assert se(args, api=api, home=tmp_path).code == 5
     request_id = api.bodies("POST", route)[0]["idempotency_key"]
     recovery = "GET " + route + "/requests/" + request_id
     api.routes[recovery] = [done, error(403, "forbidden")]
-    lookup = ["--workspace", workspace, "tools", "recover", "revenue", request_id, "--json"]
+    lookup = ["--workspace", workspace, "tool", "recover", "revenue", request_id, "--json"]
     assert se(lookup, api=api, home=tmp_path).json() == done
     assert se(lookup, api=api, home=tmp_path).code == 4
     assert len(api.bodies("POST", route)) == 1

@@ -26,7 +26,7 @@ def test_paid_review_receipt_then_apply_selected_changes(tmp_path):
     })
 
     def run(command, *args):
-        return se(["benchmark", "review", command, JOB, *args, "--json"], home=tmp_path, env=ENV, api=api)
+        return se(["benchmark", "author", "review", command, JOB, *args, "--json"], home=tmp_path, env=ENV, api=api)
 
     preview = run("preview")
     assert (preview.json()["new_trials"], preview.json()["plan_digest"]) == (2, "plan-1")
@@ -51,15 +51,18 @@ def test_paid_review_receipt_then_apply_selected_changes(tmp_path):
     assert (broken.code, broken.error()["code"]) == (5, "invalid_response")
 
 
-def test_waiver_requires_a_signed_in_member_and_current_finding(tmp_path):
-    api = FakeApi({f"GET {REPORT}": [RESPONSE, {**RESPONSE, "stale": True}]})
-    command = ["benchmark", "review", "waive", JOB, RID, "--task", "csv-5", "--json"]
+def test_review_show_gives_the_console_page_where_a_member_waives_and_there_is_no_waive_command(tmp_path):
+    api = FakeApi({f"GET {REPORT}": RESPONSE})
     env = ENV | {"SE_CONSOLE": "https://console.test"}
-    handoff = se(command, home=tmp_path, env=env, api=api)
-    assert handoff.code == 4 and handoff.error()["code"] == "human_approval_required"
-    assert handoff.error()["console_url"] == f"https://console.test/console/benchmarks/jobs/{JOB}"
-    assert se(command, home=tmp_path, env=env, api=api).error()["code"] == "review_stale"
-    assert [r.method for r in api.sent] == ["GET", "GET"]
+    shown = se(["benchmark", "author", "review", "show", JOB, RID], home=tmp_path, env=env, api=api)
+    assert shown.code == 0, shown.err
+    assert f"console: https://console.test/console/benchmarks/jobs/{JOB}" in shown.out.replace("console and gives the reason there: ", "console: ")
+    as_json = se(["benchmark", "author", "review", "show", JOB, RID, "--json"], home=tmp_path, env=env, api=api).json()
+    assert as_json["console_url"] == f"https://console.test/console/benchmarks/jobs/{JOB}" and as_json["review_id"] == RID
+    unset = se(["benchmark", "author", "review", "show", JOB, RID, "--json"], home=tmp_path, env=ENV, api=api).json()
+    assert (unset["console_url"], unset["console_path"]) == (None, f"/console/benchmarks/jobs/{JOB}")
+    gone = se(["benchmark", "author", "review", "waive", JOB, RID, "--task", "csv-5", "--json"], home=tmp_path, env=env, api=api)
+    assert (gone.code, gone.error()["code"]) == (2, "usage")
 
 
 def test_a_comment_names_its_task_and_the_listing_shows_the_agent_s_reply(tmp_path):
@@ -72,11 +75,11 @@ def test_a_comment_names_its_task_and_the_listing_shows_the_agent_s_reply(tmp_pa
          "created_at": "2026-12-12T00:00:00Z", "resolved_at": None},
     ]}
     api = FakeApi({f"POST /v1/jobs/{JOB}/comments": job_view("ready"), f"GET /v1/jobs/{JOB}/comments": comments})
-    assert se(["benchmark", "feedback", JOB, "修正列号", "--task", "csv-5"], home=tmp_path, env=ENV, api=api).code == 0
+    assert se(["benchmark", "author", "feedback", JOB, "修正列号", "--task", "csv-5"], home=tmp_path, env=ENV, api=api).code == 0
     [body] = api.bodies("POST", f"/v1/jobs/{JOB}/comments")
     assert body == {"content": "修正列号", "task_id": "csv-5", "immediate": False}
-    assert se(["benchmark", "feedback", JOB, "x", "--criterion", "y"], home=tmp_path, env=ENV, api=api).code == 2
-    listed = se(["benchmark", "comments", JOB, "--open"], home=tmp_path, env=ENV, api=api)
+    assert se(["benchmark", "author", "feedback", JOB, "x", "--criterion", "y"], home=tmp_path, env=ENV, api=api).code == 2
+    listed = se(["benchmark", "author", "comments", JOB, "--open"], home=tmp_path, env=ENV, api=api)
     assert listed.code == 0, listed.err
     assert "  Reply: 改成按表头取列" in listed.out.splitlines()
     assert api.sent[-1].url.params["unresolved_only"] == "true"

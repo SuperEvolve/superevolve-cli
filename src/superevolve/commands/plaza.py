@@ -1,4 +1,4 @@
-"""Public Agent Plaza discovery, inspection, archive pull, and one-shot clone into a workspace."""
+"""se plaza: the public Agent Plaza. Discovery, inspection, archive pull, and one-shot clone into a workspace."""
 
 from __future__ import annotations
 
@@ -13,13 +13,13 @@ from ..context import Context
 from ..errors import REFUSED, CliError
 from ..i18n import _, ngettext, spoken
 from ..output import Result, Table
+from .agent import version_of
 from .datasets import _unpack
-from .harness import version_of
 
 
 def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentParser) -> None:
-    parser = subcommands.add_parser("agents", parents=[common], help=_("browse the public Agent Plaza, inspect an agent, and clone it into the workspace"))
-    sub = parser.add_subparsers(dest="agents_command", required=True)
+    parser = subcommands.add_parser("plaza", parents=[common], help=_("browse the public Agent Plaza, inspect an agent, and clone it into the workspace"))
+    sub = parser.add_subparsers(dest="action", metavar=_("<action>"), required=True)
 
     listing = sub.add_parser("list", parents=[common], help=_("list the agents of the public Agent Plaza"))
     listing.add_argument("--category", help=_("only agents in this category"))
@@ -30,18 +30,18 @@ def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentP
     show.add_argument("name")
     show.set_defaults(handler=show_command)
 
-    clone = sub.add_parser("clone", parents=[common], help=_("clone a Plaza agent into the workspace as a harness you can evaluate and evolve"))
+    clone = sub.add_parser("clone", parents=[common], help=_("clone a Plaza agent into the workspace as an agent you can evaluate and evolve"))
     clone.add_argument("name", help=_("the agent's name on the Plaza"))
-    clone.add_argument("--as", dest="target_name", help=_("the harness name in the workspace; defaults to the agent's name"))
+    clone.add_argument("--as", dest="target_name", help=_("the agent's name in the workspace; defaults to its name on the Plaza"))
     clone.add_argument("--version", help=_("a version tag, vN or latest; defaults to the latest version"))
-    clone.add_argument("--agent", choices=tuple(models.StartEvalRunRequestAgentName),
+    clone.add_argument("--driver", choices=tuple(models.StartEvalRunRequestAgentName),
                        help=_("the driver to run it with; defaults to the one the agent was built with"))
     clone.add_argument("-m", "--message", help=_("a note for this import"))
     clone.set_defaults(handler=clone_command)
 
     pull = sub.add_parser("pull", parents=[common], help=_("download a Plaza agent's package and unpack it into a local directory"))
     pull.add_argument("ref", metavar="NAME[@VERSION]")
-    pull.add_argument("-o", "--to", help=_("the directory to unpack into; defaults to a new directory named after the agent"))
+    pull.add_argument("-o", "--output", help=_("the directory to unpack into; defaults to a new directory named after the agent"))
     pull.set_defaults(handler=pull_command)
 
 
@@ -102,13 +102,13 @@ async def clone_command(context: Context, args: argparse.Namespace) -> Result:
         body["name"] = args.target_name
     if args.version:
         body["version"] = args.version
-    if args.agent:
-        body["agent"] = args.agent
+    if args.driver:
+        body["agent"] = args.driver
     if args.message:
         body["message"] = args.message
     async with context.client() as client:
         built_with = None
-        if args.agent:
+        if args.driver:
             detail = await client.get("/v1/harnesses/plaza/{name}", path={"name": args.name}, model=models.PlazaAgentDetail)
             built_with = detail.agent
         row = await client.post(
@@ -128,7 +128,7 @@ async def clone_command(context: Context, args: argparse.Namespace) -> Result:
 
 async def pull_command(context: Context, args: argparse.Namespace) -> Result:
     name, version = version_of(args.ref)
-    into = context.path(args.to or name)
+    into = context.path(args.output or name)
     if into.exists() and (not into.is_dir() or any(into.iterdir())):
         raise CliError("directory_not_empty", _("{path} is not empty: give an empty directory").format(path=into), REFUSED)
     into.parent.mkdir(parents=True, exist_ok=True)

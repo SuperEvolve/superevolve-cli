@@ -1,4 +1,4 @@
-"""se trajectories import: an agent's trajectory a member brought in, redacted again and stored as ATIF
+"""se trajectory import: an agent's trajectory a member brought in, redacted again and stored as ATIF
 (or as redacted text) under ~/files/trajectories, where the hosted main agent reads it."""
 
 from __future__ import annotations
@@ -29,13 +29,13 @@ from ..trajectories import (
 
 
 def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentParser) -> None:
-    trajectories = subcommands.add_parser("trajectories", parents=[common], help=_("import agent trajectories")).add_subparsers(dest="action", metavar=_("<action>"), required=True)
+    trajectories = subcommands.add_parser("trajectory", parents=[common], help=_("import agent trajectories")).add_subparsers(dest="action", metavar=_("<action>"), required=True)
     parser = trajectories.add_parser("import", parents=[common], help=_("redact a trajectory and store it in ~/files/trajectories: a known format becomes ATIF, anything else is kept as redacted text"))
     parser.add_argument("path", help=_("the trajectory file: a Claude Code, Codex (may be .zst) or dsh session, ATIF, or any other UTF-8 text"))
     parser.add_argument("--name", help=_("the file name to use in the directory name; defaults to the name of path (an upload passes the original file name)"))
     parser.add_argument("--choices", metavar="FILE", help=_('the member\'s choices in the preview, as JSON: {"categories": {"<category>": true|false}, "keep": ["<value to keep>"]}'))
     parser.add_argument("--words", metavar="FILE", help=_("more words to remove, one a line, or a .env file (only its values are taken); - reads stdin"))
-    parser.add_argument("--into", metavar="DIR", help=_("the directory to store into; default ~/files/trajectories"))
+    parser.add_argument("-o", "--output", metavar="DIR", help=_("the directory to store into; default ~/files/trajectories"))
     parser.set_defaults(handler=import_command)
 
 
@@ -71,7 +71,7 @@ async def import_command(context: Context, args: argparse.Namespace) -> Result:
         raise from_redaction(error) from error
     request = Request(
         path=path, name=name, choices=choices, words=words.words, short_env_values=words.short_env_values,
-        into=context.path(args.into) if args.into else context.home / "files" / "trajectories", environ=dict(context.environ),
+        into=context.path(args.output) if args.output else context.home / "files" / "trajectories", environ=dict(context.environ),
     )
     record = import_trajectory(request, rules, datetime.now(UTC))
     return Result(data=record, lines=list(lines_of(record)), brief=record["path"])

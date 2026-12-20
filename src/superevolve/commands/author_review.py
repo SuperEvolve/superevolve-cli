@@ -1,5 +1,7 @@
-"""Preview, start, cancel and inspect an AutoBench review. A review starts the plan its preview
-estimated (`--plan`, the preview's plan_digest) or nothing. Only a signed-in member may waive."""
+"""se benchmark author review: preview, start, cancel and inspect an AutoBench review. A review starts
+the plan its preview estimated (`--plan`, the preview's plan_digest) or nothing. Waiving a defect it
+found is for a signed-in member in the console: `show` gives the job's console page, and the CLI,
+whose only credential is a key, never waives."""
 
 from __future__ import annotations
 
@@ -11,7 +13,7 @@ from urllib.parse import quote
 from superevolve_sdk import ApiConnectionError, ApiError, models
 
 from ..context import Context
-from ..errors import REFUSED, CliError, unanswered, usage
+from ..errors import unanswered, usage
 from ..i18n import _, ngettext
 from ..output import Result
 from .delegate import delivery
@@ -38,11 +40,10 @@ def register(actions: argparse._SubParsersAction, common: argparse.ArgumentParse
         "the plan digest preview gave; if the drafts or the review settings changed since, nothing starts (review_plan_changed): run preview again"))
     starting.add_argument("--request-id", help=_("follow up on the same review by hand; a retry of the original command after a dropped connection reuses it by itself"))
     action("cancel", cancel, _("stop a review that is still running; trials already started are charged as usual"))
-    action("show", show, _("show the report, its risks and the suggested changes"))
+    action("show", show, _("show the report, its risks and the suggested changes, and the console page where a member can waive a defect"))
     applying = action("apply", apply, _("pick suggestions and submit them as comments that change the tasks"))
     applying.add_argument("--task", dest="task_ids", required=True, action="append", help=_("take this task's suggestions; may be given more than once"))
     applying.add_argument("--comment", help=_("a comment to submit with the picked suggestions"))
-    action("waive", waive, _("check whether a signed-in member can waive this task in the console")).add_argument("--task", dest="task_id", required=True)
 
 
 async def preview(context: Context, args: argparse.Namespace) -> Result:
@@ -50,7 +51,7 @@ async def preview(context: Context, args: argparse.Namespace) -> Result:
         estimate = await client.get(ROOT, engine="autobench", path={"job_id": args.job_id}, model=models.AuthoringReviewPreview)
     lines = [_("Tasks: {tasks}, estimated new trials: {trials}, review batches: {batches}").format(
                  tasks=estimate.task_count, trials=estimate.new_trials, batches=estimate.checker_batches),
-             _("To start on this estimate: se benchmark review start {job} --plan {plan}").format(job=args.job_id, plan=estimate.plan_digest)]
+             _("To start on this estimate: se benchmark author review start {job} --plan {plan}").format(job=args.job_id, plan=estimate.plan_digest)]
     return Result(data=estimate.to_dict(), lines=lines, brief=estimate.plan_digest)
 
 
@@ -91,7 +92,12 @@ async def cancel(context: Context, args: argparse.Namespace) -> Result:
 async def show(context: Context, args: argparse.Namespace) -> Result:
     async with context.client() as client:
         review = await client.get(ITEM, engine="autobench", path={"job_id": args.job_id, "review_id": args.review_id}, model=models.AuthoringReview)
-    return _report(review)
+    report = _report(review)
+    path = f"/console/benchmarks/jobs/{quote(args.job_id, safe='')}"
+    console = context.settings.console
+    url = f"{console}{path}" if console else None
+    report.lines.append(_("To waive a defect the review found, a member signs in to the console and gives the reason there: {page}").format(page=url or path))
+    return Result(data={**report.data, "console_path": path, "console_url": url}, lines=report.lines, brief=report.brief)
 
 
 async def apply(context: Context, args: argparse.Namespace) -> Result:
@@ -104,22 +110,3 @@ async def apply(context: Context, args: argparse.Namespace) -> Result:
     count = len(args.task_ids)
     sent = ngettext("Sent the suggestions for {count} task to AutoBench", "Sent the suggestions for {count} tasks to AutoBench", count).format(count=count)
     return Result(data=applied.to_dict(), lines=[sent], brief=" ".join(applied.comment_ids))
-
-
-async def waive(context: Context, args: argparse.Namespace) -> Result:
-    # The CLI's sole credential is a bearer key. Never turn one into a browser approval.
-    async with context.client() as client:
-        review = await client.get(ITEM, engine="autobench", path={"job_id": args.job_id, "review_id": args.review_id}, model=models.AuthoringReview)
-    if review.stale:
-        raise CliError("review_stale", _("the report is out of date: review the current draft again first"), REFUSED)
-    item = next((task for task in review.tasks if task.task_id == args.task_id), None)
-    if item is None:
-        raise CliError("task_not_found", _("this task is not in the report"), REFUSED)
-    if item.state != "failed" or review.state in ("running", "cancelled"):
-        raise CliError("not_waivable", _("only a specific defect the review found can be waived"), REFUSED)
-    path = f"/console/benchmarks/jobs/{quote(args.job_id, safe='')}"
-    console = context.settings.console
-    url = f"{console}{path}" if console else None
-    message = _("a member must sign in to the console, check {task} and give the reason for the waiver. Job page: {page}").format(task=args.task_id, page=url or path)
-    raise CliError("human_approval_required", message, REFUSED,
-                   extra={"job_id": args.job_id, "review_id": args.review_id, "task_id": args.task_id, "console_path": path, "console_url": url})

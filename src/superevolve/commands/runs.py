@@ -1,4 +1,4 @@
-"""se run, status, trials, tasks, cancel and candidate upload: evaluation runs of a benchmark split."""
+"""se eval run|status|trials|list|cancel (and artifacts|download, files.py): evaluation runs of a benchmark split; candidate upload for se agent candidate."""
 
 from __future__ import annotations
 
@@ -29,20 +29,41 @@ from . import files, positive
 ENDED_BADLY = ("failed", "cancelled")
 
 
+DRIVERS = tuple(models.StartEvalRunRequestAgentName)
+
+
+def driver_help() -> str:
+    """Which driver runs where: shared by se eval run --driver and se evolve start --driver."""
+    return _(
+        "dsh runs on the default runtime. claude, codex and opencode need every task to name a prepared environment that lists them "
+        "(environment/se-environment.json; se environments lists them). A task image of your own (a Dockerfile or docker_image in the task) "
+        "needs custom task images, which neither hosted site has enabled yet")
+
+
+def agent_help() -> str:
+    """How --agent is read (local_harness): shared by se eval run and se evolve start."""
+    return _(
+        "the agent to run: a path (./NAME, ../NAME, ~/NAME, a/b or /abs; a directory is packed) is uploaded as a candidate first; "
+        "anything else is an agent in the workspace (NAME or NAME@vN) or a candidate id, which the service resolves. "
+        "A bare NAME is never read as a path: write ./NAME for the directory NAME here")
+
+
 def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentParser) -> None:
-    run = subcommands.add_parser("run", parents=[common], help=_("start an evaluation run; by default, wait until it finishes"), description=_(
-        "Runs one split of a benchmark. nop does nothing, oracle runs the reference solution, agent has the chosen driver work the tasks."))
+    actions = subcommands.add_parser("eval", parents=[common], help=_("evaluation runs: start one, follow it, read each task's result and the files it left")).add_subparsers(
+        dest="action", metavar=_("<action>"), required=True)
+    run = actions.add_parser("run", parents=[common], help=_("start an evaluation run; by default, wait until it finishes"), description=_(
+        "Runs one split of a benchmark. nop does nothing, oracle runs the reference solution, agent has the chosen driver work the tasks. "
+        "--driver, -m, --agent, --entrypoint or --ak make it an agent run; without any of them it is a nop run."))
     run.add_argument("benchmark", metavar="BENCHMARK[@VERSION]", help=_("the benchmark's name; add @<version> for a version, otherwise the latest is used"))
     run.add_argument("-s", "--split", help=_("the split: train, dev, test, ...; required when the benchmark has more than one split"))
-    run.add_argument("-t", "--type", choices=("nop", "oracle", "agent"), default=None, help=_("the run type: nop by default, agent when -m is a bridge/<model>"))
-    run.add_argument("--entrypoint", help=_("for the custom driver: the path of the ACP script inside the package"))
-    run.add_argument("--agent", choices=tuple(models.StartEvalRunRequestAgentName), help=_(
-        "the driver for -t agent; when omitted: with --harness, the harness's own driver (an uploaded directory is recognized by its files), "
-        "otherwise dsh. claude and codex need a Dockerfile in the task"))
+    run.add_argument("-t", "--type", choices=("nop", "oracle", "agent"), default=None, help=_(
+        "the run type; agent when --driver, -m, --agent, --entrypoint or --ak is given, nop otherwise"))
+    run.add_argument("--driver", choices=DRIVERS, help=_(
+        "the driver that runs the agent. When left out: with --agent, the driver that agent is for (an uploaded directory is recognized by its files), "
+        "otherwise dsh. {drivers}").format(drivers=driver_help()))
     run.add_argument("-m", "--model", help=_("the model under test; write bridge/<model id> to use a bridge from this computer"))
-    run.add_argument("--harness", metavar="HARNESS", help=_(
-        "an existing directory is uploaded as a candidate first; anything else is a harness in the workspace (NAME or NAME@vN) "
-        "or a candidate id, which the service resolves"))
+    run.add_argument("--agent", metavar="AGENT", help=agent_help())
+    run.add_argument("--entrypoint", help=_("for the custom driver: the path of the ACP script inside the package"))
     run.add_argument("-n", "--concurrency", type=positive, help=_("how many tasks run at once; defaults to 3 with a platform model, 1 with your own model"))
     run.add_argument("-k", "--attempts", type=positive, default=1, help=_("how many times each task runs; defaults to 1"))
     run.add_argument("--tasks", nargs="+", metavar="TASK", help=_("run only these tasks; * ? [...] patterns work; all must be in the chosen split"))
@@ -52,24 +73,24 @@ def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentP
         "a driver argument. deadline_sec is the time limit per task, in seconds. On train only, trial_tool takes a JSON object "
         "naming one tool and its cap in micro-credits per trial (0 allows free calls only)"))
     run.add_argument("--verifier-env", action="append", default=[], metavar="KEY=VALUE", help=_("an environment variable for the verifier script; may be given more than once"))
-    run.add_argument("--no-wait", action="store_true", help=_("return once submitted; the run goes on in the cloud"))
+    run.add_argument("--wait", action=argparse.BooleanOptionalAction, default=True, help=_("wait until the run ends (the default); --no-wait returns once it is submitted"))
     run.add_argument("--dry-run", action="store_true", help=_("check the benchmark, split and tasks and say how many trials it would make, without submitting"))
     run.set_defaults(handler=run_command)
 
-    status = subcommands.add_parser("status", parents=[common], help=_("show a run's state, progress and scores"))
+    status = actions.add_parser("status", parents=[common], help=_("show a run's state, progress and scores"))
     status.add_argument("run_id")
-    status.add_argument("--watch", action="store_true", help=_("keep refreshing until it ends"))
+    status.add_argument("--watch", action="store_true", help=_("keep refreshing until it ends; exits 1 when it fails or is cancelled"))
     status.set_defaults(handler=status_command)
-    trials = subcommands.add_parser("trials", parents=[common], help=_("show each task's score and error type (a held-out split gives the total only)"))
+    trials = actions.add_parser("trials", parents=[common], help=_("show each task's score and error type (a held-out split gives the total only)"))
     trials.add_argument("run_id")
     trials.set_defaults(handler=trials_command)
-    tasks = subcommands.add_parser("tasks", parents=[common], help=_("list the runs you started, newest first"))
-    tasks.add_argument("-l", "--limit", type=positive, default=20, help=_("list at most this many; defaults to 20"))
-    tasks.set_defaults(handler=tasks_command)
-    cancel = subcommands.add_parser("cancel", parents=[common], help=_("cancel a run; what it already used is still charged"))
+    listing = actions.add_parser("list", parents=[common], help=_("list the runs you started, newest first"))
+    listing.add_argument("-l", "--limit", type=positive, default=20, help=_("list at most this many; defaults to 20"))
+    listing.set_defaults(handler=list_command)
+    cancel = actions.add_parser("cancel", parents=[common], help=_("cancel a run; what it already used is still charged"))
     cancel.add_argument("run_id")
     cancel.set_defaults(handler=cancel_command)
-    files.register(subcommands, common)
+    files.register(actions, common)
 
 
 def pairs(values: list[str], flag: str, typed: bool) -> dict[str, Any]:
@@ -89,14 +110,24 @@ def pairs(values: list[str], flag: str, typed: bool) -> dict[str, Any]:
     return found
 
 
+def run_type(args: argparse.Namespace) -> str:
+    """The run type: what -t says, else agent when anything only an agent run takes is given, else
+    nop. Agent options with -t nop or -t oracle are a mistake, never dropped."""
+    given = [flag for flag, value in (("--driver", args.driver), ("-m", args.model), ("--agent", args.agent), ("--entrypoint", args.entrypoint), ("--ak", args.ak))
+             if value]
+    if args.type in ("nop", "oracle") and given:
+        raise usage(_("{flags} make an agent run, but -t is {type}: leave out -t, or write -t agent").format(flags=_(", ").join(given), type=args.type))
+    return args.type or ("agent" if given else "nop")
+
+
 def request_of(args: argparse.Namespace) -> dict[str, Any]:
     bridged = bool(args.model and args.model.startswith("bridge/"))
-    if bridged and (args.type not in (None, "agent") or args.agent not in (None, "opencode")):
+    if bridged and args.driver not in (None, "opencode"):
         raise usage(_("your own model (bridge/) can only be used by the opencode driver"))
-    args.type = args.type or ("agent" if bridged else "nop")
+    args.type = run_type(args)
     args.concurrency = args.concurrency or (1 if bridged else 3)
     if bridged:
-        args.agent = "opencode"
+        args.driver = "opencode"
     name, _sep, version = args.benchmark.rpartition("@") if "@" in args.benchmark else (args.benchmark, "", "")
     if not name:
         raise usage(_("{benchmark}: write it as <benchmark> or <benchmark>@<version>").format(benchmark=args.benchmark))
@@ -115,9 +146,9 @@ def request_of(args: argparse.Namespace) -> dict[str, Any]:
     if args.verifier_env:
         body["verifier_env"] = pairs(args.verifier_env, "--verifier-env", typed=False)
     if args.type == "agent":
-        # With --harness and no --agent, the harness says which: a named version is for one (the
+        # With --agent and no --driver, the agent says which: a named version is for one (the
         # service runs it), an uploaded directory's files mark one (run_command).
-        agent: dict[str, Any] = {} if args.agent is None and args.harness is not None else {"name": args.agent or "dsh"}
+        agent: dict[str, Any] = {} if args.driver is None and args.agent is not None else {"name": args.driver or "dsh"}
         if args.model is not None:
             agent["model"] = args.model
         if args.ak:
@@ -131,15 +162,13 @@ def request_of(args: argparse.Namespace) -> dict[str, Any]:
                     raise usage(_("trial_tool needs a JSON object with name and max_charge_micro_credits"))
             agent["kwargs"] = kwargs
         if args.entrypoint is not None:
-            if args.harness is None or args.agent not in (None, "custom"):
-                raise usage(_("--entrypoint is only for the custom driver with --harness"))
+            if args.agent is None or args.driver not in (None, "custom"):
+                raise usage(_("--entrypoint is only for the custom driver with --agent"))
             agent["name"] = "custom"
             agent.setdefault("kwargs", {})["adapter_spec"] = {"entrypoint": args.entrypoint}
-        elif args.agent == "custom":
+        elif args.driver == "custom":
             raise usage(_("the custom driver needs --entrypoint"))
         body["agent"] = agent
-    elif args.agent is not None or args.model is not None or args.ak or args.entrypoint is not None:
-        raise usage(_("--agent, -m and --ak are only for -t agent"))
     return body
 
 
@@ -151,21 +180,30 @@ async def upload_candidate_path(client: Client, path: Path) -> models.HarnessCan
 
 
 def local_harness(value: str) -> bool:
-    """A path written as one (`./x`, `../x`, `~/x`, `a/b`, `/abs`) is a local harness. Harness names
-    hold no `/` and never start with `.` or `~`, so `support` is always the registry's, even when
-    `se harness pull support` left a `./support` directory beside it."""
+    """A path written as one (`./x`, `../x`, `~/x`, `a/b`, `/abs`) is a local agent. Agent names
+    hold no `/` and never start with `.` or `~`, so `support` is always the workspace's, even when
+    `se agent pull support` left a `./support` directory beside it (`named_like_directory` says so)."""
     return "/" in value or value.startswith((".", "~"))
 
 
+def named_like_directory(context: Context, value: str) -> None:
+    """--agent NAME with a directory NAME here: NAME still means the workspace's agent, and the
+    notice says how to upload the directory instead."""
+    if not local_harness(value) and context.path(value).is_dir():
+        context.out.notice("agent_name_not_path", _(
+            "--agent {name} means the agent {name} in the workspace, not the directory {name} here; to upload the directory, write --agent ./{name}").format(name=value))
+
+
 async def harness_of(context: Context, client: Client, value: str, *, bridged: bool = False) -> tuple[str, str | None]:
-    """--harness: a path is uploaded as a candidate (a directory is packed first), which answers the
-    agent its files mark; anything else is a reference (NAME, NAME@vN or a candidate's id) the
+    """--agent: a path is uploaded as a candidate (a directory is packed first), which answers the
+    driver its files mark; anything else is a reference (NAME, NAME@vN or a candidate's id) the
     service resolves."""
+    named_like_directory(context, value)
     if not local_harness(value):
         return value, None
     path = context.path(value)
     if not path.exists():
-        raise usage(_("--harness {value}: no such path").format(value=value))
+        raise usage(_("--agent {value}: no such path").format(value=value))
     if bridged:
         from .bridge import check_archive
         with packed(path) if path.is_dir() else nullcontext(path) as package:
@@ -194,7 +232,7 @@ async def watch(context: Context, client: Client, run_id: str) -> models.EvalRun
 
 def watching(run_id: str) -> AbstractContextManager[None]:
     """Around waiting for one run: giving up says the run goes on and how to wait for it again."""
-    resume = f"se status {run_id} --watch"
+    resume = f"se eval status {run_id} --watch"
     hint = _("run {run} goes on in the cloud; this computer stopped waiting before it ended. To wait again: {resume}").format(run=run_id, resume=resume)
     return while_waiting(hint, eval_run_id=run_id, resume=[resume])
 
@@ -223,7 +261,7 @@ def summary(run: models.EvalRun) -> list[str]:
 
 def ended(run: models.EvalRun, waited: bool) -> Result:
     lines = summary(run)
-    lines.append(text.held_out(run) if run.holdout else _("Each task's result: se trials {run}").format(run=run.eval_run_id))
+    lines.append(text.held_out(run) if run.holdout else _("Each task's result: se eval trials {run}").format(run=run.eval_run_id))
     return Result(data={"eval_run": run.to_dict()}, lines=lines, brief=run.eval_run_id, exit_code=FAILED if waited and run.state in ENDED_BADLY else 0)
 
 
@@ -262,9 +300,10 @@ async def dry_run(context: Context, args: argparse.Namespace, body: dict[str, An
         tasks=ngettext("{count} task", "{count} tasks", len(chosen)).format(count=len(chosen)),
         attempts=ngettext("{count} attempt each", "{count} attempts each", args.attempts).format(count=args.attempts),
         trials=ngettext("{count} trial", "{count} trials", trials).format(count=trials))]
-    if args.harness is not None:
-        lines.append(_("Harness {harness} (a local path: uploaded as a candidate when submitted)").format(harness=args.harness) if local_harness(args.harness)
-                     else _("Harness {harness} (resolved by the service when submitted)").format(harness=args.harness))
+    if args.agent is not None:
+        named_like_directory(context, args.agent)
+        lines.append(_("Agent {agent} (a local path: uploaded as a candidate when submitted)").format(agent=args.agent) if local_harness(args.agent)
+                     else _("Agent {agent} (resolved by the service when submitted)").format(agent=args.agent))
     lines.append(_("Nothing submitted (--dry-run)"))
     return Result(data={"dry_run": True, "request": body, "version": split.version, "tasks": chosen, "trials": trials}, lines=lines, brief=str(trials))
 
@@ -276,11 +315,11 @@ async def run_command(context: Context, args: argparse.Namespace) -> Result:
     if args.dry_run:
         return await dry_run(context, args, body)
     async with context.client() as client:
-        if args.harness is not None:
-            body["harness"], detected = await harness_of(context, client, args.harness, bridged=bool(args.model and args.model.startswith("bridge/")))
+        if args.agent is not None:
+            body["harness"], detected = await harness_of(context, client, args.agent, bridged=bool(args.model and args.model.startswith("bridge/")))
             if args.type == "agent" and "name" not in body["agent"] and detected is not None:
                 if detected == "unknown":
-                    raise usage(_("nothing in {harness} shows which driver it is for; name one with --agent").format(harness=args.harness))
+                    raise usage(_("nothing in {agent} shows which driver it is for; name one with --driver").format(agent=args.agent))
                 if detected == "custom":
                     raise usage(_("this is a custom candidate; give its --entrypoint"))
                 body["agent"]["name"] = detected
@@ -288,12 +327,12 @@ async def run_command(context: Context, args: argparse.Namespace) -> Result:
         submitted = ngettext("Submitted run {run} (concurrency {concurrency}, {count} attempt per task)",
                              "Submitted run {run} (concurrency {concurrency}, {count} attempts per task)", args.attempts).format(
             run=run.eval_run_id, concurrency=args.concurrency, count=args.attempts)
-        if args.no_wait:
-            follow = _("Follow its progress: se status {run} --watch").format(run=run.eval_run_id)
+        if not args.wait:
+            follow = _("Follow its progress: se eval status {run} --watch").format(run=run.eval_run_id)
             return Result(data={"eval_run": run.to_dict()}, lines=[submitted, follow], brief=run.eval_run_id)
         context.out.progress(submitted)
         if run.type_ == "agent":
-            context.out.progress(_("Agent {agent}, model {model}").format(agent=run.agent, model=run.model))
+            context.out.progress(_("Driver {driver}, model {model}").format(driver=run.agent, model=run.model))
         with watching(run.eval_run_id):
             return ended(await watch(context, client, run.eval_run_id), waited=True)
 
@@ -307,11 +346,11 @@ async def status_command(context: Context, args: argparse.Namespace) -> Result:
     result = ended(run, waited=args.watch)
     detail = _("  {type}, benchmark {benchmark}@{version} split {split}").format(type=run.type_, benchmark=run.benchmark, version=run.version, split=run.split)
     detail += _(" (held out)") if run.holdout else ""
-    detail += _(", agent {agent}").format(agent=run.agent) + (_(", model {model}").format(model=run.model) if isinstance(run.model, str) else "")
+    detail += _(", driver {driver}").format(driver=run.agent) + (_(", model {model}").format(model=run.model) if isinstance(run.model, str) else "")
     if isinstance(run.runtime, str):
         detail += _(", runtime {runtime}").format(runtime=run.runtime)
     if isinstance(run.harness, str):
-        detail += _(", harness {harness}").format(harness=run.harness)
+        detail += _(", agent {agent}").format(agent=run.harness)
     result.lines.insert(1, detail)
     return result
 
@@ -327,7 +366,7 @@ async def trials_command(context: Context, args: argparse.Namespace) -> Result:
             data = {"eval_run_id": run.eval_run_id, "held_out": True, "split": run.split, "state": run.state, "trials": run.trials.to_dict(), "rewards": run.rewards.to_dict()}
             return Result(data=data, lines=[text.held_out(run)], brief=text.rewards(run))
     # A task tried more than once (retries) is told apart by its trial id; otherwise its name is
-    # enough, for se artifacts and se download take either.
+    # enough, for se eval artifacts and se eval download take either.
     tasks = [trial.task for trial in answer.trials]
     repeated = len(set(tasks)) < len(tasks)
     rows, notes = [], []
@@ -350,7 +389,7 @@ async def trials_command(context: Context, args: argparse.Namespace) -> Result:
     return Result(data=answer.to_dict(), table=table, brief=str(len(answer.trials)))
 
 
-async def tasks_command(context: Context, args: argparse.Namespace) -> Result:
+async def list_command(context: Context, args: argparse.Namespace) -> Result:
     async with context.client() as client:
         answer = await client.get("/v1/eval-runs", query={"limit": args.limit}, model=models.ListEvalRunsResponse200)
     brief = " ".join(run.eval_run_id for run in answer.eval_runs)

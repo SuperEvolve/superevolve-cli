@@ -20,7 +20,7 @@
 SuperEvolve 去找更好的配置；新版本和在用版本比过分，再由你决定是否换上。这一切可以自己动手，也可以交给你的编程智能体。
 
 <p align="center">
-  <img alt="se run 在一套评测集的四道 train 题上评测 DSH 智能体，se trials 用表格列出每道题的得分和模型积分" src=".github/assets/demo-zh.svg" width="100%">
+  <img alt="se eval run 用 DSH 驱动在一套评测集的四道 train 题上评测，se eval trials 用表格列出每道题的得分和模型积分" src=".github/assets/demo-zh.svg" width="100%">
 </p>
 
 ## ✨ 亮点
@@ -61,52 +61,70 @@ pip install git+https://github.com/SuperEvolve/superevolve-cli
 
 ## 🚀 快速上手
 
-先要有 SuperEvolve 账户，在控制台的[设置 → 密钥与权限](https://www.superevolve.ai/console/settings?tab=keys)新建一把账户 API 密钥。评测、出题和进化消耗工作区的积分。
+先要有 SuperEvolve 账户。评测、出题和进化消耗工作区的积分。
 
 ```bash
-# 1. 登录。se 会请你输入密钥（不回显），向服务核对后存进 ~/.config/superevolve/config.json（只有自己能读）。
+# 1. 登录。se 打印一个链接和验证码，并在浏览器中打开链接；你在网页上确认后，它为这台电脑创建一把
+#    个人 API 密钥，存进 ~/.config/superevolve/config.json（只有自己能读）。再检查各项是否正常。
 se login
-se whoami
+se doctor
 
 # 2. 把 SuperEvolve 技能装进编程智能体（Claude Code、Codex、Cursor）。
-se skills install
+se skill install
 
 # 3. 看看能用什么。
-se bench
+se benchmark list
 se models
+se credits
 
 # 4. 在一套评测集的三道题上评测智能体。
-se run my-benchmark@v1 --split train --type agent --agent opencode --limit 3
+se eval run my-benchmark@v1 --split train --driver dsh --limit 3
 
-# 5. 让 AutoBench 按你的需求出题。
-se benchmark start --title "客服分流" --driver codex --count 8 --requirements @spec.md
-se benchmark status <作业编号>
+# 5. 自己写一道题，在云端检查，再推送成评测集。
+se benchmark init my-bench/task-001
+se benchmark check my-bench/task-001
+se benchmark push my-bench --auto-split train=1
 
-# 6. 拿一套评测集进化工作区里保存的智能体配置。
-se evolve start --name first-try --benchmark my-benchmark --harness my-agent@v1 --effort fast
+# 6. 让 AutoBench 按你的需求出题，等到它需要你时返回。
+se benchmark author start --title "客服分流" --driver codex --count 8 --requirements @spec.md --wait
+
+# 7. 拿一套评测集进化工作区里保存的智能体。
+se evolve start --name first-try --benchmark my-benchmark --agent my-agent@v1 --effort fast
 ```
 
-把 `my-benchmark`、`my-agent` 和 `<作业编号>` 换成你工作区里的名字和编号。
+把 `my-benchmark` 和 `my-agent` 换成你工作区里的名字。
+
+`se login` 从不在终端里提问。智能体或 CI 改为直接给密钥：环境变量 `SE_KEY`、`--key 密钥`，或用 `--key -` 从标准输入读。账户 API 密钥在控制台的[设置 → 密钥与权限](https://www.superevolve.ai/console/settings?tab=keys)新建。`se logout` 作废保存的密钥，并把它从配置文件删除。
+
+`se benchmark init` 生成的题不需要自己的镜像：输入文件在默认运行环境里放到 `/app`，判分时通过 SuperEval 托管的判分模型提问（`[verifier.env]` 写明 `OPENAI_API_KEY`、`OPENAI_BASE_URL` 和 `JUDGE_MODEL`）。加 `--environment 引用` 时改为指定一个预置环境，写入 `environment/se-environment.json`；`se environments` 列出工作区能用的引用。
 
 ## 🧭 命令一览
 
 | 目标 | 命令 |
 | --- | --- |
-| 出一套评测集 | `se benchmark start` · `feedback` · `publish` · `se init` · `se check` |
-| 评测智能体 | `se run` · `se status` · `se trials` · `se artifacts` · `se download` |
-| 进化智能体 | `se harness` · `se evolve start` · `se evolve versions` · `se evolve accept` |
-| 用自己的模型 | `se bridge start` · `status` · `list` · `stop` |
-| 教会编程智能体 | `se skills install` · `update` |
-| 调用工作区工具 | `se tools search` · `read` · `call` |
-| 轨迹不外泄 | `se trajectories import` |
+| 登录和检查环境 | `se login` · `logout` · `whoami` · `credits` · `doctor` |
+| 编写评测集并管理版本 | `se benchmark init` · `check` · `push` · `pull` · `import` · `sync` · `versions` · `diff` · `checks` · `rm` |
+| 看看能跑什么 | `se benchmark list` · `show` · `tasks` · `se models` · `se environments` · `se runtimes` |
+| 让 AutoBench 出题 | `se benchmark author start` · `status` · `answer` · `feedback` · `comments` · `publish` |
+| 评测智能体 | `se eval run` · `status` · `trials` · `list` · `artifacts` · `download` · `cancel` |
+| 管理工作区的智能体 | `se agent list` · `pull` · `push` · `import` · `sync` · `se plaza list` · `clone` |
+| 进化智能体 | `se evolve start` · `status` · `feedback` · `comments` · `versions` · `se evolve accept` |
+| 用自己的模型 | `se bridge start` · `list` · `status` · `stop` |
+| 教会编程智能体 | `se skill install` · `update` · `list` · `uninstall` |
+| 调用工作区工具 | `se tool search` · `read` · `call` |
+| 轨迹不外泄 | `se trajectory import` |
+| 在 shell 里补全命令 | `se completion bash` · `zsh` · `fish` |
 
-每个命令的细节见 `se <命令> --help`。
+每个命令的细节见 `se <命令> --help`，中英文都有（见“配置”中的界面语言）。命令组用单数（`se benchmark`、`se agent`），单纯的列表用复数（`se models`、`se environments`、`se runtimes`、`se credits`）。在 `se eval run` 里，`--driver` 是负责运行的程序（dsh、claude、codex、opencode、custom），`--agent` 是被运行的智能体：工作区里保存的智能体，或写成路径的本地目录（`./my-agent`）。给了任何智能体参数就是 agent 运行。从 0.2 升级？[更新日志](CHANGELOG.md)列出了每个旧命令和它的新名字。
+
+**命令补全。** bash：在 `~/.bashrc` 加上 `eval "$(se completion bash)"`。zsh：在 `~/.zshrc` 加上 `eval "$(se completion zsh)"`。fish：`se completion fish > ~/.config/fish/completions/se.fish`。
 
 ## 🤖 为智能体设计
 
 - `--json` 在标准输出只输出一个 JSON 文档。出错时，标准错误输出 `{"error": {"code": ..., "message": ..., "request_id": ...}}`。
+- 提示（推送会怎样切分、登录链接）写到标准错误；带 `--json` 时是一行 `{"notice": {"code": ..., "message": ...}}`，标准输出只放结果。
 - `-q` 只输出结果的编号，方便存进 shell 变量。
-- `--no-wait` 在评测被接受后立刻返回，之后用 `se status` 跟进。
+- `se` 从不提问。每个长时间任务的启动命令都有 `--wait`，查看状态的命令都有 `--watch`（`se eval run` 默认就等；`--no-wait` 在评测被接受后立刻返回）。等待中连不上服务时，会给出接着等的命令。
 - 连接断开时，`se` 会重试读取，以及带幂等键的创建（用同一个键），重试不会把同一件事做两遍。
 
 <details>
@@ -115,7 +133,7 @@ se evolve start --name first-try --benchmark my-benchmark --harness my-agent@v1 
 | 退出码 | 含义 |
 | --- | --- |
 | `0` | 完成。 |
-| `1` | 完成，但结果是失败：等到结束的评测失败或被取消，或者 `se check` 查出了问题。 |
+| `1` | 完成，但结果是失败：等到结束的任务失败或被取消，`se benchmark check` 查出了问题，或者 `se doctor` 有检查项未通过。 |
 | `2` | 命令行或本地文件写错了。 |
 | `3` | 没有接入地址或密钥，配置文件读不了，或者服务不认这把密钥。 |
 | `4` | 服务拒绝了请求，原因看错误码。 |
@@ -132,13 +150,13 @@ se evolve start --name first-try --benchmark my-benchmark --harness my-agent@v1 
 
 ```bash
 se bridge start --model qwen:8b --base-url http://127.0.0.1:11434/v1
-se run my-benchmark@v1 --split train --model bridge/qwen:8b --harness my-agent@v1
+se eval run my-benchmark@v1 --split train --model bridge/qwen:8b --agent my-agent@v1
 se evolve start --name local-try --benchmark my-benchmark \
-  --harness my-agent@v1 --model bridge/qwen:8b --effort fast
+  --agent my-agent@v1 --model bridge/qwen:8b --effort fast
 se bridge stop --model qwen:8b
 ```
 
-- `--harness` 写工作区里的 OpenCode 配置。其他智能体用不了本机连接。
+- `--agent` 写工作区里的 OpenCode 智能体。其他驱动用不了本机连接。
 - 接口地址和供应商密钥都留在本机。远程接口要用 HTTPS，HTTP 只限本机回环地址。供应商要密钥时，加 `--api-key-env MY_PROVIDER_KEY`，并在本机设好这个变量。
 - 上传的配置里不要放供应商设置、凭据和无关文件。
 - 只有模型请求（包括其中的题目内容）会发到你的接口。
@@ -147,18 +165,18 @@ se bridge stop --model qwen:8b
 - 评测最多等连接上线五分钟。请求进行中连接断开，这次评测失败，不给分。
 
 想让网页控制台也用上这个连接，启动时加 `--member-key-env SE_MEMBER_KEY`，用 **设置 → 密钥与权限** 里的成员密钥。这把密钥也能打开你自己的托管会话。
-`se bridge status` 看本机的连接，`se bridge list` 看当前工作区在线的模型。
+`se bridge list` 向云端查询当前工作区在线的自带模型（来自任意电脑）；`se bridge status` 和 `se bridge stop` 只看本机启动的连接。
 
 ## 🔒 隐私
 
-`se trajectories import` 在运行 `se` 的机器上先脱敏，再保存智能体的会话记录。在 SuperEvolve 云端沙盒里默认存到 `~/files/trajectories`，托管的智能体从那里读；用 `--into` 可以存到别处。会去掉各家供应商的
+`se trajectory import` 在运行 `se` 的机器上先脱敏，再保存智能体的会话记录。在 SuperEvolve 云端沙盒里默认存到 `~/files/trajectories`，托管的智能体从那里读；用 `-o` 可以存到别处。会去掉各家供应商的
 API 密钥和令牌、密码、Cookie、私钥、签名链接、邮箱、中国大陆手机号和身份证号、银行卡号、IPv4 地址、带标签字段里的姓名和地址、家目录里的用户名、内嵌图片，以及你用
 `--words` 给出的词。替换成 `[已脱敏:secret#1]`
 这样带编号的占位符，会话仍然读得懂。
 
 认得的格式（Claude Code、Codex、DSH 和 ATIF）由 `supereval-to-atif` 转换器转成
-[Harbor](https://github.com/harbor-framework/harbor) 的 ATIF，这个转换器预装在 SuperEvolve 的云端沙盒里。`PATH`
-上没有它时，这几种格式会以 `trajectory_converter_missing` 停下；其他 UTF-8 文本脱敏后原样保存。规则在 [`rules.json`](src/superevolve_redaction/rules.json)，用 [RE2](https://github.com/google/re2)
+[Harbor](https://github.com/harbor-framework/harbor) 的 ATIF，这个转换器预装在 SuperEvolve 的云端沙盒里，转换只能在那里进行：`PATH`
+上没有它的电脑上，这几种格式会以 `trajectory_converter_missing` 停下（退出码 2）；其他 UTF-8 文本脱敏后原样保存。规则在 [`rules.json`](src/superevolve_redaction/rules.json)，用 [RE2](https://github.com/google/re2)
 执行，匹配耗时与输入长度成线性关系。
 
 ## ⚙️ 配置
@@ -166,13 +184,17 @@ API 密钥和令牌、密码、Cookie、私钥、签名链接、邮箱、中国�
 | 设置 | 参数 | 环境变量 | `se login` 是否保存 |
 | --- | --- | --- | --- |
 | 接入地址 | `--api` | `SE_API` | 是 |
-| 单个服务的地址 | `se login --service 名字=地址` | `SE_EVAL_API`、`SE_AUTOBENCH_API`、`SE_MOLT_API`、`SE_SESSIONS_API` | 是 |
-| 密钥 | `se login --key` | `SE_KEY` | 是 |
+| 单个服务的地址 | | `SE_EVAL_API`、`SE_AUTOBENCH_API`、`SE_MOLT_API`、`SE_SESSIONS_API` | 是 |
+| 密钥 | `se login`（浏览器）、`se login --key` | `SE_KEY` | 是 |
 | 工作区 | `--workspace` | `SE_WORKSPACE_ID` | 否，默认用账户的默认工作区 |
 
-参数优先于环境变量，环境变量优先于配置文件。第一次 `se login` 登录的是 SuperEvolve 正式站；其他站点用 `--api` 指定地址，用 `--service` 指定各服务的地址。
+参数优先于环境变量，环境变量优先于配置文件。没有设置地址时，`se login` 登录 SuperEvolve 正式站；其他站点用 `--api` 指定地址（服务地址不同的，再用 `SE_*_API` 环境变量指定）。
 
-**界面语言。** 系统设成中文时 `se` 说中文，其他情况说英文。先看 `LC_ALL`、`LC_MESSAGES`，macOS 再看系统语言，最后看 `LANG`；想强制英文就用 `LC_ALL=en_US.UTF-8 se …`。错误码、退出码和 `--json` 的字段两种语言都一样。颜色、对齐的表格和交互提问只在终端里出现，管道和文件里的输出保持纯文本、版式不变。
+**界面语言。** 系统设成中文时 `se` 说中文，其他情况说英文。先看 `LC_ALL`、`LC_MESSAGES`，macOS 再看系统语言，最后看 `LANG`；想强制英文就用 `LC_ALL=en_US.UTF-8 se …`。错误码、退出码和 `--json` 的字段两种语言都一样。颜色和画线表格只在终端里出现，管道和文件里的输出保持纯文本、版式不变。
+
+## 🏷 版本规则
+
+`se` 遵循[语义化版本](https://semver.org/lang/zh-CN/)。1.0 之前，次版本（0.2 → 0.3）可能改名或删除命令和参数，[更新日志](CHANGELOG.md)会在 **Breaking** 下逐条列出旧写法和新写法；修订版本（0.3.0 → 0.3.1）不会让已有命令行失效。错误码、退出码和 `--json` 字段也只在次版本里变化，同样逐条列出。
 
 ## 🛠 开发
 

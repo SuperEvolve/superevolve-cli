@@ -28,7 +28,7 @@ def bundle_tar(tmp_path, names=("superevolve",)):
 
 def test_install_from_a_directory_into_the_default_targets(tmp_path):
     source = bundle_dir(tmp_path / "agent-packages")
-    ran = se(["skills", "install", "--from", str(source), "--json"], home=tmp_path / "home", env={}, cwd=tmp_path)
+    ran = se(["skill", "install", "--from", str(source), "--json"], home=tmp_path / "home", env={}, cwd=tmp_path)
     assert ran.code == 0, ran.err
     home = tmp_path / "home"
     for directory in (home / ".claude" / "skills", home / ".agents" / "skills"):
@@ -40,15 +40,15 @@ def test_install_from_a_directory_into_the_default_targets(tmp_path):
 
 def test_install_from_a_bundle_checks_its_digest_and_goes_where_the_target_says(tmp_path):
     archive, digest = bundle_tar(tmp_path)
-    ran = se(["skills", "install", "--from", str(archive), "--sha256", digest, "--target", "cursor", "--target", "codex", "--project", "--json"],
+    ran = se(["skill", "install", "--from", str(archive), "--sha256", digest, "--target", "cursor", "--target", "codex", "--project", "--json"],
              home=tmp_path / "home", env={}, cwd=tmp_path / "project")
     assert ran.code == 0, ran.err
     assert (tmp_path / "project" / ".cursor" / "skills" / "superevolve" / "scripts" / "run.sh").is_file()
     assert (tmp_path / "project" / ".agents" / "skills" / "superevolve" / "SKILL.md").is_file()
     assert ran.json()["sha256"] == digest and not (tmp_path / "home").exists()
-    custom = se(["skills", "install", "--from", str(archive), "--target", str(tmp_path / "mine")], home=tmp_path / "home", env={}, cwd=tmp_path)
+    custom = se(["skill", "install", "--from", str(archive), "--target", str(tmp_path / "mine")], home=tmp_path / "home", env={}, cwd=tmp_path)
     assert custom.code == 0 and (tmp_path / "mine" / "superevolve" / "SKILL.md").is_file()
-    wrong = se(["skills", "install", "--from", str(archive), "--sha256", "0" * 64, "--target", str(tmp_path / "other"), "--json"], home=tmp_path, env={}, cwd=tmp_path)
+    wrong = se(["skill", "install", "--from", str(archive), "--sha256", "0" * 64, "--target", str(tmp_path / "other"), "--json"], home=tmp_path, env={}, cwd=tmp_path)
     assert (wrong.code, wrong.error()["code"], (tmp_path / "other").exists()) == (6, "digest_mismatch", False)
 
 
@@ -57,23 +57,23 @@ def test_install_never_overwrites_a_skill_it_did_not_put_there(tmp_path):
     mine = tmp_path / "skills-dir" / "superevolve"
     mine.mkdir(parents=True)
     (mine / "SKILL.md").write_text("my own")
-    ran = se(["skills", "install", "--from", str(source), "--target", str(tmp_path / "skills-dir"), "--json"], home=tmp_path, env={}, cwd=tmp_path)
+    ran = se(["skill", "install", "--from", str(source), "--target", str(tmp_path / "skills-dir"), "--json"], home=tmp_path, env={}, cwd=tmp_path)
     assert (ran.code, ran.error()["code"], (mine / "SKILL.md").read_text()) == (4, "skills_conflict", "my own")
 
 
 def test_update_replaces_what_it_installed_and_drops_skills_the_bundle_no_longer_has(tmp_path):
     target = tmp_path / "skills-dir"
     old = bundle_dir(tmp_path / "v1", ("superevolve", "superevolve-legacy"))
-    assert se(["skills", "install", "--from", str(old), "--target", str(target)], home=tmp_path, env={}, cwd=tmp_path).code == 0
+    assert se(["skill", "install", "--from", str(old), "--target", str(target)], home=tmp_path, env={}, cwd=tmp_path).code == 0
     (target / "unrelated").mkdir()
     new = bundle_dir(tmp_path / "v2")
     (new / "skills" / "superevolve" / "SKILL.md").write_text(SKILL.format(name="superevolve") + "v2\n")
-    ran = se(["skills", "update", "--from", str(new), "--target", str(target), "--json"], home=tmp_path, env={}, cwd=tmp_path)
+    ran = se(["skill", "update", "--from", str(new), "--target", str(target), "--json"], home=tmp_path, env={}, cwd=tmp_path)
     assert ran.code == 0, ran.err
     assert ran.json()["targets"][0]["removed"] == ["superevolve-legacy"]
     assert sorted(path.name for path in target.iterdir()) == [".superevolve-skills.json", "superevolve", "unrelated"]
     assert (target / "superevolve" / "SKILL.md").read_text().endswith("v2\n")
-    nothing = se(["skills", "update", "--from", str(new), "--target", str(tmp_path / "empty"), "--json"], home=tmp_path, env={}, cwd=tmp_path)
+    nothing = se(["skill", "update", "--from", str(new), "--target", str(tmp_path / "empty"), "--json"], home=tmp_path, env={}, cwd=tmp_path)
     assert (nothing.code, nothing.error()["code"]) == (4, "skills_not_installed")
 
 
@@ -106,7 +106,7 @@ def bundle_requests(api):
 def test_without_from_the_channels_version_is_installed_under_the_pointers_digest(tmp_path):
     body, digest, pointer = published(tmp_path)
     api = channel_api(body, digest, pointer)
-    ran = se(["skills", "install", "--json"], home=tmp_path / "home", api=api, cwd=tmp_path)
+    ran = se(["skill", "install", "--json"], home=tmp_path / "home", api=api, cwd=tmp_path)
     assert ran.code == 0, ran.err
     assert [request.url.path for request in api.sent] == ["/v1/packages/agent-packages/prod", f"/v1/packages/agent-packages/bundles/{digest}"]
     for directory in (tmp_path / "home" / ".claude" / "skills", tmp_path / "home" / ".agents" / "skills"):
@@ -114,26 +114,26 @@ def test_without_from_the_channels_version_is_installed_under_the_pointers_diges
         assert (record["source"], record["sha256"], record["channel"], record["skills"]) == ("channel prod", digest, "prod", ["superevolve"])
         assert (directory / "superevolve" / "SKILL.md").is_file() and not (directory / "hosted").exists()
     # update follows the channel the record names.
-    beta = se(["skills", "update", "--channel", "beta", "--json"], home=tmp_path / "home", api=api, cwd=tmp_path)
+    beta = se(["skill", "update", "--channel", "beta", "--json"], home=tmp_path / "home", api=api, cwd=tmp_path)
     assert (beta.code, beta.json()["sha256"], api.sent[-2].url.path) == (0, digest, "/v1/packages/agent-packages/beta")
 
 
 def test_bytes_that_are_not_the_pointers_change_nothing(tmp_path):
     body, digest, pointer = published(tmp_path)
-    ran = se(["skills", "install", "--json"], home=tmp_path / "home", api=channel_api(body, digest, pointer, served=b"swapped bytes"), cwd=tmp_path)
+    ran = se(["skill", "install", "--json"], home=tmp_path / "home", api=channel_api(body, digest, pointer, served=b"swapped bytes"), cwd=tmp_path)
     assert (ran.code, ran.error()["code"], ran.error()["expected"]) == (6, "digest_mismatch", digest)
     assert not (tmp_path / "home" / ".claude").exists()
     nothing = FakeApi({"GET /v1/packages/agent-packages/{channel}": error(404, "channel_not_found")})
-    missing = se(["skills", "install", "--channel", "canary", "--json"], home=tmp_path / "home", api=nothing, cwd=tmp_path)
+    missing = se(["skill", "install", "--channel", "canary", "--json"], home=tmp_path / "home", api=nothing, cwd=tmp_path)
     assert (missing.code, missing.error()["code"]) == (4, "channel_not_found")
-    assert se(["skills", "install", "--channel", "Prod!"], home=tmp_path, api=nothing, cwd=tmp_path).code == 2
+    assert se(["skill", "install", "--channel", "Prod!"], home=tmp_path, api=nothing, cwd=tmp_path).code == 2
 
 
 def test_sync_installs_a_new_version_with_its_whole_package_and_then_does_nothing_until_the_pointer_moves(tmp_path):
     home = tmp_path / "home"
     body, digest, pointer = published(tmp_path, name="v1", hosted="# 小火花 v1\n")
     api = channel_api(body, digest, pointer)
-    sync = ["skills", "sync", "--target", "claude", "--target", "agents", "--package-dir", str(tmp_path / "pkg"), "--json"]
+    sync = ["skill", "sync", "--target", "claude", "--target", "agents", "--package-dir", str(tmp_path / "pkg"), "--json"]
     first = se(sync, home=home, api=api, cwd=tmp_path)
     assert first.code == 0, first.err
     assert (first.json()["changed"], first.json()["sha256"]) == (True, digest)
@@ -168,7 +168,7 @@ def test_sync_on_a_new_sandbox_puts_its_skills_back_beside_the_members_own_in_th
     targets = (home / ".claude" / "skills", home / ".agents" / "skills")
 
     def sync(package_dir, release):
-        return se(["skills", "sync", "--target", "claude", "--target", "agents", "--package-dir", str(package_dir), "--json"],
+        return se(["skill", "sync", "--target", "claude", "--target", "agents", "--package-dir", str(package_dir), "--json"],
                   home=home, api=channel_api(*release), cwd=tmp_path)
 
     v1 = published(tmp_path, name="v1")
@@ -194,10 +194,10 @@ def test_sync_on_a_new_sandbox_puts_its_skills_back_beside_the_members_own_in_th
 
 def test_sync_that_cannot_read_the_pointer_fails_and_changes_nothing(tmp_path):
     down = FakeApi({"GET /v1/packages/agent-packages/{channel}": error(503, "storage_unavailable")})
-    ran = se(["skills", "sync", "--package-dir", str(tmp_path / "pkg"), "--json"], home=tmp_path / "home", api=down, cwd=tmp_path)
+    ran = se(["skill", "sync", "--package-dir", str(tmp_path / "pkg"), "--json"], home=tmp_path / "home", api=down, cwd=tmp_path)
     assert (ran.code, ran.error()["code"]) == (5, "storage_unavailable")
     assert not (tmp_path / "home").exists() and not (tmp_path / "pkg").exists()
-    unconfigured = se(["skills", "sync", "--json"], home=tmp_path / "home", env={}, cwd=tmp_path)
+    unconfigured = se(["skill", "sync", "--json"], home=tmp_path / "home", env={}, cwd=tmp_path)
     assert (unconfigured.code, unconfigured.error()["code"]) == (3, "not_configured")
 
 
@@ -206,13 +206,13 @@ def test_a_bundle_that_is_not_skills_is_refused(tmp_path):
     empty.mkdir()
     bad_name = bundle_dir(tmp_path / "bad", ("Bad_Name",))
     for source in (empty, bad_name):
-        ran = se(["skills", "install", "--from", str(source), "--target", str(tmp_path / "t"), "--json"], home=tmp_path, env={}, cwd=tmp_path)
+        ran = se(["skill", "install", "--from", str(source), "--target", str(tmp_path / "t"), "--json"], home=tmp_path, env={}, cwd=tmp_path)
         assert (ran.code, ran.error()["code"]) == (2, "skills_bundle_invalid")
     escape = tmp_path / "escape.tar.gz"
     with tarfile.open(escape, "w:gz") as packed:
         info = tarfile.TarInfo("../outside.txt")
         packed.addfile(info)
-    ran = se(["skills", "install", "--from", str(escape), "--target", str(tmp_path / "t"), "--json"], home=tmp_path, env={}, cwd=tmp_path)
+    ran = se(["skill", "install", "--from", str(escape), "--target", str(tmp_path / "t"), "--json"], home=tmp_path, env={}, cwd=tmp_path)
     assert (ran.code, ran.error()["code"], (tmp_path / "outside.txt").exists()) == (2, "skills_bundle_invalid", False)
 
 
@@ -220,18 +220,51 @@ def test_a_conflict_in_any_target_changes_no_target(tmp_path):
     source = bundle_dir(tmp_path / "agent-packages")
     home = tmp_path / "home"
     (home / ".agents" / "skills" / "superevolve").mkdir(parents=True)
-    ran = se(["skills", "install", "--from", str(source), "--json"], home=home, env={}, cwd=tmp_path)
+    ran = se(["skill", "install", "--from", str(source), "--json"], home=home, env={}, cwd=tmp_path)
     assert (ran.code, ran.error()["code"], (home / ".claude").exists()) == (4, "skills_conflict", False)
 
 
 def test_update_finds_every_tools_install_and_refuses_a_record_naming_a_path(tmp_path):
     source = bundle_dir(tmp_path / "agent-packages")
     home = tmp_path / "home"
-    assert se(["skills", "install", "--from", str(source), "--target", "cursor"], home=home, env={}, cwd=tmp_path).code == 0
-    ran = se(["skills", "update", "--from", str(source), "--json"], home=home, env={}, cwd=tmp_path)
+    assert se(["skill", "install", "--from", str(source), "--target", "cursor"], home=home, env={}, cwd=tmp_path).code == 0
+    ran = se(["skill", "update", "--from", str(source), "--json"], home=home, env={}, cwd=tmp_path)
     assert (ran.code, [target["target"] for target in ran.json()["targets"]]) == (0, ["cursor"])
     record = home / ".cursor" / "skills" / ".superevolve-skills.json"
     record.write_text(json.dumps({"skills": ["../precious"], "channel": "prod"}))
     (home / ".cursor" / "precious").mkdir()
-    ran = se(["skills", "update", "--from", str(source), "--json"], home=home, env={}, cwd=tmp_path)
+    ran = se(["skill", "update", "--from", str(source), "--json"], home=home, env={}, cwd=tmp_path)
     assert (ran.code, ran.error()["code"], (home / ".cursor" / "precious").exists()) == (2, "skills_record_invalid", True)
+
+
+def test_list_shows_every_directory_the_skills_are_in_and_uninstall_removes_only_what_se_put_there(tmp_path):
+    home = tmp_path / "home"
+    source = bundle_dir(tmp_path / "agent-packages", ("superevolve", "superevolve-eval"))
+    assert se(["skill", "install", "--from", str(source)], home=home, env={}, cwd=tmp_path).code == 0
+    listed = se(["skill", "list"], home=home, env={}, cwd=tmp_path)
+    assert listed.code == 0, listed.err
+    header, *rows = listed.out.splitlines()
+    assert header.split() == ["Directory", "Skills", "Channel", "sha256", "Installed"]
+    assert [row.split()[:4] for row in rows] == [[str(home / ".claude" / "skills"), "superevolve,", "superevolve-eval", "prod"],
+                                                 [str(home / ".agents" / "skills"), "superevolve,", "superevolve-eval", "prod"]]
+    as_json = se(["skill", "list", "--json"], home=home, env={}, cwd=tmp_path).json()["installed"]
+    assert [(entry["directory"], entry["skills"], entry["sha256"]) for entry in as_json] == [
+        (str(home / ".claude" / "skills"), ["superevolve", "superevolve-eval"], None), (str(home / ".agents" / "skills"), ["superevolve", "superevolve-eval"], None)]
+    # A skill of the member's own beside them stays.
+    (home / ".claude" / "skills" / "mine").mkdir()
+    (home / ".claude" / "skills" / "mine" / "SKILL.md").write_text("my own")
+    removed = se(["skill", "uninstall", "--target", "claude"], home=home, env={}, cwd=tmp_path)
+    assert removed.out == f"Removed superevolve, superevolve-eval from {home / '.claude' / 'skills'}\n"
+    assert sorted(path.name for path in (home / ".claude" / "skills").iterdir()) == ["mine"]
+    assert (home / ".agents" / "skills" / "superevolve" / "SKILL.md").is_file()
+    assert se(["skill", "uninstall", "--json"], home=home, env={}, cwd=tmp_path).json()["removed"] == [
+        {"target": "codex", "directory": str(home / ".agents" / "skills"), "skills": ["superevolve", "superevolve-eval"]}]
+    # Nothing left: both say so and succeed, so an agent can run them again.
+    assert se(["skill", "list"], home=home, env={}, cwd=tmp_path).out == "The SuperEvolve skills are not installed in any of these directories: se skill install\n"
+    again = se(["skill", "uninstall", "--json"], home=home, env={}, cwd=tmp_path)
+    assert (again.code, again.json()) == (0, {"removed": []})
+
+
+def test_sync_keeps_its_package_dir_flag_out_of_the_help(tmp_path):
+    shown = se(["skill", "sync", "--help"], home=tmp_path, env={}).out
+    assert "--package-dir" not in shown and "--channel" in shown

@@ -1,4 +1,4 @@
-"""Importing an agent's trajectory a member brought in (se trajectories import): redacted again with the
+"""Importing an agent's trajectory a member brought in (se trajectory import): redacted again with the
 rule file the browser ran, its format told from what it holds, converted to ATIF by `supereval-to-atif`
 (preinstalled, in an environment of its own, in SuperEvolve's cloud sandboxes) when it is one the
 converter knows, and stored as one directory under the trajectories directory.
@@ -153,7 +153,10 @@ def _convert(request: Request, redactor: Redactor, source: str, staged: Path, co
     convert (exit 1). Anything else it does is `trajectory_converter_failed`, with what it said redacted."""
     found = shutil.which(CONVERTER, path=request.environ.get("PATH"))
     if found is None:
-        raise CliError("trajectory_converter_missing", _("{converter} is not on PATH: a {source} trajectory needs it to become ATIF (SuperEvolve's cloud sandboxes have it preinstalled)").format(converter=CONVERTER, source=source), BUG)
+        # Not a fault of se: the converter (Harbor's, from super-eval) ships only in SuperEvolve's cloud sandboxes.
+        raise CliError("trajectory_converter_missing", _(
+            "turning a {source} trajectory into ATIF is only available in the cloud: run se trajectory import in a SuperEvolve sandbox, "
+            "where {converter} is preinstalled (it is not on this computer's PATH)").format(converter=CONVERTER, source=source), USAGE)
     environ = {name: request.environ[name] for name in _CONVERTER_ENV if name in request.environ}
     try:
         ran = subprocess.run([found, source, str(staged), str(converted)], capture_output=True, text=True, encoding="utf-8", errors="replace", env=environ, check=False)

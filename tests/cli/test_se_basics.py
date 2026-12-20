@@ -13,7 +13,7 @@ from superevolve.cli import main
 def test_a_wrong_command_line_is_a_usage_error_as_json(tmp_path):
     ran = se(["--json", "bogus"], home=tmp_path)
     assert (ran.code, ran.out, ran.error()["code"], ran.error()["request_id"]) == (2, "", "usage", None)
-    ran = se(["run", "bench", "-t", "nop", "--agent", "dsh", "--json"], home=tmp_path)
+    ran = se(["eval", "run", "bench", "-t", "nop", "--driver", "dsh", "--json"], home=tmp_path)
     assert (ran.code, ran.error()["code"]) == (2, "usage")
     ran = se(["--json"], home=tmp_path)
     assert (ran.code, ran.error()["code"]) == (2, "usage")
@@ -46,17 +46,17 @@ def test_each_kind_of_failure_has_its_exit_code_and_a_json_error(tmp_path):
         (httpx.Response(422, text="Unprocessable"), 4, "http_422"),
     ]
     for answer, code, name in cases:
-        ran = se(["status", "evr_1", "--json"], home=tmp_path, api=FakeApi({"GET /v1/eval-runs/{id}": answer}))
+        ran = se(["eval", "status", "evr_1", "--json"], home=tmp_path, api=FakeApi({"GET /v1/eval-runs/{id}": answer}))
         assert (ran.code, ran.out, ran.error()["code"]) == (code, "", name), ran.err
-    engine = se(["status", "evr_1", "--json"], home=tmp_path, api=FakeApi({"GET /v1/eval-runs/{id}": httpx.Response(422, text="Unprocessable")}))
+    engine = se(["eval", "status", "evr_1", "--json"], home=tmp_path, api=FakeApi({"GET /v1/eval-runs/{id}": httpx.Response(422, text="Unprocessable")}))
     assert engine.error()["message"] == "HTTP 422: Unprocessable"
-    refused = se(["status", "evr_1", "--json"], home=tmp_path, api=FakeApi({"GET /v1/eval-runs/{id}": error(404, "run_not_found")}))
+    refused = se(["eval", "status", "evr_1", "--json"], home=tmp_path, api=FakeApi({"GET /v1/eval-runs/{id}": error(404, "run_not_found")}))
     assert refused.error()["request_id"] == "req_" + "0" * 32
 
     def down(request):
         raise httpx.ConnectError("refused")
 
-    ran = se(["status", "evr_1", "--json"], home=tmp_path, api=FakeApi({"GET /v1/eval-runs/{id}": down}))
+    ran = se(["eval", "status", "evr_1", "--json"], home=tmp_path, api=FakeApi({"GET /v1/eval-runs/{id}": down}))
     assert (ran.code, ran.error()["code"]) == (5, "connection_failed")
 
 
@@ -99,7 +99,7 @@ def test_the_environment_wins_over_the_file_and_the_flag_over_both(tmp_path):
     assert from_env.json()["services"] == {"eval": "https://eval.env.test"}
     assert all(secret not in ran.out + ran.err for ran in (file_only, from_env, from_flag) for secret in ("sk-file", "sk-env"))
     human = se(["whoami"], home=tmp_path, api=api, env={})
-    assert "Account  Acme (acme, acct_1)" in human.out and "sk-file" not in human.out
+    assert "Account  Acme\n" in human.out and "acme" not in human.out and "acct_1" not in human.out and "sk-file" not in human.out
 
 
 def test_a_config_that_cannot_be_read_says_where(tmp_path):
@@ -119,18 +119,18 @@ def test_a_config_that_cannot_be_read_says_where(tmp_path):
 def test_a_key_in_an_error_is_never_printed(tmp_path):
     leaky = FakeApi({"GET /v1/eval-runs/{id}": error(400, "invalid_request", f"bad header Authorization: Bearer {KEY} and key {KEY}")})
     for flags in (["--json"], []):
-        ran = se(["status", "evr_1", *flags], home=tmp_path, api=leaky)
+        ran = se(["eval", "status", "evr_1", *flags], home=tmp_path, api=leaky)
         assert KEY not in ran.err and "***" in ran.err
 
 
 def test_a_wrong_flag_value_is_a_usage_error_and_groups_take_the_global_flags(tmp_path):
     api = FakeApi({"GET /v1/datasets": {"datasets": [], "used_bytes": 0}})
-    for argv in (["whoami", "--api", "ftp://x"], ["login", "--key", "k", "--service", "eval=nowhere"], ["run", "bench", "--limit", "0"],
-                 ["run", "bench", "-n", "-1"], ["evolve", "start", "--scenario", "s"], ["evolve", "start", "--scenario", "s", "--effort", "fast", "--max-proposals", "0"], ["evolve", "start", "--scenario", "s", "--effort", "fast", "--max-trials", "0"]):
+    for argv in (["whoami", "--api", "ftp://x"], ["login", "--key", "k", "--service", "eval=nowhere"], ["eval", "run", "bench", "--limit", "0"],
+                 ["eval", "run", "bench", "-n", "-1"], ["evolve", "start", "--scenario", "s"], ["evolve", "start", "--scenario", "s", "--effort", "fast", "--max-proposals", "0"], ["evolve", "start", "--scenario", "s", "--effort", "fast", "--max-trials", "0"]):
         ran = se([*argv, "--json"], home=tmp_path, api=api)
         assert (ran.code, ran.error()["code"]) == (2, "usage"), argv
     assert api.sent == []
-    grouped = se(["dataset", "--json", "list"], home=tmp_path, api=api)
+    grouped = se(["benchmark", "--json", "versions"], home=tmp_path, api=api)
     assert (grouped.code, grouped.json()) == (0, {"datasets": [], "used_bytes": 0})
 
 

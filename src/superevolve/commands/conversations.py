@@ -21,7 +21,9 @@ from ..output import Result
 
 
 def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentParser) -> None:
-    parser = subcommands.add_parser("conversations", parents=[common], help=_("list the hosted agent's conversations in this sandbox: directory, when the last turn began, title"))
+    # For the hosted agent's own sandbox: without help, argparse leaves it out of se --help.
+    parser = subcommands.add_parser("conversations", parents=[common], description=_(
+        "Lists the hosted agent's conversations in this sandbox: directory, when the last turn began, title."))
     parser.set_defaults(handler=conversations_command)
 
 

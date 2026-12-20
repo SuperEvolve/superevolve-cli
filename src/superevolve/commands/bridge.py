@@ -22,8 +22,10 @@ from . import positive
 
 
 def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentParser) -> None:
-    root = subcommands.add_parser("bridge", parents=[common], help=_("manage bridges to models on this computer, for cloud OpenCode runs and evolutions to reuse"))
-    commands = root.add_subparsers(dest="action", required=True)
+    root = subcommands.add_parser("bridge", parents=[common], help=_("manage bridges to models on this computer, for cloud OpenCode runs and evolutions to reuse"), description=_(
+        "A bridge connects a model on this computer to the cloud. se bridge list asks the cloud which bridged models are online in the workspace "
+        "(from any computer); se bridge status and stop look only at the bridges started on this computer."))
+    commands = root.add_subparsers(dest="action", metavar=_("<action>"), required=True)
     start = commands.add_parser("start", parents=[common], help=_("start a standalone bridge on this computer"))
     start.add_argument("--model", required=True, help=_("the model id the local server or the provider actually accepts"))
     start.add_argument("--base-url", required=True, help=_("the OpenAI-compatible base URL, e.g. http://127.0.0.1:11434/v1; used only on this computer"))
@@ -31,9 +33,9 @@ def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentP
     start.add_argument("--member-key-env", help=_("an environment variable that holds a member API key of this account, so the web console and the hosted agent can use this bridge too"))
     start.add_argument("--concurrency", type=positive, default=1, help=_("the most model requests this bridge handles at once; default 1"))
     start.set_defaults(handler=start_command)
-    listing = commands.add_parser("list", parents=[common], help=_("list the online models this key can reuse in the current workspace"))
+    listing = commands.add_parser("list", parents=[common], help=_("in the cloud: the bridged models online in the current workspace, from any computer, that this key can reuse"))
     listing.set_defaults(handler=list_command)
-    for verb, help_text in (("status", _("show the bridges on this computer")), ("stop", _("stop a bridge"))):
+    for verb, help_text in (("status", _("on this computer: the bridges started here and their state")), ("stop", _("on this computer: stop a bridge started here"))):
         cmd = commands.add_parser(verb, parents=[common], help=help_text)
         cmd.add_argument("--model", required=verb == "stop")
         cmd.set_defaults(handler=status_command)
@@ -42,8 +44,11 @@ def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentP
 async def list_command(context: Context, args: argparse.Namespace) -> Result:
     async with context.client() as client:
         result = await client.get("/v1/models/bridges")
-    lines = [row["id"] for row in result["models"]]
-    return Result(data=result, lines=lines or [_("No bridged models are online in this workspace")], brief=str(len(lines)))
+    rows = [[row["id"], row["model"]] for row in result["models"]]
+    if not rows:
+        return Result(data=result, lines=[_("No bridged models are online in this workspace")], brief="0")
+    table = Table(headers=[_("Online in the workspace (-m)"), _("Model")], rows=rows)
+    return Result(data=result, table=table, brief=str(len(rows)))
 
 
 def check_config(name: str, read) -> None:
@@ -208,6 +213,6 @@ async def status_command(context: Context, args: argparse.Namespace) -> Result:
             rows.append(status)
     if not rows:
         return Result(data={"bridges": rows}, lines=[_("No bridges on this computer")], brief="0")
-    table = Table(headers=[_("Model"), _("State"), _("Workspace"), _("Error")],
+    table = Table(headers=[_("Bridge on this computer"), _("State"), _("Workspace"), _("Error")],
                   rows=[[r["model"], r["state"], r.get("workspace_id", ""), r.get("error", "")] for r in rows])
     return Result(data={"bridges": rows}, table=table, brief=str(len(rows)))

@@ -1,4 +1,4 @@
-"""se artifacts, se download: the files a run's trials left (not for a held-out split)."""
+"""se eval artifacts, se eval download: the files a run's trials left (not for a held-out split)."""
 
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentP
     artifacts.set_defaults(handler=artifacts_command)
     download = subcommands.add_parser("download", parents=[common], help=_("download the files every trial left to this computer"))
     download.add_argument("run_id")
-    download.add_argument("-o", "--out", help=_("the directory to download into; defaults to ./<run id>"))
+    download.add_argument("-o", "--output", help=_("the directory to download into; defaults to ./<run id>"))
     download.set_defaults(handler=download_command)
 
 
@@ -45,7 +45,7 @@ def find_trial(trials: list[models.EvalTrial], wanted: str, run_id: str) -> mode
         message = _("task {task} ran {count} times in run {run}; give the trial id of one of them: {trials}").format(
             task=wanted, count=len(of_task), run=run_id, trials=_(", ").join(trial.trial_id for trial in of_task))
         raise CliError("trial_ambiguous", message, REFUSED)
-    raise CliError("trial_not_found", _("run {run} has no trial or task {wanted} (se trials {run} lists them all)").format(run=run_id, wanted=wanted), REFUSED)
+    raise CliError("trial_not_found", _("run {run} has no trial or task {wanted} (se eval trials {run} lists them all)").format(run=run_id, wanted=wanted), REFUSED)
 
 
 def safe_relative(path: str) -> PurePosixPath:
@@ -83,7 +83,7 @@ async def artifacts_command(context: Context, args: argparse.Namespace) -> Resul
 
 
 async def download_command(context: Context, args: argparse.Namespace) -> Result:
-    out = context.path(args.out or args.run_id)
+    out = context.path(args.output or args.run_id)
     written = 0
     total = 0
     skipped: list[dict[str, str]] = []

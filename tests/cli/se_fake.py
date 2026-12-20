@@ -85,16 +85,41 @@ class Ran:
         return json.loads(self.out)
 
     def error(self) -> dict[str, Any]:
-        return json.loads(self.err)["error"]
+        """The error of a --json run: the last line on stderr (notices come before it)."""
+        return json.loads(self.err.splitlines()[-1])["error"]
+
+    def notices(self) -> list[dict[str, Any]]:
+        """The notices of a --json run, in order."""
+        lines = [json.loads(line) for line in self.err.splitlines() if line.startswith('{"notice"')]
+        return [line["notice"] for line in lines]
 
 
-def se(argv: list[str], *, home: Path, api: FakeApi | None = None, env: dict[str, str] | None = None, cwd: Path | None = None, stdin: str = "") -> Ran:
+class Waits:
+    """What `se` was told to wait (seconds, in order) and which pages it opened in a browser; it waits
+    for nothing and opens nothing."""
+
+    def __init__(self, opens: bool = True) -> None:
+        self.slept: list[float] = []
+        self.opened: list[str] = []
+        self.opens = opens
+
+    async def sleep(self, seconds: float) -> None:
+        self.slept.append(seconds)
+
+    def browser(self, url: str) -> bool:
+        self.opened.append(url)
+        return self.opens
+
+
+def se(argv: list[str], *, home: Path, api: FakeApi | None = None, env: dict[str, str] | None = None, cwd: Path | None = None, stdin: str = "",
+       waits: Waits | None = None) -> Ran:
     """Runs `se` with a home of its own, the fake API, and SE_API/SE_KEY set unless `env` says otherwise."""
     stdout = io.TextIOWrapper(io.BytesIO(), encoding="utf-8")
     stderr = io.StringIO()
     environ = {"SE_API": API, "SE_KEY": KEY} if env is None else env
+    waits = waits or Waits()
     code = main(argv, environ=environ, home=home, cwd=cwd or home, stdin=io.StringIO(stdin), stdout=stdout, stderr=stderr,
-                transport=(api or FakeApi()).transport(), poll=0.001, retry=QUICK_RETRY, patience=QUICK_PATIENCE)
+                transport=(api or FakeApi()).transport(), poll=0.001, retry=QUICK_RETRY, patience=QUICK_PATIENCE, browser=waits.browser, sleep=waits.sleep)
     stdout.flush()
     raw = stdout.buffer.getvalue()
     return Ran(code, raw.decode("utf-8", errors="replace"), stderr.getvalue(), raw)

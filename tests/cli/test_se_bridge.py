@@ -23,7 +23,7 @@ def test_endpoint_and_key_are_local_only(tmp_path, url):
 
 def test_only_the_model_reference_reaches_the_platform(tmp_path):
     api = FakeApi({"POST /v1/eval-runs": eval_run()})
-    result = se(["run", "bench", "-s", "train", "--model", "bridge/team/qwen:8b", "--harness", "support@v2",
+    result = se(["eval", "run", "bench", "-s", "train", "--model", "bridge/team/qwen:8b", "--agent", "support@v2",
                  "--no-wait", "--json"], home=tmp_path, api=api)
     assert result.code == 0, result.err
     body, = api.bodies("POST", "/v1/eval-runs")
@@ -42,7 +42,7 @@ def test_bridge_rejects_private_provider_configuration_before_upload(tmp_path, f
     folder.mkdir()
     (folder / filename).write_text(content)
     api = FakeApi()
-    result = se(["run", "bench", "--model", "bridge/test", "--harness", str(folder), "--no-wait", "--json"], home=tmp_path, api=api)
+    result = se(["eval", "run", "bench", "--model", "bridge/test", "--agent", str(folder), "--no-wait", "--json"], home=tmp_path, api=api)
     assert result.code == 2 and not api.sent
     assert "sensitive" not in result.err
 

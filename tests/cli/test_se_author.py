@@ -10,7 +10,7 @@ import httpx
 from se_fake import FakeApi, dropped, error, se
 
 JOB = "job-" + "1" * 32
-START = ["benchmark", "start", "--driver", "codex", "--model", "model-a", "--title", "CSV", "--requirements", "加法"]
+START = ["benchmark", "author", "start", "--driver", "codex", "--model", "model-a", "--title", "CSV", "--requirements", "加法"]
 AGENT = "https://author.test"
 ENV = {"SE_API": "https://platform.test", "SE_AUTOBENCH_API": AGENT, "SE_EVAL_API": "https://eval.test",
        "SE_KEY": "member-key", "SE_SESSION_ID": "sess_" + "1" * 32}
@@ -61,15 +61,15 @@ def test_delegate_with_material_then_answer_and_comment_on_the_same_task(tmp_pat
         assert ran.code == 0, ran.err
         return ran.json()
     created = run(*START, "--name", "csv-add", "--file", "orders.csv", "--message-id", "create-1",
-                  "--target-agent", "claude", "--target-model", "ark/a", "--target-harness", "support@v2", "--quality-rounds", "3")
+                  "--target-driver", "claude", "--target-model", "ark/a", "--target-agent", "support@v2", "--quality-rounds", "3")
     assert created["job"]["job_id"] == JOB
     assert api.sent[0].content == b"a,b\n\xff,2"
     assert api.sent[0].url.params["filename"] == "orders.csv"
-    status = run("benchmark", "status", JOB)
+    status = run("benchmark", "author", "status", JOB)
     assert status["job"]["lead_feedback"]["questions"] == ["a+b?"]
-    run("benchmark", "answer", JOB, "yes", "--message-id", "reply-1")
-    run("benchmark", "feedback", JOB, "fix", "--task", "csv-5", "--immediate")
-    assert run("benchmark", "cancel", JOB)["job"]["state"] == "cancelled"
+    run("benchmark", "author", "answer", JOB, "yes", "--message-id", "reply-1")
+    run("benchmark", "author", "feedback", JOB, "fix", "--task", "csv-5", "--immediate")
+    assert run("benchmark", "author", "cancel", JOB)["job"]["state"] == "cancelled"
     assert [(r.method, r.url.path) for r in api.sent[1:]] == [
         ("POST", "/v1/jobs"),
         ("GET", f"/v1/jobs/{JOB}"),
@@ -143,12 +143,12 @@ def test_publish_uses_the_authoritative_draft_and_follows_its_upload(tmp_path):
     api = FakeApi({"GET /v1/drafts/{job_id}": {"name": "csv-add"},
                    "POST /v1/drafts/{job_id}/publish": {"state": "processing", "upload_id": "up_1"},
                    "GET /v1/datasets/uploads/{id}": {"state": "ready", "upload_id": "up_1", "result": version}})
-    ran = se(["benchmark", "publish", JOB, "--json"], home=tmp_path, api=api, env=ENV)
+    ran = se(["benchmark", "author", "publish", JOB, "--json"], home=tmp_path, api=api, env=ENV)
     assert ran.code == 0, ran.err
     assert ran.json()["upload"]["result"]["version"] == 2
     assert all(r.url.host == "eval.test" for r in api.sent)
     api.routes["POST /v1/drafts/{job_id}/publish"] = error(409, "dataset_conflict")
-    assert se(["benchmark", "publish", JOB, "--json"], home=tmp_path, api=api, env=ENV).error()["code"] == "dataset_conflict"
+    assert se(["benchmark", "author", "publish", JOB, "--json"], home=tmp_path, api=api, env=ENV).error()["code"] == "dataset_conflict"
 
 
 def archive(content=b"\xff\x00", filename="data.bin"):
@@ -175,7 +175,7 @@ def test_single_draft_round_trip_preserves_bytes_and_only_advances_the_receipted
     blob = archive()
     api = draft_api(blob)
     def run(*args):
-        return se(["benchmark", *args, "--json"], home=tmp_path, api=api, env=ENV)
+        return se(["benchmark", "author", *args, "--json"], home=tmp_path, api=api, env=ENV)
     pulled = run("pull", JOB, "--task", "csv-5")
     assert pulled.code == 0, pulled.err
     assert pulled.json()["tasks"] == ["csv-5"] and len(api.sent) == 2
@@ -199,7 +199,7 @@ def test_single_draft_round_trip_preserves_bytes_and_only_advances_the_receipted
 def test_download_rejects_corrupt_or_unsafe_bytes_before_any_task_is_placed(tmp_path):
     for api, code in ((draft_api(archive(), actual=b"bad"), "digest_mismatch"),
                       (draft_api(archive(filename="../../../../../escape")), "dataset_archive_invalid")):
-        ran = se(["benchmark", "pull", JOB, "--json"], home=tmp_path, api=api, env=ENV)
+        ran = se(["benchmark", "author", "pull", JOB, "--json"], home=tmp_path, api=api, env=ENV)
         assert ran.error()["code"] == code
         assert not (tmp_path / JOB).exists()
 
@@ -214,7 +214,7 @@ def test_a_failed_move_rolls_back_all_tasks_and_receipts(tmp_path, monkeypatch):
             raise OSError(28, "No space left on device")
         return rename(self, target)
     monkeypatch.setattr(Path, "rename", fail)
-    ran = se(["benchmark", "pull", JOB, "--to", "mine", "--json"], home=tmp_path, api=draft_api(archive()), env=ENV)
+    ran = se(["benchmark", "author", "pull", JOB, "-o", "mine", "--json"], home=tmp_path, api=draft_api(archive()), env=ENV)
     assert ran.error()["code"] == "tasks_unplaced"
     assert list(into.iterdir()) == []
 
@@ -239,7 +239,7 @@ def test_restore_submits_only_the_verified_historical_task_with_current_draft_et
     })
 
     def restore():
-        return se(["benchmark", "restore", JOB, "--task", "csv-5", "--from-version", "1", "--json"], home=tmp_path, api=api, env=ENV)
+        return se(["benchmark", "author", "restore", JOB, "--task", "csv-5", "--from-version", "1", "--json"], home=tmp_path, api=api, env=ENV)
 
     done = restore()
     assert done.code == 0, done.err
@@ -251,3 +251,29 @@ def test_restore_submits_only_the_verified_historical_task_with_current_draft_et
     manifest["tasks"][0]["sha256"] = "c" * 64
     assert restore().error()["code"] == "draft_conflict"
     assert len([r for r in api.sent if r.method == "PUT"]) == 1
+
+
+def test_start_with_wait_returns_when_the_job_needs_an_answer_and_status_watch_fails_on_a_failed_job(tmp_path):
+    api = FakeApi({
+        "POST /v1/jobs": job_view("planning"),
+        f"GET /v1/jobs/{JOB}": [job_view("authoring"), job_view("checking"), job_view("input_required")],
+    })
+    started = se([*START, "--wait", "--json"], home=tmp_path, api=api, env=ENV)
+    assert started.code == 0, started.err
+    assert started.json()["job"]["state"] == "input_required"
+    assert [(r.method, r.url.path) for r in api.sent] == [("POST", "/v1/jobs")] + [("GET", f"/v1/jobs/{JOB}")] * 3
+    # Without --wait it returns once the job is started, as before.
+    once = FakeApi({"POST /v1/jobs": job_view("planning")})
+    assert se([*START, "--json"], home=tmp_path, api=once, env=ENV).json()["job"]["state"] == "planning" and len(once.sent) == 1
+    failed = FakeApi({f"GET /v1/jobs/{JOB}": [job_view("authoring"), job_view("failed")]})
+    watched = se(["benchmark", "author", "status", JOB, "--watch", "--json"], home=tmp_path, api=failed, env=ENV)
+    assert (watched.code, watched.json()["job"]["state"]) == (1, "failed")
+    # A job that is already settled is not read again.
+    ready = FakeApi({f"GET /v1/jobs/{JOB}": job_view("ready")})
+    assert se(["benchmark", "author", "status", JOB, "--watch"], home=tmp_path, api=ready, env=ENV).code == 0 and len(ready.sent) == 1
+
+
+def test_a_watch_that_loses_the_service_says_how_to_watch_again(tmp_path):
+    api = FakeApi({f"GET /v1/jobs/{JOB}": [job_view("authoring"), dropped]})
+    lost = se(["benchmark", "author", "status", JOB, "--watch", "--json"], home=tmp_path, api=api, env=ENV)
+    assert (lost.code, lost.error()["code"], lost.error()["resume"]) == (5, "connection_failed", [f"se benchmark author status {JOB} --watch"])

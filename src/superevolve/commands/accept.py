@@ -43,10 +43,12 @@ def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentP
     submit.add_argument("scenario_id")
     submit.add_argument("--request-id", help=_("the id to reuse when retrying the same request, even from another device"))
     submit.add_argument("--snapshot", help=_("the version to accept; defaults to the latest"))
+    submit.add_argument("--wait", action="store_true", help=_(
+        "wait until both evaluations end; by default, return once it is submitted"))
     submit.set_defaults(handler=submit_command)
     show = accept.add_parser("show", parents=[common], help=_("show an acceptance: both versions' scores on test and the delta"))
     show.add_argument("acceptance_id")
-    show.add_argument("--wait", action="store_true", help=_("wait until the evaluations end (the state is no longer evaluating)"))
+    show.add_argument("--watch", action="store_true", help=_("keep refreshing until the evaluations end; exits 1 when they fail or the version is rejected"))
     show.set_defaults(handler=show_command)
     listing = accept.add_parser("list", parents=[common], help=_("list a scenario's acceptances, newest first"))
     listing.add_argument("scenario_id")
@@ -61,7 +63,7 @@ def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentP
     reject.set_defaults(handler=reject_command)
     download = accept.add_parser("download", parents=[common], help=_("download an approved new version's candidate bundle and check its sha256"))
     download.add_argument("acceptance_id")
-    download.add_argument("-o", "--out", help=_("the file to write; defaults to ./<acceptance id>.tar.gz"))
+    download.add_argument("-o", "--output", help=_("the file to write; defaults to ./<acceptance id>.tar.gz"))
     download.set_defaults(handler=download_command)
     register_install(accept, common)
 
@@ -74,7 +76,7 @@ def key_refused(context: Context, error: ApiError, path: str, act: str) -> Excep
         return from_api(error)
     console = context.settings.console
     url = f"{console}{path}" if console else None
-    where = url or _("{path} (no console address is set: se login --console <address>)").format(path=path)
+    where = url or _("{path} (no console address is set: set SE_CONSOLE to the website's address)").format(path=path)
     hint = _("this key has no permission to approve versions, so it cannot {act}. Do it in the console ({where}), "
              "or here with an account API key that has version approval turned on.").format(act=act, where=where)
     return from_api(error, hint=hint, console_path=path, console_url=url)
@@ -95,11 +97,11 @@ def lines_of(acceptance: models.Acceptance) -> list[str]:
     if isinstance(acceptance.note, str):
         lines.append(_("  Note: {note}").format(note=acceptance.note))
     if acceptance.harness_save is not None:
-        lines.append(_("  Harness: {state}").format(state=saved_as(acceptance.harness_save)))
+        lines.append(_("  Agent: {state}").format(state=saved_as(acceptance.harness_save)))
     return lines
 
 
-# A scenario started from a named harness: once approved, molt saves this version as the harness's
+# A scenario started from a named agent: once approved, molt saves this version as the agent's
 # next version (molt sets the state; one not recognized is shown as it is).
 def saved_as(save: models.AcceptanceHarnessSaveType1) -> str:
     code = save.code if isinstance(save.code, str) else None
@@ -129,22 +131,28 @@ async def submit_command(context: Context, args: argparse.Namespace) -> Result:
             json=body,
             model=models.Acceptance,
         )
+        if args.wait:
+            return await _watch(context, client, acceptance.acceptance_id)
     result = shown(acceptance)
-    result.lines.append(_("Wait for both evaluations: se evolve accept show {id} --wait").format(id=acceptance.acceptance_id))
+    result.lines.append(_("Wait for both evaluations: se evolve accept show {id} --watch").format(id=acceptance.acceptance_id))
     return result
+
+
+async def _watch(context: Context, client: Client, acceptance_id: str) -> Result:
+    context.out.progress(_("Waiting for both versions of acceptance {id} to finish on the held-out split…").format(id=acceptance_id))
+    resume = f"se evolve accept show {acceptance_id} --watch"
+    hint = _("acceptance {id} goes on evaluating in the cloud; this computer stopped waiting before it ended. Wait again: {resume}").format(
+        id=acceptance_id, resume=resume)
+    with while_waiting(hint, acceptance_id=acceptance_id, resume=[resume]):
+        acceptance = await wait_for_acceptance(client, acceptance_id, interval=context.poll, patience=context.patience)
+    return shown(acceptance, FAILED if acceptance.state in ("failed", "rejected") else 0)
 
 
 async def show_command(context: Context, args: argparse.Namespace) -> Result:
     async with context.client() as client:
-        if not args.wait:
-            return shown(await _read(client, args.acceptance_id))
-        context.out.progress(_("Waiting for both versions of acceptance {id} to finish on the held-out split…").format(id=args.acceptance_id))
-        resume = f"se evolve accept show {args.acceptance_id} --wait"
-        hint = _("acceptance {id} goes on evaluating in the cloud; this computer stopped waiting before it ended. Wait again: {resume}").format(
-            id=args.acceptance_id, resume=resume)
-        with while_waiting(hint, acceptance_id=args.acceptance_id, resume=[resume]):
-            acceptance = await wait_for_acceptance(client, args.acceptance_id, interval=context.poll, patience=context.patience)
-    return shown(acceptance, FAILED if acceptance.state in ("failed", "rejected") else 0)
+        if args.watch:
+            return await _watch(context, client, args.acceptance_id)
+        return shown(await _read(client, args.acceptance_id))
 
 
 async def list_command(context: Context, args: argparse.Namespace) -> Result:
@@ -178,7 +186,7 @@ async def reject_command(context: Context, args: argparse.Namespace) -> Result:
 
 
 async def download_command(context: Context, args: argparse.Namespace) -> Result:
-    out = context.path(args.out or f"{args.acceptance_id}.tar.gz")
+    out = context.path(args.output or f"{args.acceptance_id}.tar.gz")
     if out.is_dir() or not out.parent.is_dir():
         raise invalid_input(_("cannot write {path}: it is a directory, or its directory does not exist").format(path=out))
     async with context.client() as client:

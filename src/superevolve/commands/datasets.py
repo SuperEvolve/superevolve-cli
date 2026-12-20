@@ -1,4 +1,4 @@
-"""se dataset push|pull|list|show|rm|import|sync, se bench, se runtimes: benchmarks, their versions and splits."""
+"""se benchmark push|pull|import|sync|rm, and the uploaded benchmarks `se benchmark versions` lists without a name."""
 
 from __future__ import annotations
 
@@ -17,11 +17,27 @@ from superevolve_sdk import UploadProgress, download_dataset, models, upload_dat
 
 from .. import text
 from ..context import Context, packed, write_whole
-from ..errors import FAILED, INTEGRITY, REFUSED, UNAVAILABLE, USAGE, CliError, invalid_input, usage, while_waiting
+from ..errors import (
+    FAILED,
+    INTEGRITY,
+    REFUSED,
+    UNAVAILABLE,
+    USAGE,
+    CliError,
+    invalid_input,
+    usage,
+    while_waiting,
+)
 from ..i18n import _, ngettext
 from ..output import Result, Table
 from .check import Checked, advice, await_check, package_tasks, run_check
-from .dataset_git import benchmark_dir, import_source, parse_git_source, read_benchmark_toml, shallow_checkout
+from .dataset_git import (
+    benchmark_dir,
+    import_source,
+    parse_git_source,
+    read_benchmark_toml,
+    shallow_checkout,
+)
 
 # BeginDatasetUploadRequest.name in the contract.
 DATASET_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{1,62}$")
@@ -33,74 +49,56 @@ DATASET_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{1,62}$")
 BASE_FILE = Path(".superevolve") / "dataset.json"
 
 
-def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentParser) -> None:
-    dataset = subcommands.add_parser("dataset", parents=[common], help=_("upload, list and delete your benchmarks")).add_subparsers(dest="action", metavar=_("<action>"), required=True)
-    push = dataset.add_parser("push", parents=[common], help=_("upload a benchmark directory as a new version (run it again to resume); a pulled directory registers only while the version it came from is still the latest, and changed tasks are checked in the cloud first"))
+def register(actions: argparse._SubParsersAction, common: argparse.ArgumentParser) -> None:
+    """se benchmark push, pull, import, sync and rm."""
+    push = actions.add_parser("push", parents=[common], help=_("upload a benchmark directory as a new version (run it again to resume); a pulled directory registers only while the version it came from is still the latest, and changed tasks are checked in the cloud first"))
     push.add_argument("directory", help=_("the benchmark directory: one subdirectory per task, optionally with splits.json"))
     push.add_argument("--name", help=_("the benchmark's name; defaults to the directory's name (lowercase letters, digits, hyphens), or for a pulled directory the benchmark it came from"))
     push.add_argument("--description", help=_("a one-line description"))
     push.add_argument("--runtime", help=_("the sandbox runtime this benchmark's tasks use by default (see se runtimes)"))
-    push.add_argument("--auto-split", metavar="SPLIT=RATIO,...", help=_("without splits.json, split by these ratios, e.g. train=0.6,dev=0.2,test=0.2"))
-    push.add_argument("--stratify", metavar="FIELD,...", help=_("task.toml [metadata] fields to stratify by, comma-separated (with --auto-split)"))
-    push.add_argument("--seed", type=int, help=_("the random seed for splitting (with --auto-split; the service picks one by default)"))
-    push.add_argument("--version", dest="version_tag", help=_("an immutable version tag (e.g. v0.1, v0.2-smoke, v1.0); counts up by itself when left out"))
-    push.add_argument("-m", "--message", dest="commit_message", default="", help=_("what changed in this version"))
+    _split_flags(push, _("without splits.json, split by these ratios, e.g. train=0.6,dev=0.2,test=0.2 (train=1 keeps every task in train)"))
+    _version_flags(push)
     push.set_defaults(handler=push_command)
-    pull = dataset.add_parser("pull", parents=[common], help=_("download a version's tasks, splits and version record"))
+    pull = actions.add_parser("pull", parents=[common], help=_("download a version's tasks, splits and version record"))
     pull.add_argument("name")
     pull.add_argument("--version", help=_("a version number or tag (e.g. v0.1, 2); defaults to the latest"))
-    pull.add_argument("--to", help=_("the directory to put it in; defaults to ./<benchmark>, and must not exist or be empty"))
+    pull.add_argument("-o", "--output", help=_("the directory to put it in; defaults to ./<benchmark>, and must not exist or be empty"))
     pull.set_defaults(handler=pull_command)
-    listing = dataset.add_parser("list", parents=[common], help=_("the benchmarks you uploaded, their versions and the space used"))
-    listing.set_defaults(handler=list_command)
-    show = dataset.add_parser("show", parents=[common], help=_("every version of one benchmark"))
-    show.add_argument("name")
-    show.set_defaults(handler=show_command)
-    remove = dataset.add_parser("rm", parents=[common], help=_("delete one version for good, or without --version the whole benchmark"))
-    remove.add_argument("name")
-    remove.add_argument("--version", help=_("a version number, or latest for the latest version only"))
-    remove.add_argument("--yes", action="store_true", help=_("accepted as before; se never asks for confirmation"))
-    remove.set_defaults(handler=remove_command)
-    imp = dataset.add_parser("import", parents=[common], help=_("import a benchmark from a GitHub repository (public or private) or a local Git repository, recording the commit it came from"))
+    imp = actions.add_parser("import", parents=[common], help=_("import a benchmark from a GitHub repository (public or private) or a local Git repository, recording the commit it came from"))
     imp.add_argument("source", help=_("a GitHub URL (/tree/<ref>/<subpath> works too), git@github.com:owner/repo, owner/repo or a local Git path"))
     imp.add_argument("--ref", help=_("a branch, tag or 40-character commit; defaults to the repository's default branch"))
     imp.add_argument("--subpath", help=_("the benchmark's directory inside the repository; defaults to its root"))
     imp.add_argument("--name", help=_("the benchmark's name; defaults to the id in benchmark.toml, else the directory's or repository's name"))
     imp.add_argument("--description", help=_("a one-line description; defaults to the one in benchmark.toml"))
     imp.add_argument("--runtime", help=_("the sandbox runtime this benchmark's tasks use by default (see se runtimes)"))
-    imp.add_argument("--auto-split", metavar="SPLIT=RATIO,...", help=_("without splits.json, split by these ratios, e.g. train=0.6,dev=0.2,test=0.2"))
-    imp.add_argument("--stratify", metavar="FIELD,...", help=_("task.toml [metadata] fields to stratify by, comma-separated (with --auto-split)"))
-    imp.add_argument("--seed", type=int, help=_("the random seed for splitting (with --auto-split; the service picks one by default)"))
-    imp.add_argument("--version", dest="version_tag", help=_("an immutable version tag (e.g. v0.1, v0.2-smoke, v1.0); counts up by itself when left out"))
-    imp.add_argument("-m", "--message", dest="commit_message", default="", help=_("what changed in this version"))
+    _split_flags(imp, _("without splits.json, split by these ratios, e.g. train=0.6,dev=0.2,test=0.2 (train=1 keeps every task in train)"))
+    _version_flags(imp)
     imp.set_defaults(handler=import_command)
-    sync = dataset.add_parser("sync", parents=[common], help=_("check the upstream Git repository of an imported benchmark, and register a new version when it has a new commit"))
+    sync = actions.add_parser("sync", parents=[common], help=_("check the upstream Git repository of an imported benchmark, and register a new version when it has a new commit"))
     sync.add_argument("name", help=_("the name of a benchmark imported into this workspace"))
     sync.add_argument("--ref", help=_("the upstream branch or tag; defaults to the source_ref recorded at import"))
     # The service answers the runtime with the benchmark but not the ratios it was split by: a benchmark
     # split by ratios is synced only with them given again (_refuse_lost_ratios).
-    sync.add_argument("--auto-split", metavar="SPLIT=RATIO,...", help=_("without splits.json, split new tasks by these ratios; give the ones the benchmark was split by, which the service does not return"))
-    sync.add_argument("--stratify", metavar="FIELD,...", help=_("task.toml [metadata] fields to stratify by, comma-separated (with --auto-split)"))
-    sync.add_argument("--seed", type=int, help=_("the random seed for splitting (with --auto-split; the service picks one by default)"))
-    sync.add_argument("--version", dest="version_tag", help=_("an immutable version tag (e.g. v0.1, v0.2-smoke, v1.0); counts up by itself when left out"))
-    sync.add_argument("-m", "--message", dest="commit_message", default="", help=_("what changed in this version"))
+    _split_flags(sync, _("without splits.json, split new tasks by these ratios; give the ones the benchmark was split by, which the service does not return"))
+    _version_flags(sync)
     sync.set_defaults(handler=sync_command)
+    remove = actions.add_parser("rm", parents=[common], help=_("delete one version for good (--version), or the whole benchmark (--all)"))
+    remove.add_argument("name")
+    which = remove.add_mutually_exclusive_group()
+    which.add_argument("--version", help=_("a version number, or latest for the latest version only"))
+    which.add_argument("--all", action="store_true", help=_("delete every version of the benchmark"))
+    remove.set_defaults(handler=remove_command)
 
-    bench = subcommands.add_parser("bench", parents=[common], help=_("list the benchmarks you can use, their tasks and task details (--json / --jsonl give the full records)"))
-    bench.add_argument("name", nargs="?", help=_("a benchmark name or version id; leave it out to list every benchmark you can use"))
-    bench.add_argument("-s", "--split", help=_("only this split; with --tasks/--metadata, leave it out for every split you can see"))
-    bench.add_argument("--tasks", action="store_true", help=_("list the benchmark's tasks (--split is optional)"))
-    bench.add_argument("--metadata", action="store_true", help=_("list tasks with their full task.toml [metadata] (implies --tasks)"))
-    bench.add_argument("--task", dest="task_id", metavar="TASK_ID", help=_("show one task in full (instruction.md, metadata, files and version)"))
-    bench.add_argument("--jsonl", action="store_true", help=_("print one full JSON object per line, ready to pipe into jq or rg"))
-    bench.add_argument("--version", help=_("a version number or tag; defaults to the latest"))
-    bench.set_defaults(handler=bench_command)
-    envs = subcommands.add_parser("environments", parents=[common], help=_("the environment versions, packages and drivers this workspace can use"))
-    envs.set_defaults(handler=environments_command)
-    runtimes = subcommands.add_parser("runtimes", parents=[common], help=_("the sandbox runtimes benchmarks and tasks can use"))
-    runtimes.set_defaults(handler=runtimes_command)
-    models_cmd = subcommands.add_parser("models", parents=[common], help=_("the priced models the platform's model gateway offers now (provider/model)"))
-    models_cmd.set_defaults(handler=models_command)
+
+def _split_flags(parser: argparse.ArgumentParser, ratios: str) -> None:
+    parser.add_argument("--auto-split", metavar="SPLIT=RATIO,...", help=ratios)
+    parser.add_argument("--stratify", metavar="FIELD,...", help=_("task.toml [metadata] fields to stratify by, comma-separated (with --auto-split)"))
+    parser.add_argument("--seed", type=int, help=_("the random seed for splitting (with --auto-split; the service picks one by default)"))
+
+
+def _version_flags(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--version", dest="version_tag", help=_("an immutable version tag (e.g. v0.1, v0.2-smoke, v1.0); counts up by itself when left out"))
+    parser.add_argument("-m", "--message", dest="commit_message", default="", help=_("what changed in this version"))
 
 
 def _ratios(value: str) -> dict[str, float]:
@@ -159,9 +157,9 @@ def _base(directory: Path) -> dict[str, Any] | None:
     try:
         base = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as error:
-        raise invalid_input(_("{path} cannot be read: {error}. se dataset pull wrote it: to push back to the benchmark it came from, pull again; to save a new benchmark, delete it and name one with --name").format(path=path, error=error)) from error
+        raise invalid_input(_("{path} cannot be read: {error}. se benchmark pull wrote it: to push back to the benchmark it came from, pull again; to save a new benchmark, delete it and name one with --name").format(path=path, error=error)) from error
     if not isinstance(base, dict):
-        raise invalid_input(_("{path} was not written by se dataset pull: to push back to the benchmark it came from, pull again; to save a new benchmark, delete it and name one with --name").format(path=path))
+        raise invalid_input(_("{path} was not written by se benchmark pull: to push back to the benchmark it came from, pull again; to save a new benchmark, delete it and name one with --name").format(path=path))
     return base
 
 
@@ -176,7 +174,7 @@ def _write_base(directory: Path, name: str, version: int, workspace_id: str) -> 
     try:
         write_whole(path, json.dumps({"name": name, "version": version, "workspace_id": workspace_id}, ensure_ascii=False, indent=2) + "\n")
     except OSError as error:
-        raise CliError("base_unwritten", _("version {version} is registered, but {path} could not be written: {error}. Before the next push, se dataset pull {name} into a new directory and move your changes there").format(version=version, path=path, error=error, name=name), USAGE) from error
+        raise CliError("base_unwritten", _("version {version} is registered, but {path} could not be written: {error}. Before the next push, se benchmark pull {name} into a new directory and move your changes there").format(version=version, path=path, error=error, name=name), USAGE) from error
 
 
 async def push_command(context: Context, args: argparse.Namespace) -> Result:
@@ -190,13 +188,9 @@ async def push_command(context: Context, args: argparse.Namespace) -> Result:
     name = args.name or _field(base, "name") or directory.name
     if not DATASET_NAME.match(name):
         raise invalid_input(_("{name} cannot be a benchmark name: use 2 to 63 lowercase letters, digits and hyphens, and choose another with --name").format(name=name))
-    options = _options(args)
-    version_tag = getattr(args, "version_tag", None)
-    commit_message = (getattr(args, "commit_message", "") or "").strip()
-    if commit_message:
-        options["commit_message"] = commit_message
-    if version_tag:
-        options["version_tag"] = version_tag
+    options = _options(args) | _version_options(args)
+    if base is None:
+        _default_split_notice(context, directory, args)
     started = time.monotonic()
 
     def report(step: UploadProgress) -> None:
@@ -209,7 +203,7 @@ async def push_command(context: Context, args: argparse.Namespace) -> Result:
 
     async def send() -> models.DatasetUpload:
         context.out.progress(_("packing…"))
-        with packed(directory) as package, while_waiting(_("run the same se dataset push again to go on: parts the service has are not sent again, and a check under way is waited for")):
+        with packed(directory) as package, while_waiting(_("run the same se benchmark push again to go on: parts the service has are not sent again, and a check under way is waited for")):
             async with context.client(workspace_id=_field(base, "workspace_id")) as client:
                 return await upload_dataset(client, package, name=name, options=options, on_progress=report, poll_interval=context.poll, patience=context.patience)
 
@@ -251,7 +245,7 @@ async def _upload_checked_out_dir(
             context.out.progress(_("the service is checking and registering it…"))
 
     context.out.progress(_("packing…"))
-    with packed(target) as package, while_waiting(_("run the same se dataset import/sync again to go on: parts the service has are not sent again")):
+    with packed(target) as package, while_waiting(_("run the same se benchmark import/sync again to go on: parts the service has are not sent again")):
         async with context.client() as client:
             return await upload_dataset(
                 client,
@@ -275,6 +269,16 @@ def _source_options(source: models.BenchmarkSource | None, commit: str, display:
     return options
 
 
+def _default_split_notice(context: Context, directory: Path, args: argparse.Namespace) -> None:
+    """Before a directory without splits.json is uploaded without --auto-split: how the service will
+    split it, that the split stays, and how to choose another."""
+    if args.auto_split is None and not (directory / "splits.json").is_file():
+        context.out.notice("default_split", _(
+            "No splits.json and no --auto-split: the service splits the tasks 60/20/20 into train, dev and test, and holds test out "
+            "(it gives scores only). A task keeps its split once it is pushed. To keep every task in train, add --auto-split train=1; "
+            'to choose each task\'s split, write splits.json as {"splits": {"train": [...], "dev": [...]}, "holdout": [...]}'))
+
+
 def _version_options(args: argparse.Namespace) -> dict[str, Any]:
     options: dict[str, Any] = {"version_tag": args.version_tag} if args.version_tag else {}
     message = args.commit_message.strip()
@@ -290,6 +294,7 @@ async def import_command(context: Context, args: argparse.Namespace) -> Result:
         commit, ref = shallow_checkout(source, checkout, context.environ)
         target = benchmark_dir(checkout, source.subpath, _("the repository has no directory {subpath}: name the benchmark's directory with --subpath").format(subpath=source.subpath))
         display, manifest_desc, manifest_id = read_benchmark_toml(target)
+        _default_split_notice(context, target, args)
         name = args.name or manifest_id or source.default_name
         if not DATASET_NAME.match(name):
             raise invalid_input(_("{name} cannot be a benchmark name: use 2 to 63 lowercase letters, digits and hyphens, and choose another with --name").format(name=name))
@@ -299,7 +304,7 @@ async def import_command(context: Context, args: argparse.Namespace) -> Result:
     pushed = _pushed(upload, name, based=False)
     lines = pushed.lines
     if recorded is None and pushed.exit_code == 0:
-        lines = [*lines, _("{source} is a local repository, so no source is recorded and se dataset sync cannot follow it: import from GitHub to sync").format(source=source.clone_url)]
+        lines = [*lines, _("{source} is a local repository, so no source is recorded and se benchmark sync cannot follow it: import from GitHub to sync").format(source=source.clone_url)]
     return replace(pushed, data={**pushed.data, "commit": commit, "source": None if recorded is None else recorded.to_dict()}, lines=lines)
 
 
@@ -320,16 +325,16 @@ async def sync_command(context: Context, args: argparse.Namespace) -> Result:
         catalog = await client.get("/v1/benchmarks", model=models.ListBenchmarksResponse200)
     matched = next((item for item in catalog.benchmarks if item.name == args.name and item.owner != "builtin"), None)
     if matched is None:
-        raise invalid_input(_("this workspace has no benchmark {name}: import it first with se dataset import").format(name=args.name))
+        raise invalid_input(_("this workspace has no benchmark {name}: import it first with se benchmark import").format(name=args.name))
     recorded = matched.source
     if isinstance(recorded, dict):
         raise CliError("invalid_answer", _("the service answered the source of benchmark {name} in a shape se does not know: {source}").format(name=args.name, source=recorded), UNAVAILABLE)
     if not isinstance(recorded, models.BenchmarkSource):
-        raise invalid_input(_("benchmark {name} has no Git source recorded, so it cannot be synced: import it from a GitHub repository with se dataset import").format(name=args.name))
+        raise invalid_input(_("benchmark {name} has no Git source recorded, so it cannot be synced: import it from a GitHub repository with se benchmark import").format(name=args.name))
     try:
         source = parse_git_source(recorded.repo, ref_override=args.ref or recorded.ref, subpath_override=recorded.subpath)
     except CliError as error:
-        raise invalid_input(_("benchmark {name} records a source se cannot fetch ({repo}, directory {subpath}): import it again from GitHub with se dataset import").format(
+        raise invalid_input(_("benchmark {name} records a source se cannot fetch ({repo}, directory {subpath}): import it again from GitHub with se benchmark import").format(
             name=args.name, repo=recorded.repo, subpath=recorded.subpath)) from error
 
     with tempfile.TemporaryDirectory(prefix="se-git-sync-") as tmp:
@@ -342,7 +347,7 @@ async def sync_command(context: Context, args: argparse.Namespace) -> Result:
                 lines=[_("Benchmark {name} is up to date ({commit}); nothing to sync").format(name=args.name, commit=commit[:12])],
                 brief=commit,
             )
-        target = benchmark_dir(checkout, source.subpath, _("the upstream repository no longer has directory {subpath}: import it again with se dataset import --subpath").format(subpath=source.subpath))
+        target = benchmark_dir(checkout, source.subpath, _("the upstream repository no longer has directory {subpath}: import it again with se benchmark import --subpath").format(subpath=source.subpath))
         display, manifest_desc, _manifest_id = read_benchmark_toml(target)
         if not split:
             await _refuse_lost_ratios(context, matched)
@@ -376,7 +381,7 @@ async def _check_changed(context: Context, directory: Path, named: list[models.I
     strange = [task_id for task_id in fresh if task_id not in local]
     if strange:
         raise CliError("invalid_answer", _("the service wants {tasks} checked, which are not task directories in {directory}").format(tasks=_(", ").join(strange), directory=directory), UNAVAILABLE)
-    then = _("wait a while, then run the same se dataset push: it waits for checks still running and never checks again")
+    then = _("wait a while, then run the same se benchmark push: it waits for checks still running and never checks again")
     checks = []
     async with context.client(workspace_id=workspace_id) as client:
         for check_id in running:
@@ -405,7 +410,7 @@ def _pushed(upload: models.DatasetUpload, name: str, *, based: bool) -> Result:
         if based and upload.error_code == "workspace_mismatch":
             lines.append(_("this directory was pulled from another workspace: push it back there with --workspace; to save it here as a new benchmark, delete its .superevolve/dataset.json first"))
         if based and upload.error_code == "dataset_conflict":
-            lines.append(_("the benchmark has a newer version than the one you pulled. Pull the latest into another directory (se dataset pull {name} --to <new directory>), move your changes there, and push that directory").format(name=name))
+            lines.append(_("the benchmark has a newer version than the one you pulled. Pull the latest into another directory (se benchmark pull {name} -o <new directory>), move your changes there, and push that directory").format(name=name))
         return Result(data=data, lines=lines, brief=str(upload.error_code), exit_code=FAILED)
     if upload.state != "ready" or not isinstance(upload.result, models.DatasetVersion):
         raise CliError("invalid_answer", _("the upload stopped at {state}, which is neither ready nor failed").format(state=upload.state), UNAVAILABLE)
@@ -415,7 +420,7 @@ def _pushed(upload: models.DatasetUpload, name: str, *, based: bool) -> Result:
     first_split = next(iter(version.splits.additional_properties), None)
     lines = [head, *version_line(version)]
     if first_split is not None:
-        lines.append(_("Run it: se run {name}@{version} --split {split} --limit 3").format(name=version.name, version=version.version, split=first_split))
+        lines.append(_("Run it: se eval run {name}@{version} --split {split} --limit 3").format(name=version.name, version=version.version, split=first_split))
     return Result(data=data, lines=lines, brief=f"{version.name}@{version.version}")
 
 
@@ -435,9 +440,9 @@ def _unpack(package: Path, into: Path, name: str) -> None:
 
 
 async def pull_command(context: Context, args: argparse.Namespace) -> Result:
-    into = context.path(args.to or args.name)
+    into = context.path(args.output or args.name)
     if into.exists() and (not into.is_dir() or any(into.iterdir())):
-        raise CliError("directory_not_empty", _("{directory} is not empty, and pulled tasks are not mixed with anything else: choose another --to, or move it away first").format(directory=into), REFUSED)
+        raise CliError("directory_not_empty", _("{directory} is not empty, and pulled tasks are not mixed with anything else: choose another -o, or move it away first").format(directory=into), REFUSED)
     # Unpacked beside the target and renamed into place, so the target holds the whole version or
     # nothing: a conversation's directory is on the member's Filespace, the system's temporary one is not.
     try:
@@ -470,18 +475,19 @@ async def pull_command(context: Context, args: argparse.Namespace) -> Result:
     lines = [
         ngettext("✓ Pulled {name} v{version}: {count} task ({splits}), in {directory}", "✓ Pulled {name} v{version}: {count} tasks ({splits}), in {directory}", sum(counts.values())).format(
             name=args.name, version=version, count=sum(counts.values()), splits=text.splits(counts), directory=into),
-        _("When you are done, push it back: se dataset push {directory}. It registers only while version {version} is still the latest; if someone pushed a newer version meanwhile, it does not (dataset_conflict)").format(directory=into, version=version),
+        _("When you are done, push it back: se benchmark push {directory}. It registers only while version {version} is still the latest; if someone pushed a newer version meanwhile, it does not (dataset_conflict)").format(directory=into, version=version),
         _("Put new tasks in one of the splits in splits.json; the description and runtime are changed there too"),
     ]
     return Result(data={"workspace_id": workspace_id, "name": args.name, "version": version, "directory": str(into), "splits": counts}, lines=lines, brief=str(into))
 
 
-async def list_command(context: Context, args: argparse.Namespace) -> Result:
+async def uploaded_command(context: Context, args: argparse.Namespace) -> Result:
+    """se benchmark versions without a name: every version of each benchmark you uploaded, and the space they use."""
     async with context.client() as client:
         answer = await client.get("/v1/datasets", model=models.ListDatasetsResponse200)
     brief = " ".join(dataset.name for dataset in answer.datasets)
     if not answer.datasets:
-        return Result(data=answer.to_dict(), lines=[_("No benchmarks uploaded yet: se dataset push <directory>")], brief=brief)
+        return Result(data=answer.to_dict(), lines=[_("No benchmarks uploaded yet: se benchmark push <directory>")], brief=brief)
     rows = [
         [dataset.name if first else "", f"v{version.version}", str(version.tasks), _split_counts(version.splits.additional_properties, set(version.holdout or [])),
          text.size(version.size), text.when(version.created_at)]
@@ -498,18 +504,9 @@ def _split_counts(counts: dict[str, int], holdout: set[str]) -> str:
     return " · ".join(f"{split} {count}{'*' if split in holdout else ''}" for split, count in counts.items())
 
 
-async def show_command(context: Context, args: argparse.Namespace) -> Result:
-    async with context.client() as client:
-        dataset = await client.get("/v1/datasets/{name}", path={"name": args.name}, model=models.Dataset)
-    lines = [dataset.name]
-    for version in dataset.versions:
-        lines.extend(version_line(version))
-        lines.append(_("        sha256 {sha256}  splits from {source}").format(sha256=version.sha256, source=version.split_source)
-                     + (_("  runtime {runtime}").format(runtime=version.runtime) if version.runtime else ""))
-    return Result(data=dataset.to_dict(), lines=lines, brief=dataset.name)
-
-
 async def remove_command(context: Context, args: argparse.Namespace) -> Result:
+    if args.version is None and not args.all:
+        raise usage(_("say what to delete: --version <version> for one version, or --all for the whole benchmark {name}").format(name=args.name))
     async with context.client() as client:
         answer = await client.delete("/v1/datasets/{name}", path={"name": args.name}, query={"version": args.version}, model=models.DeleteDatasetResponse200)
     deleted = _(", ").join(_("v{version}").format(version=number) for number in answer.deleted_versions)
@@ -517,131 +514,3 @@ async def remove_command(context: Context, args: argparse.Namespace) -> Result:
     line = (_("✓ Deleted {deleted} of {name}; remaining: {remaining}").format(deleted=deleted, name=answer.name, remaining=remaining) if answer.remaining
             else _("✓ Deleted the whole benchmark {name} ({deleted})").format(name=answer.name, deleted=deleted))
     return Result(data=answer.to_dict(), lines=[line], brief=answer.name)
-
-
-SPLIT_ORDER = ("train", "dev", "test")
-
-
-def bench_table(benchmarks: list[dict[str, Any]]) -> Table:
-    """A row per benchmark: its version, each split's tasks (a held-out split marked *), its description."""
-    seen = list(dict.fromkeys(split for benchmark in benchmarks for split in benchmark.get("splits") or {}))
-    splits = [split for split in SPLIT_ORDER if split in seen] + [split for split in seen if split not in SPLIT_ORDER]
-    # A split held out anywhere gets a column of marks, so that its numbers stay aligned.
-    marked = {split for benchmark in benchmarks for split in benchmark.get("holdout") or [] if split in (benchmark.get("splits") or {})}
-    rows = []
-    for benchmark in benchmarks:
-        holdout, counts, cells = set(benchmark.get("holdout") or []), benchmark.get("splits") or {}, []
-        for split in splits:
-            info = counts.get(split)
-            count = "-" if info is None else str(info.get("count", 0) if isinstance(info, dict) else info)
-            cells.append(count + ("*" if split in holdout and info is not None else " " if split in marked else ""))
-        rows.append([str(benchmark.get("name", "")), f"v{benchmark.get('version')}", *cells, benchmark.get("description") or ""])
-    held = bool(marked)
-    return Table(headers=[_("Benchmark"), _("Version"), *splits, _("Description")], rows=rows, right=frozenset(range(2, 2 + len(splits))),
-                 notes=[_("* {note}").format(note=text.held_out_note())] if held else [])
-
-
-def _task_detail_lines(detail: dict[str, Any]) -> list[str]:
-    lines = [f"{detail.get('name', '')}@{detail.get('version', '')}  {detail.get('task_id', '')}  [{detail.get('split', '')}]"]
-    metadata = detail.get("metadata") or {}
-    if metadata:
-        lines.append(f"metadata: {json.dumps(metadata, ensure_ascii=False)}")
-    files = detail.get("files") or []
-    if files:
-        lines.append("files: " + ", ".join(f"{f['path']} ({f.get('size', 0)}B)" for f in files if isinstance(f, dict) and "path" in f))
-    instruction = detail.get("instruction")
-    if instruction:
-        lines.append("")
-        lines.append(instruction.rstrip())
-    return lines
-
-
-def _jsonl_lines(records: list[dict[str, Any]]) -> list[str]:
-    return [json.dumps(record, ensure_ascii=False) for record in records]
-
-
-async def bench_command(context: Context, args: argparse.Namespace) -> Result:
-    if args.jsonl and (args.json or args.quiet):
-        raise usage(_("--jsonl cannot be used with --json or --quiet"))
-    if args.name is None and (args.split is not None or args.version is not None or args.tasks or args.metadata or args.task_id is not None):
-        raise usage(_("--split / --tasks / --metadata / --task / --version go with a benchmark name: se bench <benchmark> ..."))
-    if args.task_id is not None and (args.split is not None or args.tasks or args.metadata):
-        raise usage(_("--task shows one task, so it cannot be used with --split / --tasks / --metadata"))
-
-    async with context.client() as client:
-        if args.name is not None and args.task_id is not None:
-            query = {"version": args.version} if args.version is not None else {}
-            detail = await client.get("/v1/benchmarks/{name}/tasks/{task_id}", path={"name": args.name, "task_id": args.task_id}, query=query)
-            lines = _jsonl_lines([detail]) if args.jsonl else _task_detail_lines(detail)
-            return Result(data=detail, lines=lines, brief=str(detail.get("task_id", args.task_id)))
-
-        list_tasks = args.name is not None and (args.split is not None or args.tasks or args.metadata or args.version is not None or args.jsonl)
-        if list_tasks:
-            query: dict[str, Any] = {}
-            if args.split is not None:
-                query["split"] = args.split
-            if args.version is not None:
-                query["version"] = args.version
-            if args.metadata:
-                query["include_metadata"] = "true"
-            payload = await client.get("/v1/benchmarks/{name}/tasks", path={"name": args.name}, query=query)
-            items = payload.get("items")
-            tasks = list(payload.get("tasks") or [])
-            if args.jsonl:
-                if items is None and payload.get("split"):
-                    items = [{"split": payload["split"], "task_id": tid} for tid in tasks]
-                if not isinstance(items, list) or len(items) != len(tasks) or any(not item.get("split") for item in items):
-                    raise CliError("invalid_response", _("the task list does not say each task's split"), UNAVAILABLE)
-                lines = _jsonl_lines([{"benchmark": payload["benchmark"], "version": payload["version"], **item} for item in items])
-            elif isinstance(items, list):
-                with_metadata = any("metadata" in item for item in items)
-                rows = [[item["task_id"], item["split"], *([json.dumps(item.get("metadata"), ensure_ascii=False)] if with_metadata else [])] for item in items]
-                table = Table(headers=[_("Task"), _("Split"), *([_("Metadata")] if with_metadata else [])], rows=rows)
-                return Result(data=payload, table=table, brief=str(payload.get("count", len(tasks))))
-            else:
-                lines = tasks
-            return Result(data=payload, lines=lines, brief=str(payload.get("count", len(tasks))))
-
-        catalog = await client.get("/v1/benchmarks")
-
-    benchmarks = list(catalog.get("benchmarks") or [])
-    chosen = [b for b in benchmarks if args.name in (None, b.get("name"), b.get("version_id"))]
-    if args.name is not None and not chosen:
-        raise CliError("benchmark_not_found", _("no benchmark {name} (se bench lists the ones you can use)").format(name=args.name), REFUSED)
-    data = {**catalog, "benchmarks": chosen}
-    brief = " ".join(str(b.get("name", "")) for b in chosen)
-    if args.jsonl:
-        return Result(data=data, lines=_jsonl_lines(chosen), brief=brief)
-    if not chosen:
-        return Result(data=data, lines=[_("No benchmarks you can run yet")], brief=brief)
-    return Result(data=data, table=bench_table(chosen), brief=brief)
-
-
-async def environments_command(context: Context, args: argparse.Namespace) -> Result:
-    async with context.client() as client:
-        answer = await client.get("/v1/environments", model=models.EnvironmentCatalog)
-    brief = " ".join(env.ref for env in answer.environments)
-    if not answer.environments:
-        return Result(data=answer.to_dict(), lines=[_("This workspace has no preset environments.")], brief=brief)
-    rows = [[env.ref, env.description, env.python, env.platform, ",".join(env.drivers),
-             " ".join(f"{name}=={version}" for name, version in env.packages.to_dict().items())] for env in answer.environments]
-    table = Table(headers=[_("Environment"), _("Description"), "Python", _("Platform"), _("Drivers"), _("Packages")], rows=rows)
-    return Result(data=answer.to_dict(), table=table, brief=brief)
-
-
-async def runtimes_command(context: Context, args: argparse.Namespace) -> Result:
-    async with context.client() as client:
-        answer = await client.get("/v1/runtimes", model=models.ListRuntimesResponse200)
-    table = Table(headers=[_("Runtime"), _("Description")], rows=[[runtime.name, runtime.description] for runtime in answer.runtimes])
-    return Result(data=answer.to_dict(), table=table, brief=" ".join(runtime.name for runtime in answer.runtimes))
-
-
-async def models_command(context: Context, args: argparse.Namespace) -> Result:
-    async with context.client() as client:
-        answer = await client.get("/v1/models", model=models.ListModelsResponse200)
-    items = answer.models
-    brief = " ".join(m.id for m in items)
-    if not items:
-        return Result(data=answer.to_dict(), lines=[_("(the platform's model gateway has no priced models yet)")], brief=brief)
-    table = Table(headers=[_("Model"), ""], rows=[[m.id, _("default") if m.is_default else ""] for m in items])
-    return Result(data=answer.to_dict(), table=table, brief=brief)
