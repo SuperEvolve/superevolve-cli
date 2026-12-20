@@ -26,7 +26,7 @@ from . import positive
 from .accept import key_refused
 from .accept import register as register_acceptance
 from .delegate import post_once
-from .runs import DRIVERS, driver_help
+from .runs import DRIVERS, driver_help, local_harness
 
 # The splits an evolution needs, and the one it must hold out (StartEvolutionRunRequest).
 EVOLVE_SPLITS = ("train", "dev", "test")
@@ -271,6 +271,8 @@ async def _scenario(context: Context, client: Any, args: argparse.Namespace) -> 
     creation_options = (args.driver, args.runtime, args.entrypoint, args.allowed_models, args.agent_dir, args.prompt_file, args.agent)
     if sum(value is not None for value in (args.agent, args.agent_dir, args.prompt_file)) > 1:
         raise usage(_("use only one of --agent, --prompt-file and --agent-dir"))
+    if args.agent is not None and local_harness(args.agent):
+        raise usage(_("--agent {value} is a path: here --agent names an agent saved in the workspace; start from a directory with --agent-dir {value}").format(value=args.agent))
     if args.scenario is not None:
         if args.benchmark is not None or args.name is not None or any(v is not None for v in creation_options) or objectives is not None:
             raise usage(_("--scenario cannot be used with --benchmark, --name, --prompt-file or --objectives"))

@@ -1,11 +1,13 @@
 """se login, se logout, se whoami, se credits: where the services answer and with which key, never
 showing the key.
 
-`se login` takes a key from --key (or stdin with --key -), else from SE_KEY; with neither it signs in
-in the browser: the OAuth device authorization grant (RFC 8628) of the platform's sign-in service
+`se login` takes a key from --key (or stdin with --key -), else checks the key there is (SE_KEY, or the
+one it saved before); with none, or a saved one the service no longer accepts, it signs in in the
+browser: the OAuth device authorization grant (RFC 8628) of the platform's sign-in service
 (POST /api/auth/device/code, then /api/auth/device/token, client se-cli). The short-lived sign-in it
 grants creates one personal API key (POST /v1/accounts/personal/api-keys), which is saved like a key
-given by hand. `se logout` has the key revoke itself, then removes it from the config file."""
+given by hand. `se logout` has the saved key revoke itself at the saved address, then removes it from
+the config file; a key in SE_KEY is not se's to revoke."""
 
 from __future__ import annotations
 
@@ -26,6 +28,7 @@ from ..config import (
     SERVICE_NAMES,
     Settings,
     flag_address,
+    invalid,
     write_config,
 )
 from ..context import Context
@@ -91,9 +94,12 @@ def has_display(environ: dict[str, str] | Any) -> bool:
 
 
 def _device_code(answer: Any) -> dict[str, Any]:
-    """The device authorization answer (RFC 8628 3.2), checked at the boundary."""
+    """The device authorization answer (RFC 8628 3.2), checked at the boundary: every field, times
+    of a second or more, and pages on the web (a browser is pointed at one)."""
     fields = {"device_code": str, "user_code": str, "verification_uri": str, "verification_uri_complete": str, "expires_in": int, "interval": int}
-    if not isinstance(answer, dict) or any(not isinstance(answer.get(name), kind) or isinstance(answer.get(name), bool) for name, kind in fields.items()):
+    if (not isinstance(answer, dict) or any(not isinstance(answer.get(name), kind) or isinstance(answer.get(name), bool) for name, kind in fields.items())
+            or answer["expires_in"] < 1 or answer["interval"] < 1
+            or not all(answer[name].startswith(("https://", "http://")) for name in ("verification_uri", "verification_uri_complete"))):
         raise CliError("invalid_response", _("the sign-in service's device code answer is incomplete"), UNAVAILABLE, extra={"fields": sorted(fields)})
     return answer
 
@@ -110,9 +116,18 @@ def _browser(context: Context, url: str) -> str:
 
 
 def _grant_error(error: ApiError) -> str | None:
-    """The RFC 8628 error code of a token answer ({"error": "...", "error_description": "..."})."""
+    """The OAuth error code of a sign-in service answer ({"error": "...", "error_description": "..."})."""
     body = error.body
     return body["error"] if error.code is None and isinstance(body, dict) and isinstance(body.get("error"), str) else None
+
+
+def _refused(error: ApiError, grant: str) -> CliError:
+    """An OAuth error the sign-in does not wait out (invalid_request, invalid_client, ...), with the
+    service's own description when it gives one (RFC 6749 5.2 makes it optional)."""
+    description = error.body.get("error_description")
+    said = description if isinstance(description, str) and description else grant
+    return CliError("login_failed", _("the sign-in service refused the sign-in ({error}): {description}").format(error=grant, description=said), AUTH,
+                    extra={"oauth_error": grant})
 
 
 async def _access_token(context: Context, client: Client, code: dict[str, Any]) -> str:
@@ -135,6 +150,8 @@ async def _access_token(context: Context, client: Client, code: dict[str, Any]) 
                 raise CliError("login_denied", _("the sign-in was denied in the browser; run se login again to start over"), AUTH) from error
             if grant == "expired_token":
                 raise CliError("login_expired", _("the sign-in code expired before it was approved; run se login again for a new one"), AUTH) from error
+            if grant is not None:
+                raise _refused(error, grant) from error
             raise
         if not isinstance(token, dict) or not isinstance(token.get("access_token"), str) or not token["access_token"]:
             raise CliError("invalid_response", _("the sign-in service approved the sign-in but sent no access token"), UNAVAILABLE)
@@ -145,7 +162,14 @@ async def _access_token(context: Context, client: Client, code: dict[str, Any]) 
 async def _device_login(context: Context, chosen: Settings) -> tuple[str, dict[str, Any]]:
     """A new personal key from a sign-in in the browser, and what the person was shown."""
     async with context.client(chosen, signed=False) as client:
-        code = _device_code(await client.post("/api/auth/device/code", engine="platform", json={"client_id": CLIENT_ID}))
+        try:
+            answer = await client.post("/api/auth/device/code", engine="platform", json={"client_id": CLIENT_ID})
+        except ApiError as error:
+            grant = _grant_error(error)
+            if grant is None:
+                raise
+            raise _refused(error, grant) from error
+        code = _device_code(answer)
         browser = _browser(context, code["verification_uri_complete"])
         shown = {"verification_uri": code["verification_uri"], "verification_uri_complete": code["verification_uri_complete"],
                  "user_code": code["user_code"], "expires_in": code["expires_in"], "browser": browser}
@@ -179,35 +203,57 @@ async def login_command(context: Context, args: argparse.Namespace) -> Result:
         services={**(HOSTED_SERVICES if hosted else {}), **current.services, **_services(args.service)},
         console=flag_address(args.console, "--console") if args.console else current.console or (HOSTED_CONSOLE if hosted else None),
     )
-    device = None
-    if key is None and not from_env:
-        key, device = await _device_login(context, chosen)
-    if key is not None:
+    device, account, rejected = None, None, False
+    if key is None and current.key is not None:
+        # The key there is (SE_KEY, or the one saved before) is checked, as in 0.2. A saved key the
+        # service no longer accepts (401) is replaced by a sign-in in the browser, and the result says so.
+        try:
+            account = await _account(context, chosen)
+        except ApiError as error:
+            if from_env or error.status != 401:
+                raise
+            rejected = True
+    if account is None:
+        if key is None:
+            key, device = await _device_login(context, chosen)
         context.out.secrets.append(key)
         chosen = replace(chosen, key=key, key_from="se login" if device is not None else "--key")
-    async with context.client(chosen) as client:
-        account = await client.get("/v1/accounts/current", model=models.Account)
+        account = await _account(context, chosen)
     saved = {**current.file, "api": chosen.api, "key": chosen.key}
     if chosen.services:
         saved["services"] = chosen.services
     if chosen.console:
         saved["console"] = chosen.console
     write_config(current.path, saved)
+    key_from = "device" if device is not None else "--key" if key is not None else "SE_KEY" if from_env else "config"
     data = {"account": account.to_dict(), "api": chosen.api, "services": chosen.services, "console": chosen.console, "config": str(current.path),
-            "key_from": "device" if device is not None else "SE_KEY" if from_env else "--key", **({"device": device} if device is not None else {})}
-    return Result(data=data, lines=[
-        _("✓ Logged in to {api} as {name}").format(api=chosen.api, name=account.name),
-        _("  Saved in {path} (readable only by you)").format(path=current.path),
-    ], brief=account.name)
+            "key_from": key_from, "saved_key_rejected": rejected, **({"device": device} if device is not None else {})}
+    lines = [_("The saved key was no longer accepted; signed in again with a new key")] if rejected else []
+    lines += [_("✓ Logged in to {api} as {name}").format(api=chosen.api, name=account.name),
+              _("  Saved in {path} (readable only by you)").format(path=current.path)]
+    return Result(data=data, lines=lines, brief=account.name)
+
+
+async def _account(context: Context, settings: Settings) -> models.Account:
+    async with context.client(settings) as client:
+        return await client.get("/v1/accounts/current", model=models.Account)
 
 
 async def logout_command(context: Context, args: argparse.Namespace) -> Result:
+    """Revokes the key se login saved, at the address it saved it with (never another site SE_API
+    names), then removes it from the config file."""
     settings = context.settings
-    if settings.key is None:
-        return Result(data={"revoked": False, "removed": False}, lines=[_("Not logged in: no key is saved in {path}, and SE_KEY is not set").format(path=settings.path)], brief="")
+    file, path = settings.file, settings.path
+    still = [_("SE_KEY is still set on this computer, and se uses that key until you unset it")] if settings.key_from == "SE_KEY" else []
+    if "key" not in file:
+        return Result(data={"revoked": False, "removed": False, "config": str(path), "se_key_set": bool(still)},
+                      lines=[_("Not logged in: no key is saved in {path}").format(path=path), *still], brief="")
+    if "api" not in file:
+        raise invalid(str(path), _("it has a key but no api, so se cannot tell where the key is from: delete the key from it, or run se login again"))
+    saved = replace(settings, api=file["api"], api_from=str(path), key=file["key"], key_from=str(path), services={})
     revoked = "revoked"
     try:
-        async with context.client() as client:
+        async with context.client(saved) as client:
             await client.delete("/v1/accounts/current/api-keys/self")
     except ApiError as error:
         # 401 (invalid_api_key): the key was revoked or expired already. Anything else, such as 403
@@ -215,16 +261,11 @@ async def logout_command(context: Context, args: argparse.Namespace) -> Result:
         if error.status != 401:
             raise
         revoked = "already_invalid"
-    saved_here = settings.key_from == str(settings.path)
-    if saved_here:
-        write_config(settings.path, {name: value for name, value in settings.file.items() if name != "key"})
-        line = (_("Logged out: the key was revoked and removed from {path}") if revoked == "revoked"
-                else _("Logged out: the service no longer accepted the key (it was already revoked or expired); removed it from {path}"))
-    else:
-        line = (_("The key in SE_KEY was revoked; unset SE_KEY on this computer") if revoked == "revoked"
-                else _("The service no longer accepted the key in SE_KEY (it was already revoked or expired); unset SE_KEY on this computer"))
-    return Result(data={"revoked": revoked, "removed": saved_here, "key_from": settings.key_from, "config": str(settings.path)},
-                  lines=[line.format(path=settings.path)], brief=revoked)
+    write_config(path, {name: value for name, value in file.items() if name != "key"})
+    line = (_("Logged out: the key was revoked and removed from {path}") if revoked == "revoked"
+            else _("Logged out: the service no longer accepted the key (it was already revoked or expired); removed it from {path}"))
+    return Result(data={"revoked": revoked, "removed": True, "config": str(path), "se_key_set": bool(still)},
+                  lines=[line.format(path=path), *still], brief=revoked)
 
 
 def aligned(rows: list[tuple[str, str]]) -> list[str]:

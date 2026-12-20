@@ -102,15 +102,56 @@ def test_a_code_nobody_approves_expires_here_even_if_the_service_keeps_saying_pe
     assert sum(waits.slept) >= 12 and len(api.bodies("POST", "/api/auth/device/token")) == len(waits.slept)
 
 
-def test_a_sign_in_service_that_answers_out_of_contract_is_its_fault(tmp_path):
-    incomplete = device_api()
-    incomplete.routes["POST /api/auth/device/code"] = {key: value for key, value in CODE.items() if key != "interval"}
-    ran = se(["login", "--json"], home=tmp_path, api=incomplete, env=SCREEN)
-    assert (ran.code, ran.error()["code"]) == (5, "invalid_response")
-    # An error the grant does not define is not waited out.
-    broken = device_api(httpx.Response(400, json={"error": "invalid_grant"}))
+def test_a_sign_in_service_that_answers_out_of_contract_is_its_fault_and_nothing_is_opened(tmp_path):
+    for broken in ({key: value for key, value in CODE.items() if key != "interval"}, {**CODE, "interval": 0}, {**CODE, "expires_in": 0},
+                   {**CODE, "verification_uri_complete": "file:///etc/passwd"}):
+        api = device_api()
+        api.routes["POST /api/auth/device/code"] = broken
+        waits = Waits()
+        ran = se(["login", "--json"], home=tmp_path, api=api, env=SCREEN, waits=waits)
+        assert (ran.code, ran.error()["code"], waits.opened, waits.slept) == (5, "invalid_response", [], []), broken
+
+
+def test_an_oauth_error_the_sign_in_does_not_wait_out_keeps_the_services_words(tmp_path):
+    refused = device_api()
+    refused.routes["POST /api/auth/device/code"] = httpx.Response(400, json={"error": "invalid_client", "error_description": "unknown client se-cli"})
+    ran = se(["login", "--json"], home=tmp_path, api=refused, env=SCREEN)
+    assert (ran.code, ran.error()["code"], ran.error()["oauth_error"]) == (3, "login_failed", "invalid_client")
+    assert ran.error()["message"] == "the sign-in service refused the sign-in (invalid_client): unknown client se-cli"
+    broken = device_api(grant("authorization_pending"), httpx.Response(400, json={"error": "invalid_grant"}))
     ran = se(["login", "--json"], home=tmp_path, api=broken, env=SCREEN)
-    assert ran.code == 4 and not config_of(tmp_path).exists()
+    assert (ran.code, ran.error()["code"], ran.error()["message"]) == (3, "login_failed", "the sign-in service refused the sign-in (invalid_grant): invalid_grant")
+    assert not config_of(tmp_path).exists()
+
+
+def test_login_with_a_saved_key_checks_it_and_creates_no_other(tmp_path):
+    config = config_of(tmp_path)
+    config.parent.mkdir(parents=True)
+    config.write_text(json.dumps({"api": API, "key": KEY}))
+    api = device_api({"access_token": ACCESS, "token_type": "Bearer", "expires_in": 1800})
+    waits = Waits()
+    ran = se(["login", "--json"], home=tmp_path, api=api, env=SCREEN, waits=waits)
+    assert ran.code == 0, ran.err
+    assert [request.url.path for request in api.sent] == ["/v1/accounts/current"] and waits.opened == []
+    assert (ran.json()["key_from"], json.loads(config.read_text())["key"]) == ("config", KEY)
+
+
+def test_login_with_a_saved_key_the_service_no_longer_takes_signs_in_again_and_says_so(tmp_path):
+    config = config_of(tmp_path)
+    config.parent.mkdir(parents=True)
+    config.write_text(json.dumps({"api": API, "key": KEY}))
+    api = device_api({"access_token": ACCESS, "token_type": "Bearer", "expires_in": 1800})
+    api.routes["GET /v1/accounts/current"] = [error(401, "invalid_api_key"), account()]
+    ran = se(["login"], home=tmp_path, api=api, env=SCREEN)
+    assert ran.code == 0, ran.err
+    assert ran.out.startswith("The saved key was no longer accepted; signed in again with a new key\n✓ Logged in to https://api.test as Acme\n")
+    assert json.loads(config.read_text())["key"] == NEW_KEY
+    # Any other failure is not a reason to sign in again.
+    config.write_text(json.dumps({"api": API, "key": KEY}))
+    down = device_api()
+    down.routes["GET /v1/accounts/current"] = error(503, "platform_unavailable")
+    ran = se(["login", "--json"], home=tmp_path, api=down, env=SCREEN)
+    assert (ran.code, ran.error()["code"]) == (5, "platform_unavailable") and not down.bodies("POST", "/api/auth/device/code")
 
 
 def test_the_key_is_named_after_this_computer_within_the_platforms_64_characters(tmp_path, monkeypatch):
@@ -155,7 +196,7 @@ def test_logout_revokes_the_saved_key_then_removes_only_the_key(tmp_path):
     assert json.loads(config.read_text()) == {"api": API, "console": "https://console.test"}
     assert ran.out == f"Logged out: the key was revoked and removed from {config}\n"
     again = se(["logout", "--json"], home=tmp_path, api=api, env={})
-    assert (again.code, again.json()) == (0, {"revoked": False, "removed": False}) and len(api.sent) == 1
+    assert (again.code, again.json()["revoked"], again.json()["removed"], len(api.sent)) == (0, False, False, 1)
 
 
 def test_logout_of_a_key_the_service_no_longer_takes_still_removes_it_and_says_so(tmp_path):
@@ -194,11 +235,21 @@ def test_logout_that_cannot_reach_the_service_keeps_the_key(tmp_path):
     assert json.loads(config.read_text())["key"] == KEY
 
 
-def test_logout_of_se_key_revokes_it_and_says_to_unset_it(tmp_path):
+def test_logout_revokes_only_the_saved_key_at_the_saved_address(tmp_path):
+    config = config_of(tmp_path)
+    config.parent.mkdir(parents=True)
+    config.write_text(json.dumps({"api": "https://platform.test", "key": "sk-saved"}))
     api = FakeApi({"DELETE /v1/accounts/current/api-keys/self": httpx.Response(204)})
-    ran = se(["logout"], home=tmp_path, api=api)
-    assert (ran.code, ran.out) == (0, "The key in SE_KEY was revoked; unset SE_KEY on this computer\n")
-    assert not config_of(tmp_path).exists()
+    # SE_KEY and SE_API name another key and another site: logout revokes the saved key where it was saved.
+    ran = se(["logout"], home=tmp_path, api=api, env={"SE_API": "https://elsewhere.test", "SE_KEY": "sk-env"})
+    assert ran.code == 0, ran.err
+    assert [(r.url.host, r.headers["authorization"]) for r in api.sent] == [("platform.test", "Bearer sk-saved")]
+    assert json.loads(config.read_text()) == {"api": "https://platform.test"}
+    assert ran.out.splitlines() == [f"Logged out: the key was revoked and removed from {config}",
+                                    "SE_KEY is still set on this computer, and se uses that key until you unset it"]
+    # A key only in SE_KEY is not se's to revoke.
+    only_env = se(["logout", "--json"], home=tmp_path, api=api, env={"SE_API": API, "SE_KEY": KEY})
+    assert (only_env.code, only_env.json()["revoked"], only_env.json()["se_key_set"], len(api.sent)) == (0, False, True, 1)
 
 
 def test_whoami_lines_its_values_up_in_either_language(tmp_path):

@@ -228,6 +228,11 @@ msgstr[0] "，{count} 步"
 msgid "--agent {name} means the agent {name} in the workspace, not the directory {name} here; to upload the directory, write --agent ./{name}"
 msgstr "--agent {name} 指工作区里的智能体 {name}，而不是当前目录下的 {name} 目录；要上传这个目录，请写 --agent ./{name}"
 
+#: commands/evolve.py
+#, python-brace-format
+msgid "--agent {value} is a path: here --agent names an agent saved in the workspace; start from a directory with --agent-dir {value}"
+msgstr "--agent {value} 是路径：这里的 --agent 指工作区中保存的智能体；要从目录开始，请用 --agent-dir {value}"
+
 #: commands/runs.py
 #, python-brace-format
 msgid "--agent {value}: no such path"
@@ -819,8 +824,8 @@ msgstr "{target} 不读、没装的：{names}"
 
 #: commands/auth.py
 #, python-brace-format
-msgid "Not logged in: no key is saved in {path}, and SE_KEY is not set"
-msgstr "未登录：{path} 里没有保存密钥，也没有设置 SE_KEY"
+msgid "Not logged in: no key is saved in {path}"
+msgstr "未登录：{path} 里没有保存密钥"
 
 #: commands/runs.py
 msgid "Nothing submitted (--dry-run)"
@@ -969,6 +974,10 @@ msgstr "运行评测集的一个切分。nop 空跑，oracle 执行参考解，a
 #: commands/benchmark_versions.py commands/catalog.py
 msgid "Runtime"
 msgstr "运行时"
+
+#: commands/auth.py
+msgid "SE_KEY is still set on this computer, and se uses that key until you unset it"
+msgstr "本机仍设置着 SE_KEY，取消之前 se 会继续使用这把密钥"
 
 #: commands/doctor.py
 #, python-brace-format
@@ -1137,17 +1146,13 @@ msgstr "这个智能体是用 {built} 做的，平台没有用 {agent} 跑过它
 msgid "The detailed differences show only some of the tasks."
 msgstr "详细差异仅展示部分题目。"
 
-#: commands/auth.py
-msgid "The key in SE_KEY was revoked; unset SE_KEY on this computer"
-msgstr "SE_KEY 里的密钥已作废；请在本机取消 SE_KEY"
-
 #: commands/author_review.py
 msgid "The report is out of date; review the current draft again"
 msgstr "报告已过期，请对当前草稿重新质检"
 
 #: commands/auth.py
-msgid "The service no longer accepted the key in SE_KEY (it was already revoked or expired); unset SE_KEY on this computer"
-msgstr "服务已不再接受 SE_KEY 里的密钥（早已作废或过期）；请在本机取消 SE_KEY"
+msgid "The saved key was no longer accepted; signed in again with a new key"
+msgstr "保存的密钥已不再被接受；已重新登录并换上新密钥"
 
 #: commands/bridge.py
 msgid "The web console may use it too"
@@ -2043,6 +2048,10 @@ msgstr "已中断：只停止了本机的等待，云端已经开始的任务照
 #, python-brace-format
 msgid "invalid shared skill name: {name}"
 msgstr "共享技能名无效: {name}"
+
+#: commands/auth.py
+msgid "it has a key but no api, so se cannot tell where the key is from: delete the key from it, or run se login again"
+msgstr "里面有密钥但没有 api，se 不知道这把密钥属于哪个站点：删掉其中的密钥，或重新运行 se login"
 
 #: commands/author.py
 #, python-brace-format
@@ -3275,6 +3284,11 @@ msgstr "验证码在确认前已过期；重新运行 se login 获取新的验�
 #: commands/auth.py
 msgid "the sign-in service approved the sign-in but sent no access token"
 msgstr "登录服务确认了登录，但没有返回访问令牌"
+
+#: commands/auth.py
+#, python-brace-format
+msgid "the sign-in service refused the sign-in ({error}): {description}"
+msgstr "登录服务拒绝了这次登录（{error}）：{description}"
 
 #: commands/auth.py
 msgid "the sign-in service's device code answer is incomplete"

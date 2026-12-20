@@ -563,3 +563,11 @@ def test_accept_submit_with_wait_returns_when_both_evaluations_end(tmp_path):
     rejected = FakeApi({"POST /molt/v1/scenarios/sc_1/acceptances": httpx.Response(201, json=acceptance("evaluating")),
                         f"GET /molt/v1/acceptances/{accepted}": acceptance("failed", error="molt: evaluation failed")})
     assert se(["evolve", "accept", "submit", "sc_1", "--wait"], home=tmp_path, api=rejected).code == 1
+
+
+def test_evolve_start_agent_names_a_saved_agent_and_a_path_is_pointed_at_agent_dir(tmp_path):
+    api = evolve_api([])
+    (tmp_path / "mine").mkdir()
+    ran = se(["evolve", "start", "--benchmark", "bench", "--name", "mine", "--effort", "fast", "--agent", "./mine", "--json"], home=tmp_path, api=api)
+    assert (ran.code, ran.error()["code"], api.sent) == (2, "usage", [])
+    assert "--agent-dir ./mine" in ran.error()["message"]

@@ -40,14 +40,6 @@ def driver_help() -> str:
         "needs custom task images, which neither hosted site has enabled yet")
 
 
-def agent_help() -> str:
-    """How --agent is read (local_harness): shared by se eval run and se evolve start."""
-    return _(
-        "the agent to run: a path (./NAME, ../NAME, ~/NAME, a/b or /abs; a directory is packed) is uploaded as a candidate first; "
-        "anything else is an agent in the workspace (NAME or NAME@vN) or a candidate id, which the service resolves. "
-        "A bare NAME is never read as a path: write ./NAME for the directory NAME here")
-
-
 def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentParser) -> None:
     actions = subcommands.add_parser("eval", parents=[common], help=_("evaluation runs: start one, follow it, read each task's result and the files it left")).add_subparsers(
         dest="action", metavar=_("<action>"), required=True)
@@ -62,7 +54,11 @@ def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentP
         "the driver that runs the agent. When left out: with --agent, the driver that agent is for (an uploaded directory is recognized by its files), "
         "otherwise dsh. {drivers}").format(drivers=driver_help()))
     run.add_argument("-m", "--model", help=_("the model under test; write bridge/<model id> to use a bridge from this computer"))
-    run.add_argument("--agent", metavar="AGENT", help=agent_help())
+    # How harness_of reads it (local_harness).
+    run.add_argument("--agent", metavar="AGENT", help=_(
+        "the agent to run: a path (./NAME, ../NAME, ~/NAME, a/b or /abs; a directory is packed) is uploaded as a candidate first; "
+        "anything else is an agent in the workspace (NAME or NAME@vN) or a candidate id, which the service resolves. "
+        "A bare NAME is never read as a path: write ./NAME for the directory NAME here"))
     run.add_argument("--entrypoint", help=_("for the custom driver: the path of the ACP script inside the package"))
     run.add_argument("-n", "--concurrency", type=positive, help=_("how many tasks run at once; defaults to 3 with a platform model, 1 with your own model"))
     run.add_argument("-k", "--attempts", type=positive, default=1, help=_("how many times each task runs; defaults to 1"))

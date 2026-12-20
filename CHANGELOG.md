@@ -60,8 +60,9 @@ Behaviour that changed:
 - `se eval run`: `--driver`, `-m`, `--agent`, `--entrypoint` or `--ak` make an agent run. Before,
   only `-t agent` did, and `se run bench --harness my-agent` went out as a nop run that never ran the
   agent. With `-t nop` or `-t oracle` such an option is now a usage error (exit 2).
-- `se login` never asks for a key at the terminal. Without `--key` or `SE_KEY` it signs in through the
-  browser and creates a personal API key for this computer (see Added).
+- `se login` never asks for a key at the terminal. Without `--key`, `SE_KEY` or a saved key it signs
+  in through the browser and creates a personal API key for this computer (see Added); it waits for
+  the approval until the code expires, so an agent or CI job gives it a key instead.
 - `se login` and `se whoami` show the account's name only; the type, slug and id stay in `--json`.
 - Error lines start with `Error:` (`错误：` in Chinese) instead of `se:`; in Chinese that also ends
   the doubled `se: se 没有…`. `--json` errors are unchanged.
@@ -76,10 +77,13 @@ Behaviour that changed:
 - `se login` in the browser: the OAuth device authorization grant (RFC 8628). `se` prints the link
   and the code, opens the link when there is a screen, polls at the interval the service asks for
   (5 seconds more after each `slow_down`), and then creates a personal API key named after this
-  computer. A denied or expired sign-in fails with `login_denied` or `login_expired` (exit 3).
-  `SE_KEY`, `--key KEY` and `--key -` work as before.
-- `se logout`: the saved key revokes itself, then `se` removes it from the config file. A key the
-  service no longer accepts is removed too, and the result says so.
+  computer. A denied or expired sign-in fails with `login_denied` or `login_expired`, and any other
+  refusal of the sign-in service with `login_failed` and its own description (exit 3).
+  `SE_KEY`, `--key KEY` and `--key -` work as before, and a key already saved is checked as before;
+  only a saved key the service no longer accepts makes `se login` sign in again, and it says so.
+- `se logout`: the saved key revokes itself at the address it was saved with, then `se` removes it
+  from the config file. A key the service no longer accepts is removed too, and the result says so.
+  A key only in `SE_KEY` is not `se`'s to revoke: `se logout` says it is still set.
 - `se credits`: the account's credit balance.
 - `se doctor`: config, address, key, the key's validity, each service, the workspace, git and the
   version, each passing or failing (exit 1 when any fails).
