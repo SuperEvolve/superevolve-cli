@@ -10,6 +10,8 @@ from attrs import field as _attrs_field
 from ..types import UNSET, Unset
 
 if TYPE_CHECKING:
+    from ..models.benchmark_display_metadata import BenchmarkDisplayMetadata
+    from ..models.benchmark_source import BenchmarkSource
     from ..models.benchmark_splits import BenchmarkSplits
 
 
@@ -27,7 +29,8 @@ class Benchmark:
         version (int): The latest version.
         version_id (str): The latest version's id. Named in place of the benchmark's name (`startEvalRun`,
             `listBenchmarkTasks`), it stays that version when another is published.
-        versions (list[int]):
+        versions (list[int]): The versions not deleted. A preset's version the plaza registry yanked is in no listing
+            and no lookup by name, number or tag; its id still names it, so what started on it goes on.
         holdout (list[str]):
         runtime (None | str):
         updated_at (datetime.datetime): When the latest version was registered.
@@ -37,6 +40,10 @@ class Benchmark:
         commit_sha (None | str | Unset):
         commit_message (str | Unset):
         verified (bool | Unset):
+        source (BenchmarkSource | None | Unset): The latest version's Git source; null when it was not imported from
+            Git.
+        display_metadata (BenchmarkDisplayMetadata | None | Unset): The latest version's plaza metadata; null when it
+            has none.
     """
 
     workspace_id: None | str
@@ -55,9 +62,14 @@ class Benchmark:
     commit_sha: None | str | Unset = UNSET
     commit_message: str | Unset = UNSET
     verified: bool | Unset = UNSET
+    source: BenchmarkSource | None | Unset = UNSET
+    display_metadata: BenchmarkDisplayMetadata | None | Unset = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
+        from ..models.benchmark_display_metadata import BenchmarkDisplayMetadata
+        from ..models.benchmark_source import BenchmarkSource
+
         workspace_id: None | str
         workspace_id = self.workspace_id
 
@@ -98,6 +110,22 @@ class Benchmark:
 
         verified = self.verified
 
+        source: dict[str, Any] | None | Unset
+        if isinstance(self.source, Unset):
+            source = UNSET
+        elif isinstance(self.source, BenchmarkSource):
+            source = self.source.to_dict()
+        else:
+            source = self.source
+
+        display_metadata: dict[str, Any] | None | Unset
+        if isinstance(self.display_metadata, Unset):
+            display_metadata = UNSET
+        elif isinstance(self.display_metadata, BenchmarkDisplayMetadata):
+            display_metadata = self.display_metadata.to_dict()
+        else:
+            display_metadata = self.display_metadata
+
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
         field_dict.update(
@@ -125,11 +153,17 @@ class Benchmark:
             field_dict["commit_message"] = commit_message
         if verified is not UNSET:
             field_dict["verified"] = verified
+        if source is not UNSET:
+            field_dict["source"] = source
+        if display_metadata is not UNSET:
+            field_dict["display_metadata"] = display_metadata
 
         return field_dict
 
     @classmethod
     def from_dict(cls, src_dict: Mapping[str, Any]) -> Self:
+        from ..models.benchmark_display_metadata import BenchmarkDisplayMetadata
+        from ..models.benchmark_source import BenchmarkSource
         from ..models.benchmark_splits import BenchmarkSplits
 
         d = dict(src_dict)
@@ -183,6 +217,42 @@ class Benchmark:
 
         verified = d.pop("verified", UNSET)
 
+        def _parse_source(data: object) -> BenchmarkSource | None | Unset:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            try:
+                if not isinstance(data, dict):
+                    raise TypeError()
+                source_type_0 = BenchmarkSource.from_dict(data)
+
+                return source_type_0
+            except (TypeError, ValueError, AttributeError, KeyError):
+                pass
+            return cast(BenchmarkSource | None | Unset, data)
+
+        source = _parse_source(d.pop("source", UNSET))
+
+        def _parse_display_metadata(
+            data: object,
+        ) -> BenchmarkDisplayMetadata | None | Unset:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            try:
+                if not isinstance(data, dict):
+                    raise TypeError()
+                display_metadata_type_0 = BenchmarkDisplayMetadata.from_dict(data)
+
+                return display_metadata_type_0
+            except (TypeError, ValueError, AttributeError, KeyError):
+                pass
+            return cast(BenchmarkDisplayMetadata | None | Unset, data)
+
+        display_metadata = _parse_display_metadata(d.pop("display_metadata", UNSET))
+
         benchmark = cls(
             workspace_id=workspace_id,
             name=name,
@@ -200,6 +270,8 @@ class Benchmark:
             commit_sha=commit_sha,
             commit_message=commit_message,
             verified=verified,
+            source=source,
+            display_metadata=display_metadata,
         )
 
         benchmark.additional_properties = d

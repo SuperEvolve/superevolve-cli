@@ -10,6 +10,7 @@ from attrs import field as _attrs_field
 from ..types import UNSET, Unset
 
 if TYPE_CHECKING:
+    from ..models.harness_version_display_metadata import HarnessVersionDisplayMetadata
     from ..models.harness_version_files_item import HarnessVersionFilesItem
 
 
@@ -32,6 +33,15 @@ class HarnessVersion:
         publication_id (None | str): The approval Molt recorded an `evolve` version for; null for the others.
         created_by (str):
         created_at (datetime.datetime):
+        source_repo (None | str | Unset): Where a Git import (source git_import) came from, as the client that pushed it
+            reported it, or the public agent a clone (plaza_clone) copied it from; the service checks the form only, not
+            that the repository, ref or commit hold these files.
+        source_ref (None | str | Unset):
+        source_commit (None | str | Unset):
+        source_subpath (None | str | Unset):
+        source_preset_name (None | str | Unset):
+        source_preset_version (None | str | Unset):
+        display_metadata (HarnessVersionDisplayMetadata | Unset):
         created (bool | Unset):
         file_count (int | Unset):
         top_level (list[str] | Unset):
@@ -51,6 +61,13 @@ class HarnessVersion:
     publication_id: None | str
     created_by: str
     created_at: datetime.datetime
+    source_repo: None | str | Unset = UNSET
+    source_ref: None | str | Unset = UNSET
+    source_commit: None | str | Unset = UNSET
+    source_subpath: None | str | Unset = UNSET
+    source_preset_name: None | str | Unset = UNSET
+    source_preset_version: None | str | Unset = UNSET
+    display_metadata: HarnessVersionDisplayMetadata | Unset = UNSET
     created: bool | Unset = UNSET
     file_count: int | Unset = UNSET
     top_level: list[str] | Unset = UNSET
@@ -85,6 +102,46 @@ class HarnessVersion:
         created_by = self.created_by
 
         created_at = self.created_at.isoformat()
+
+        source_repo: None | str | Unset
+        if isinstance(self.source_repo, Unset):
+            source_repo = UNSET
+        else:
+            source_repo = self.source_repo
+
+        source_ref: None | str | Unset
+        if isinstance(self.source_ref, Unset):
+            source_ref = UNSET
+        else:
+            source_ref = self.source_ref
+
+        source_commit: None | str | Unset
+        if isinstance(self.source_commit, Unset):
+            source_commit = UNSET
+        else:
+            source_commit = self.source_commit
+
+        source_subpath: None | str | Unset
+        if isinstance(self.source_subpath, Unset):
+            source_subpath = UNSET
+        else:
+            source_subpath = self.source_subpath
+
+        source_preset_name: None | str | Unset
+        if isinstance(self.source_preset_name, Unset):
+            source_preset_name = UNSET
+        else:
+            source_preset_name = self.source_preset_name
+
+        source_preset_version: None | str | Unset
+        if isinstance(self.source_preset_version, Unset):
+            source_preset_version = UNSET
+        else:
+            source_preset_version = self.source_preset_version
+
+        display_metadata: dict[str, Any] | Unset = UNSET
+        if not isinstance(self.display_metadata, Unset):
+            display_metadata = self.display_metadata.to_dict()
 
         created = self.created
 
@@ -121,6 +178,20 @@ class HarnessVersion:
                 "created_at": created_at,
             }
         )
+        if source_repo is not UNSET:
+            field_dict["source_repo"] = source_repo
+        if source_ref is not UNSET:
+            field_dict["source_ref"] = source_ref
+        if source_commit is not UNSET:
+            field_dict["source_commit"] = source_commit
+        if source_subpath is not UNSET:
+            field_dict["source_subpath"] = source_subpath
+        if source_preset_name is not UNSET:
+            field_dict["source_preset_name"] = source_preset_name
+        if source_preset_version is not UNSET:
+            field_dict["source_preset_version"] = source_preset_version
+        if display_metadata is not UNSET:
+            field_dict["display_metadata"] = display_metadata
         if created is not UNSET:
             field_dict["created"] = created
         if file_count is not UNSET:
@@ -136,6 +207,9 @@ class HarnessVersion:
 
     @classmethod
     def from_dict(cls, src_dict: Mapping[str, Any]) -> Self:
+        from ..models.harness_version_display_metadata import (
+            HarnessVersionDisplayMetadata,
+        )
         from ..models.harness_version_files_item import HarnessVersionFilesItem
 
         d = dict(src_dict)
@@ -178,6 +252,73 @@ class HarnessVersion:
 
         created_at = datetime.datetime.fromisoformat(d.pop("created_at"))
 
+        def _parse_source_repo(data: object) -> None | str | Unset:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            return cast(None | str | Unset, data)
+
+        source_repo = _parse_source_repo(d.pop("source_repo", UNSET))
+
+        def _parse_source_ref(data: object) -> None | str | Unset:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            return cast(None | str | Unset, data)
+
+        source_ref = _parse_source_ref(d.pop("source_ref", UNSET))
+
+        def _parse_source_commit(data: object) -> None | str | Unset:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            return cast(None | str | Unset, data)
+
+        source_commit = _parse_source_commit(d.pop("source_commit", UNSET))
+
+        def _parse_source_subpath(data: object) -> None | str | Unset:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            return cast(None | str | Unset, data)
+
+        source_subpath = _parse_source_subpath(d.pop("source_subpath", UNSET))
+
+        def _parse_source_preset_name(data: object) -> None | str | Unset:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            return cast(None | str | Unset, data)
+
+        source_preset_name = _parse_source_preset_name(
+            d.pop("source_preset_name", UNSET)
+        )
+
+        def _parse_source_preset_version(data: object) -> None | str | Unset:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            return cast(None | str | Unset, data)
+
+        source_preset_version = _parse_source_preset_version(
+            d.pop("source_preset_version", UNSET)
+        )
+
+        _display_metadata = d.pop("display_metadata", UNSET)
+        display_metadata: HarnessVersionDisplayMetadata | Unset
+        if isinstance(_display_metadata, Unset):
+            display_metadata = UNSET
+        else:
+            display_metadata = HarnessVersionDisplayMetadata.from_dict(
+                _display_metadata
+            )
+
         created = d.pop("created", UNSET)
 
         file_count = d.pop("file_count", UNSET)
@@ -208,6 +349,13 @@ class HarnessVersion:
             publication_id=publication_id,
             created_by=created_by,
             created_at=created_at,
+            source_repo=source_repo,
+            source_ref=source_ref,
+            source_commit=source_commit,
+            source_subpath=source_subpath,
+            source_preset_name=source_preset_name,
+            source_preset_version=source_preset_version,
+            display_metadata=display_metadata,
             created=created,
             file_count=file_count,
             top_level=top_level,

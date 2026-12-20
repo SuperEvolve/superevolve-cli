@@ -11,6 +11,7 @@ if TYPE_CHECKING:
     from ..models.begin_dataset_upload_request_auto_split_type_0 import (
         BeginDatasetUploadRequestAutoSplitType0,
     )
+    from ..models.benchmark_display_metadata import BenchmarkDisplayMetadata
 
 
 T = TypeVar("T", bound="BeginDatasetUploadRequest")
@@ -30,6 +31,14 @@ class BeginDatasetUploadRequest:
         commit_sha (None | str | Unset): Optional source revision supplied by an importer. No local repository is
             required.
         commit_message (None | str | Unset): Optional changelog note for this version.
+        source_repo (None | str | Unset): Optional Git repository the package was imported from (a URL or owner/repo),
+            as the uploader states it: the service neither fetches nor checks it. Given with `source_subpath`; `source_ref`
+            and `source_subpath` are refused without it (`invalid_request`). The catalog answers the three, with
+            `commit_sha`, as `source`.
+        source_ref (None | str | Unset): Optional tag or branch of `source_repo` the package was taken at.
+        source_subpath (None | str | Unset): The directory of `source_repo` the package was taken from, `.` for its
+            root.
+        display_metadata (BenchmarkDisplayMetadata | None | Unset):
         auto_split (BeginDatasetUploadRequestAutoSplitType0 | None | Unset): Split by ratios when the package has no
             splits.json: each new task, in an order fixed by its id and the seed, goes to the split furthest below its
             share, within each value of the `stratify` fields of task.toml's [metadata]; a task of an earlier version stays
@@ -44,12 +53,17 @@ class BeginDatasetUploadRequest:
     version_tag: None | str | Unset = UNSET
     commit_sha: None | str | Unset = UNSET
     commit_message: None | str | Unset = UNSET
+    source_repo: None | str | Unset = UNSET
+    source_ref: None | str | Unset = UNSET
+    source_subpath: None | str | Unset = UNSET
+    display_metadata: BenchmarkDisplayMetadata | None | Unset = UNSET
     auto_split: BeginDatasetUploadRequestAutoSplitType0 | None | Unset = UNSET
 
     def to_dict(self) -> dict[str, Any]:
         from ..models.begin_dataset_upload_request_auto_split_type_0 import (
             BeginDatasetUploadRequestAutoSplitType0,
         )
+        from ..models.benchmark_display_metadata import BenchmarkDisplayMetadata
 
         name = self.name
 
@@ -87,6 +101,32 @@ class BeginDatasetUploadRequest:
         else:
             commit_message = self.commit_message
 
+        source_repo: None | str | Unset
+        if isinstance(self.source_repo, Unset):
+            source_repo = UNSET
+        else:
+            source_repo = self.source_repo
+
+        source_ref: None | str | Unset
+        if isinstance(self.source_ref, Unset):
+            source_ref = UNSET
+        else:
+            source_ref = self.source_ref
+
+        source_subpath: None | str | Unset
+        if isinstance(self.source_subpath, Unset):
+            source_subpath = UNSET
+        else:
+            source_subpath = self.source_subpath
+
+        display_metadata: dict[str, Any] | None | Unset
+        if isinstance(self.display_metadata, Unset):
+            display_metadata = UNSET
+        elif isinstance(self.display_metadata, BenchmarkDisplayMetadata):
+            display_metadata = self.display_metadata.to_dict()
+        else:
+            display_metadata = self.display_metadata
+
         auto_split: dict[str, Any] | None | Unset
         if isinstance(self.auto_split, Unset):
             auto_split = UNSET
@@ -114,6 +154,14 @@ class BeginDatasetUploadRequest:
             field_dict["commit_sha"] = commit_sha
         if commit_message is not UNSET:
             field_dict["commit_message"] = commit_message
+        if source_repo is not UNSET:
+            field_dict["source_repo"] = source_repo
+        if source_ref is not UNSET:
+            field_dict["source_ref"] = source_ref
+        if source_subpath is not UNSET:
+            field_dict["source_subpath"] = source_subpath
+        if display_metadata is not UNSET:
+            field_dict["display_metadata"] = display_metadata
         if auto_split is not UNSET:
             field_dict["auto_split"] = auto_split
 
@@ -124,6 +172,7 @@ class BeginDatasetUploadRequest:
         from ..models.begin_dataset_upload_request_auto_split_type_0 import (
             BeginDatasetUploadRequestAutoSplitType0,
         )
+        from ..models.benchmark_display_metadata import BenchmarkDisplayMetadata
 
         d = dict(src_dict)
         name = d.pop("name")
@@ -177,6 +226,52 @@ class BeginDatasetUploadRequest:
 
         commit_message = _parse_commit_message(d.pop("commit_message", UNSET))
 
+        def _parse_source_repo(data: object) -> None | str | Unset:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            return cast(None | str | Unset, data)
+
+        source_repo = _parse_source_repo(d.pop("source_repo", UNSET))
+
+        def _parse_source_ref(data: object) -> None | str | Unset:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            return cast(None | str | Unset, data)
+
+        source_ref = _parse_source_ref(d.pop("source_ref", UNSET))
+
+        def _parse_source_subpath(data: object) -> None | str | Unset:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            return cast(None | str | Unset, data)
+
+        source_subpath = _parse_source_subpath(d.pop("source_subpath", UNSET))
+
+        def _parse_display_metadata(
+            data: object,
+        ) -> BenchmarkDisplayMetadata | None | Unset:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            try:
+                if not isinstance(data, dict):
+                    raise TypeError()
+                display_metadata_type_0 = BenchmarkDisplayMetadata.from_dict(data)
+
+                return display_metadata_type_0
+            except (TypeError, ValueError, AttributeError, KeyError):
+                pass
+            return cast(BenchmarkDisplayMetadata | None | Unset, data)
+
+        display_metadata = _parse_display_metadata(d.pop("display_metadata", UNSET))
+
         def _parse_auto_split(
             data: object,
         ) -> BeginDatasetUploadRequestAutoSplitType0 | None | Unset:
@@ -207,6 +302,10 @@ class BeginDatasetUploadRequest:
             version_tag=version_tag,
             commit_sha=commit_sha,
             commit_message=commit_message,
+            source_repo=source_repo,
+            source_ref=source_ref,
+            source_subpath=source_subpath,
+            display_metadata=display_metadata,
             auto_split=auto_split,
         )
 
