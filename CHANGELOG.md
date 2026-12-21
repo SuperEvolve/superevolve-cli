@@ -5,6 +5,37 @@ rename or remove commands, flags, error codes, exit codes and `--json` fields; e
 listed under **Breaking** with its old and new form. A patch release (0.3.0 → 0.3.1) only fixes and
 adds, and never breaks a command line that worked.
 
+## 0.3.1
+
+### Added
+
+- `se update`: installs the `se` the platform runs. `GET /v1/cli` (no key needed) names the version
+  and the commit it was built at — the same build a member sandbox holds — and `se` installs
+  `git+https://github.com/SuperEvolve/superevolve-cli@<commit>`: its own repository, at the commit
+  the platform names — the answer chooses a commit, never a repository. The commit still decides the
+  code, and GitHub serves any commit in this repository's fork network by its id, so `se` is as
+  trustworthy as the platform it asks and the address it asks over. It installs the way this `se` was installed: `uv tool` (its path holds
+  `/uv/tools/`), `pipx` (`/pipx/venvs/`), else `pip` of the running interpreter, which has to have
+  pip in it (`installer_missing`). It then checks that the `se` on `PATH` says the new version, and
+  fails with `update_unverified` when it does not. Already at the platform's version, or newer (it
+  never goes back to an older se): it says so and exits 0. A member sandbox's own copy (`/opt/superevolve/`) is refused with `update_in_sandbox`
+  (exit 4) — the platform hands out a sandbox with the `se` it runs — as is an install this user
+  cannot write to (`update_unwritable`). A platform with no `/v1/cli` fails with
+  `cli_version_unknown` (exit 5). It asks the platform `se` already uses (`se login`, or `SE_API`)
+  and sends no API key: a key that stopped working is a reason to update, not a reason to be turned
+  away.
+- A once-a-day version check. `se` is on no package index, so the platform's answer is the only way
+  an installed `se` learns it is behind. After a command has printed its own result, at most once a
+  day, `se` asks `GET /v1/cli` and says one line on stderr when the platform's `se` is newer:
+  `se 0.3.0 is older than the se the platform runs (0.4.0): run se update`. It asks nothing with
+  `--json` or `-q`, nothing after `se update` (which has just asked), nothing when no address is
+  set, and nothing in a member sandbox, whose `se` comes from the image the platform replaces. The
+  day is kept in `~/.config/superevolve/version-note.json` (when it last asked and what it saw),
+  beside the config file and never inside it; a note it cannot write is said
+  (`version_note_unwritable`) and changes nothing else. A check that fails says so in one line with
+  its error code, counts as the day's check, and leaves the command's own result and exit code
+  alone.
+
 ## 0.3.0
 
 One name per concept, singular command groups, `se login` in the browser, and a first task that runs

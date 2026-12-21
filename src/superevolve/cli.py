@@ -8,6 +8,7 @@ import contextlib
 import difflib
 import os
 import re
+import subprocess
 import sys
 import traceback
 import webbrowser
@@ -39,9 +40,10 @@ from .commands import (
     skills,
     tools,
     trajectories,
+    update,
     workspace,
 )
-from .context import Context
+from .context import Context, run_program
 from .errors import (
     BUG,
     INTERRUPTED,
@@ -53,12 +55,13 @@ from .errors import (
 )
 from .i18n import _, activate, system_language
 from .output import Output
+from .versions import check
 
 if TYPE_CHECKING:
     import httpx
 
 # In the order `se --help` lists them.
-AREAS = (auth, workspace, benchmark, runs, agent, plaza, evolve, bridge, skills, tools, trajectories, catalog, doctor, completion, conversations)
+AREAS = (auth, workspace, benchmark, runs, agent, plaza, evolve, bridge, skills, tools, trajectories, catalog, doctor, update, completion, conversations)
 
 
 # argparse's own messages, which it writes in English whatever the language: each is said again
@@ -160,12 +163,17 @@ def main(
     stdin: TextIO | None = None, stdout: TextIO | None = None, stderr: TextIO | None = None,
     transport: httpx.AsyncBaseTransport | None = None, poll: float = 5.0, retry: Retry = Retry(), patience: Patience = Patience(),
     browser: Callable[[str], bool] = webbrowser.open, sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+    runner: Callable[[list[str]], subprocess.CompletedProcess[str]] = run_program,
 ) -> int:
     """Runs one command and returns its exit code (errors.py lists them). The keyword arguments
     stand in for the process's own (tests give a fake API as `transport`, and shorter waits)."""
     words = list(sys.argv[1:] if argv is None else argv)
     environment = os.environ if environ is None else environ
     out = Output(stdout or sys.stdout, stderr or sys.stderr, json_mode="--json" in words, quiet="--quiet" in words or "-q" in words)
+    # What the version check needs, once there is a command to speak of and a context to call with,
+    # and whether the person stopped this command: someone who pressed Ctrl-C wants se to stop now,
+    # not to make one more call.
+    context, command, stopped = None, None, False
     try:
         activate(system_language(environment))
         parser = build_parser()
@@ -177,7 +185,7 @@ def main(
                 raise usage(_("no command given (see se --help)"))
             out.stdout.write(parser.format_help())
             return 0
-        out.json_mode, out.quiet = args.json, args.quiet
+        out.json_mode, out.quiet, command = args.json, args.quiet, args.command
         if args.workspace is not None:
             if not args.workspace.strip():
                 raise usage(_("the workspace id is empty"))
@@ -185,7 +193,7 @@ def main(
         context = Context(
             out=out, environ=environment, home=home or Path.home(), cwd=cwd or Path.cwd(),
             stdin=stdin or sys.stdin, api_flag=args.api, transport=transport, poll=poll, retry=retry, patience=patience,
-            browser=browser, sleep=sleep,
+            browser=browser, sleep=sleep, runner=runner,
         )
         result = asyncio.run(args.handler(context, args))
     except CliError as error:
@@ -195,6 +203,7 @@ def main(
     except IntegrityError as error:
         return _report(out, from_integrity(error))
     except KeyboardInterrupt:
+        stopped = True
         return _report(out, CliError("interrupted", _("interrupted: only the wait on this computer stopped; work already started in the cloud goes on"), INTERRUPTED))
     except SystemExit as exit_:
         return exit_.code if isinstance(exit_.code, int) else 0
@@ -202,8 +211,14 @@ def main(
         if not out.json_mode:
             traceback.print_exc(file=out.stderr)
         return _report(out, CliError("cli_bug", f"{type(error).__name__}: {error}", BUG))
-    out.result(result)
-    return result.exit_code
+    else:
+        out.result(result)
+        return result.exit_code
+    finally:
+        # Last of all, after the result and after any error: once a day, whether the platform runs a
+        # newer se than this one.
+        if context is not None and not stopped:
+            check(context, command)
 
 
 def run() -> NoReturn:

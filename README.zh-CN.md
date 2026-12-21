@@ -59,6 +59,10 @@ pip install git+https://github.com/SuperEvolve/superevolve-cli
 
 </details>
 
+装完之后用 `se update` 保持最新：平台会告诉 `se` 它当前运行的版本和对应的提交——也就是成员沙盒里的那一份——`se`
+从**自己的仓库**取那个提交，按你当初的安装方式装上。它问的是你已经在用的那个平台地址（来自 `se login` 或 `SE_API`），不发密钥，所以密钥失效的人照样能升级。
+`se` 不在任何包索引上，所以这个回答是装好的 `se` 得知自己过时的唯一途径：每天一次，在你的命令打印完结果之后，`se` 去问一下，自己旧就在标准错误上说一行。`--json`、`-q`、成员沙盒里、没有配置地址时都不问；查询本身失败也只说一行，别的什么都不变。
+
 ## 🚀 快速上手
 
 先要有 SuperEvolve 账户。评测、出题和进化消耗工作区的积分。
@@ -104,6 +108,7 @@ se evolve start --name first-try --benchmark my-benchmark --agent my-agent@v1 --
 | 目标 | 命令 |
 | --- | --- |
 | 登录和检查环境 | `se login` · `logout` · `whoami` · `credits` · `doctor` |
+| 保持 se 最新 | `se update` |
 | 编写评测集并管理版本 | `se benchmark init` · `check` · `push` · `pull` · `import` · `sync` · `versions` · `diff` · `checks` · `rm` |
 | 看看能跑什么 | `se benchmark list` · `show` · `tasks` · `se models` · `se environments` · `se runtimes` |
 | 让 AutoBench 出题 | `se benchmark author start` · `status` · `answer` · `feedback` · `comments` · `publish` |
@@ -137,7 +142,7 @@ se evolve start --name first-try --benchmark my-benchmark --agent my-agent@v1 --
 | `1` | 完成，但结果是失败：等到结束的任务失败或被取消，`se benchmark check` 查出了问题，或者 `se doctor` 有检查项未通过。 |
 | `2` | 命令行或本地文件写错了。 |
 | `3` | 没有接入地址或密钥，配置文件读不了，或者服务不认这把密钥。 |
-| `4` | 服务拒绝了请求，原因看错误码。 |
+| `4` | 请求被拒绝，原因看错误码：服务拒绝，或者 `se` 自己不该在那里动手（在成员沙盒里运行 `se update`）。 |
 | `5` | 服务出错或没有应答，稍后重试同一命令可能成功。 |
 | `6` | 下载的内容和摘要对不上，或者用不了。 |
 | `70` | `se` 自身的问题。 |
@@ -191,11 +196,15 @@ API 密钥和令牌、密码、Cookie、私钥、签名链接、邮箱、中国�
 
 参数优先于环境变量，环境变量优先于配置文件。没有设置地址时，`se login` 登录 SuperEvolve 正式站；其他站点用 `--api` 指定地址（服务地址不同的，再用 `SE_*_API` 环境变量指定）。
 
+配置文件旁边还有 `~/.config/superevolve/version-note.json`：记着上次什么时候问过平台、问到的是哪一版，一天最多问一次（查询失败也算当天问过）。删掉它只会让下一条命令重新问一次。
+
 **界面语言。** 系统设成中文时 `se` 说中文，其他情况说英文。先看 `LC_ALL`、`LC_MESSAGES`，macOS 再看系统语言，最后看 `LANG`；想强制英文就用 `LC_ALL=en_US.UTF-8 se …`。错误码、退出码和 `--json` 的字段两种语言都一样。颜色和画线表格只在终端里出现，管道和文件里的输出保持纯文本、版式不变。
 
 ## 🏷 版本规则
 
 `se` 遵循[语义化版本](https://semver.org/lang/zh-CN/)。1.0 之前，次版本（0.2 → 0.3）可能改名或删除命令和参数，[更新日志](CHANGELOG.md)会在 **Breaking** 下逐条列出旧写法和新写法；修订版本（0.3.0 → 0.3.1）不会让已有命令行失效。错误码、退出码和 `--json` 字段也只在次版本里变化，同样逐条列出。
+
+`se update` 装的是本仓库在平台指定提交上的代码，所以你的 `se` 和成员沙盒里的 `se` 是同一份；平台的回答只决定装哪个提交，决定不了从哪个仓库装（但提交本身决定装的是什么代码，所以这件事可信到什么程度，取决于你配置的平台地址可信到什么程度）。沙盒里的 `se` 不从里面升级（`update_in_sandbox`）：平台发的沙盒里就是它运行的那一版，版本变了平台会换一台。平台太旧、说不出自己运行哪一版时报 `cli_version_unknown`，不会当作没事发生。
 
 ## 🛠 开发
 

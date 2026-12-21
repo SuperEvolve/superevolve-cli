@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import functools
 import shutil
+import subprocess
 import tempfile
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping
 from dataclasses import dataclass
@@ -35,10 +36,12 @@ class Context:
     poll: float
     retry: Retry
     patience: Patience
-    # How se opens a page in a browser and waits out a delay a service asks for (the device sign-in):
-    # webbrowser.open and asyncio.sleep, or what a test gives instead.
+    # How se opens a page in a browser, waits out a delay a service asks for (the device sign-in),
+    # and runs another program to the end (se update's installer): webbrowser.open, asyncio.sleep
+    # and run_program, or what a test gives instead.
     browser: Callable[[str], bool]
     sleep: Callable[[float], Awaitable[None]]
+    runner: Callable[[list[str]], subprocess.CompletedProcess[str]]
 
     @functools.cached_property
     def settings(self) -> Settings:
@@ -69,6 +72,11 @@ class Context:
     def path(self, value: str) -> Path:
         """A path the command line names, relative to the working directory."""
         return (self.cwd / Path(value).expanduser()).resolve()
+
+
+def run_program(command: list[str]) -> subprocess.CompletedProcess[str]:
+    """Runs a program to the end and gives back what it printed: how se runs an installer."""
+    return subprocess.run(command, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
 
 
 def pack(directory: Path) -> Path:
