@@ -1,4 +1,4 @@
-"""Git source parsing, shallow checkout, and optional benchmark.toml reading for se dataset import|sync."""
+"""Git source parsing, shallow checkout, and optional benchmark.toml reading for se benchmark import|sync."""
 
 from __future__ import annotations
 
@@ -72,7 +72,7 @@ def _default_name(subpath: str, fallback: str) -> str:
 
 
 def import_source(raw: str, *, cwd: Path, ref_override: str | None = None, subpath_override: str | None = None) -> GitSource:
-    """What se dataset import fetches: a local Git repository (a path, relative to cwd, or a file://
+    """What se benchmark import fetches: a local Git repository (a path, relative to cwd, or a file://
     URL), fetched but not recorded, else a remote one (parse_git_source)."""
     text = raw.strip()
     if not text:

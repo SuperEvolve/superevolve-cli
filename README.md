@@ -22,7 +22,7 @@ configuration, and approve a new version only after comparing it with the curren
 drive all of it yourself, or let your coding agent drive it for you.
 
 <p align="center">
-  <img alt="se run evaluates the DSH agent on the four train tasks of a benchmark, then se trials shows each task's score and model credits in a table" src=".github/assets/demo.svg" width="100%">
+  <img alt="se eval run evaluates the DSH driver on the four train tasks of a benchmark, then se eval trials shows each task's score and model credits in a table" src=".github/assets/demo.svg" width="100%">
 </p>
 
 ## ✨ Highlights
@@ -67,56 +67,91 @@ pip install git+https://github.com/SuperEvolve/superevolve-cli
 
 ## 🚀 Quickstart
 
-You need a SuperEvolve account. Create an account API key in the console under
-[设置 → 密钥与权限](https://www.superevolve.ai/console/settings?tab=keys) (Settings → Keys).
-Evaluations, authoring and evolution use your workspace's credits.
+You need a SuperEvolve account. Evaluations, authoring and evolution use your workspace's credits.
 
 ```bash
-# 1. Sign in. se asks for the key without echoing it, checks it with the service,
-#    then stores it in ~/.config/superevolve/config.json (mode 0600).
+# 1. Sign in. se prints a link with a code in it, and the code, and opens the link in your browser;
+#    check that the page shows the same code and approve there. se then creates a personal API key
+#    for this computer, stores it in ~/.config/superevolve/config.json (mode 0600) and prints the
+#    email that approved it. Then check that everything answers.
 se login
-se whoami
+se doctor
 
 # 2. Give your coding agent the SuperEvolve skills (Claude Code, Codex and Cursor).
-se skills install
+se skill install
 
 # 3. See what you can use.
-se bench
+se benchmark list
 se models
+se credits
 
 # 4. Evaluate an agent on three tasks of a benchmark.
-se run my-benchmark@v1 --split train --type agent --agent opencode --limit 3
+se eval run my-benchmark@v1 --split train --driver dsh --limit 3
 
-# 5. Have AutoBench write a benchmark from your requirements.
-se benchmark start --title "Support triage" --driver codex --count 8 --requirements @spec.md
-se benchmark status <job-id>
+# 5. Write a task of your own, check it in the cloud, and push it as a benchmark.
+se benchmark init my-bench/task-001
+se benchmark check my-bench/task-001
+se benchmark push my-bench --auto-split train=1
 
-# 6. Evolve a saved agent configuration against a benchmark.
-se evolve start --name first-try --benchmark my-benchmark --harness my-agent@v1 --effort fast
+# 6. Have AutoBench write a benchmark from your requirements, and wait until it needs you.
+se benchmark author start --title "Support triage" --driver codex --count 8 --requirements @spec.md --wait
+
+# 7. Evolve a saved agent against a benchmark.
+se evolve start --name first-try --benchmark my-benchmark --agent my-agent@v1 --effort fast
 ```
 
-Replace `my-benchmark`, `my-agent` and `<job-id>` with names and IDs from your workspace.
+Replace `my-benchmark` and `my-agent` with names from your workspace.
+
+`se login` never asks for anything in the terminal. An agent or a CI job gives it a key instead:
+`SE_KEY` in the environment, `--key KEY`, or `--key -` to read the key from stdin. Create an
+account API key in the console under
+[设置 → 密钥与权限](https://www.superevolve.ai/console/settings?tab=keys) (Settings → Keys).
+`se logout` revokes the saved key and removes it from the config file.
+
+The task `se benchmark init` writes needs no image of its own: its input files are put in `/app`
+on the default runtime, and its grader asks a model judge through SuperEval's managed judge
+(`[verifier.env]` names `OPENAI_API_KEY`, `OPENAI_BASE_URL` and `JUDGE_MODEL`). With
+`--environment REF` the task names a prepared environment instead, written to
+`environment/se-environment.json`; `se environments` lists the refs your workspace can use.
 
 ## 🧭 Commands at a glance
 
 | Goal | Commands |
 | --- | --- |
-| Build a benchmark | `se benchmark start` · `feedback` · `publish` · `se init` · `se check` |
-| Evaluate an agent | `se run` · `se status` · `se trials` · `se artifacts` · `se download` |
-| Evolve an agent | `se harness` · `se evolve start` · `se evolve versions` · `se evolve accept` |
-| Use your own model | `se bridge start` · `status` · `list` · `stop` |
-| Teach your coding agent | `se skills install` · `update` |
-| Call workspace tools | `se tools search` · `read` · `call` |
-| Keep trajectories private | `se trajectories import` |
+| Sign in and check the setup | `se login` · `logout` · `whoami` · `credits` · `doctor` |
+| Write and version a benchmark | `se benchmark init` · `check` · `push` · `pull` · `import` · `sync` · `versions` · `diff` · `checks` · `rm` |
+| See what you can run | `se benchmark list` · `show` · `tasks` · `se models` · `se environments` · `se runtimes` |
+| Have AutoBench author a benchmark | `se benchmark author start` · `status` · `answer` · `feedback` · `comments` · `publish` |
+| Evaluate an agent | `se eval run` · `status` · `trials` · `list` · `artifacts` · `download` · `cancel` |
+| Keep agents in the workspace | `se agent list` · `pull` · `push` · `import` · `sync` · `se plaza list` · `clone` |
+| Evolve an agent | `se evolve start` · `status` · `feedback` · `comments` · `versions` · `se evolve accept` |
+| Use your own model | `se bridge start` · `list` · `status` · `stop` |
+| Teach your coding agent | `se skill install` · `update` · `list` · `uninstall` |
+| Call workspace tools | `se tool search` · `read` · `call` |
+| Keep trajectories private | `se trajectory import` |
+| Complete commands in your shell | `se completion bash` · `zsh` · `fish` |
 
-Every command explains itself with `se <command> --help`. Help and messages are in Chinese.
+Every command explains itself with `se <command> --help`, in English or Chinese (see Language
+under Configuration). Groups are singular (`se benchmark`, `se agent`); plain
+listings are plural (`se models`, `se environments`, `se runtimes`, `se credits`). In
+`se eval run`, `--driver` is the program that runs (dsh, claude, codex, opencode, custom) and
+`--agent` is what it runs: an agent saved in the workspace, or a local directory written as a path
+(`./my-agent`). Any agent option makes it an agent run. Upgrading from 0.2? See the
+[changelog](CHANGELOG.md) for each old command and its new name.
+
+**Shell completion.** bash: add `eval "$(se completion bash)"` to `~/.bashrc`. zsh: add
+`eval "$(se completion zsh)"` to `~/.zshrc`. fish: `se completion fish > ~/.config/fish/completions/se.fish`.
 
 ## 🤖 Built for agents
 
 - `--json` prints exactly one JSON document on stdout. On failure, stderr gets
   `{"error": {"code": ..., "message": ..., "request_id": ...}}`.
+- Notices (how a push will be split, the sign-in link) go to stderr, as `{"notice": {"code": ..., "message": ...}}`
+  lines with `--json`; stdout keeps only the result.
 - `-q` prints only the result's ID, ready for a shell variable.
-- `--no-wait` returns as soon as a run is accepted. Follow it later with `se status`.
+- `se` never prompts. Every long job's start takes `--wait` and its status takes `--watch`
+  (`se eval run` waits by default; `--no-wait` returns once the run is accepted). A wait that loses
+  the service names the command that waits again.
 - When a connection drops, `se` retries reads, and creates that carry an idempotency key, with the
   same key, so a retry does not start the same work twice.
 
@@ -126,7 +161,7 @@ Every command explains itself with `se <command> --help`. Help and messages are 
 | Code | Meaning |
 | --- | --- |
 | `0` | Done. |
-| `1` | Done, and the result is a failure: a run you waited for failed or was cancelled, or `se check` found problems. |
+| `1` | Done, and the result is a failure: a job you waited for failed or was cancelled, `se benchmark check` found problems, or a `se doctor` check failed. |
 | `2` | The command line or a local file is wrong. |
 | `3` | No address or key, the config file cannot be read, or the service does not accept the key. |
 | `4` | The service refused the request; the error code says why. |
@@ -145,13 +180,13 @@ is reachable:
 
 ```bash
 se bridge start --model qwen:8b --base-url http://127.0.0.1:11434/v1
-se run my-benchmark@v1 --split train --model bridge/qwen:8b --harness my-agent@v1
+se eval run my-benchmark@v1 --split train --model bridge/qwen:8b --agent my-agent@v1
 se evolve start --name local-try --benchmark my-benchmark \
-  --harness my-agent@v1 --model bridge/qwen:8b --effort fast
+  --agent my-agent@v1 --model bridge/qwen:8b --effort fast
 se bridge stop --model qwen:8b
 ```
 
-- `--harness` names an OpenCode configuration in your workspace. Other agents cannot use a bridge.
+- `--agent` names an OpenCode agent in your workspace. Other drivers cannot use a bridge.
 - The endpoint address and any provider key stay on your machine. Use HTTPS for a remote
   endpoint; plain HTTP works only on loopback. For a provider that needs a key, add
   `--api-key-env MY_PROVIDER_KEY` and set that variable locally.
@@ -164,14 +199,14 @@ se bridge stop --model qwen:8b
 
 To reach the same bridge from the web console, start it with `--member-key-env SE_MEMBER_KEY`
 and a member key from the console's keys page. That key also opens your own hosted sessions.
-`se bridge status` shows the bridges on this machine; `se bridge list` shows the models online
-for your workspace.
+`se bridge list` asks the cloud which bridged models are online in your workspace, from any
+computer; `se bridge status` and `se bridge stop` look only at the bridges started on this one.
 
 ## 🔒 Privacy
 
-`se trajectories import` redacts an agent session where `se` runs, before saving it. In a
+`se trajectory import` redacts an agent session where `se` runs, before saving it. In a
 SuperEvolve cloud sandbox it saves to `~/files/trajectories`, where the hosted agent reads it;
-`--into DIR` saves elsewhere. It removes provider API keys and tokens, passwords,
+`-o DIR` saves elsewhere. It removes provider API keys and tokens, passwords,
 cookies, private keys, signed URLs, emails, mainland China mobile and ID card numbers, bank card
 numbers, IPv4 addresses, names and postal addresses in labelled fields, home-directory user names,
 embedded images, and any extra words you pass with `--words`. Numbered placeholders such as
@@ -179,8 +214,9 @@ embedded images, and any extra words you pass with `--words`. Numbered placehold
 
 Recognised formats (Claude Code, Codex, DSH and ATIF) are converted to
 [Harbor](https://github.com/harbor-framework/harbor)'s ATIF by the `supereval-to-atif` converter,
-which comes preinstalled in SuperEvolve's cloud sandboxes. Without it on your `PATH`, those formats
-stop with `trajectory_converter_missing`. Any other UTF-8 text is stored redacted as it is. The rules live in [`rules.json`](src/superevolve_redaction/rules.json) and run on
+which comes preinstalled in SuperEvolve's cloud sandboxes. Converting them is only available
+there: on a computer without it on `PATH`, those formats stop with `trajectory_converter_missing`
+(exit 2). Any other UTF-8 text is stored redacted as it is. The rules live in [`rules.json`](src/superevolve_redaction/rules.json) and run on
 [RE2](https://github.com/google/re2), so matching time stays linear in the input.
 
 ## ⚙️ Configuration
@@ -188,19 +224,26 @@ stop with `trajectory_converter_missing`. Any other UTF-8 text is stored redacte
 | Setting | Flag | Environment | Stored by `se login` |
 | --- | --- | --- | --- |
 | API address | `--api` | `SE_API` | yes |
-| One service's address | `se login --service NAME=URL` | `SE_EVAL_API`, `SE_AUTOBENCH_API`, `SE_MOLT_API`, `SE_SESSIONS_API` | yes |
-| API key | `se login --key` | `SE_KEY` | yes |
+| One service's address | | `SE_EVAL_API`, `SE_AUTOBENCH_API`, `SE_MOLT_API`, `SE_SESSIONS_API` | yes |
+| API key | `se login` (browser), `se login --key` | `SE_KEY` | yes |
 | Workspace | `--workspace` | `SE_WORKSPACE_ID` | no; the account's default workspace is used |
 
-A flag wins over the environment, and the environment wins over the config file. The first
-`se login` signs in to the hosted SuperEvolve. For another installation, pass `--api` and its
-services with `--service`.
+A flag wins over the environment, and the environment wins over the config file. With no address
+set, `se login` signs in to the hosted SuperEvolve. For another installation, pass `--api` (and,
+where its services live elsewhere, the `SE_*_API` variables).
 
 **Language.** `se` speaks Chinese when your system is set to Chinese and English otherwise.
 `LC_ALL` or `LC_MESSAGES` decide when set, then on macOS the system language, then `LANG`;
 `LC_ALL=en_US.UTF-8 se …` forces English. Error codes, exit codes and `--json` keys are the same
-in both languages. Colours, aligned tables and questions appear only at a terminal; piped output
-stays plain and stable.
+in both languages. Colours and drawn tables appear only at a terminal; piped output stays plain and stable.
+
+## 🏷 Versioning
+
+`se` follows [Semantic Versioning](https://semver.org). Before 1.0, a minor release (0.2 → 0.3)
+may rename or remove commands and flags, and the [changelog](CHANGELOG.md) lists each change under
+**Breaking** with the old and new form; a patch release (0.3.0 → 0.3.1) never breaks a command
+line. Error codes, exit codes and `--json` fields change only in a minor release, and are listed
+the same way.
 
 ## 🛠 Development
 

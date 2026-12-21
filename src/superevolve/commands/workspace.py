@@ -13,7 +13,7 @@ from ..output import Result, Table
 
 def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentParser) -> None:
     area = subcommands.add_parser("workspace", parents=[common], help=_("list or create workspaces in your account"))
-    actions = area.add_subparsers(dest="action", required=True)
+    actions = area.add_subparsers(dest="action", metavar=_("<action>"), required=True)
     actions.add_parser("list", parents=[common], help=_("list the workspaces and which one is the default")).set_defaults(handler=list_command)
     create = actions.add_parser("create", parents=[common], help=_("create a workspace; it shares the account's members and balance"))
     create.add_argument("name")

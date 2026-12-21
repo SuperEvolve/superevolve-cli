@@ -6,14 +6,14 @@ import contextlib
 import functools
 import shutil
 import tempfile
-from collections.abc import AsyncIterator, Iterator, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, TextIO
 
 from superevolve_sdk import Client, Patience, Retry, pack_directory
 
-from . import __version__
+from . import CLIENT
 from .config import Settings, resolve
 from .errors import AUTH, CliError, invalid_input
 from .i18n import _
@@ -35,6 +35,10 @@ class Context:
     poll: float
     retry: Retry
     patience: Patience
+    # How se opens a page in a browser and waits out a delay a service asks for (the device sign-in):
+    # webbrowser.open and asyncio.sleep, or what a test gives instead.
+    browser: Callable[[str], bool]
+    sleep: Callable[[float], Awaitable[None]]
 
     @functools.cached_property
     def settings(self) -> Settings:
@@ -43,22 +47,22 @@ class Context:
             self.out.secrets.append(settings.key)
         return settings
 
-    def client(self, settings: Settings | None = None, *, workspace_id: str | None = None) -> Client:
+    def client(self, settings: Settings | None = None, *, workspace_id: str | None = None, signed: bool = True) -> Client:
         """A client of the services the settings name; a command that calls one needs an address
-        and a key, and says how to give them when either is missing. It acts in the workspace
-        --workspace or SE_WORKSPACE_ID names, else in `workspace_id` (where a pulled copy came
-        from), else in the account's default one."""
+        and a key (all but signing in, `signed=False`, which sends none), and says how to give them
+        when either is missing. It acts in the workspace --workspace or SE_WORKSPACE_ID names, else
+        in `workspace_id` (where a pulled copy came from), else in the account's default one."""
         chosen = settings or self.settings
         if chosen.api is None:
             raise CliError("not_configured", _("no address to call: run se login first, or set SE_API"), AUTH)
-        if chosen.key is None:
+        if signed and chosen.key is None:
             raise CliError("not_configured", _("no API key: run se login first, or set SE_KEY"), AUTH)
         # In a member sandbox each turn of the agent has its session's id: what `se` starts there
         # reports its result back to that conversation.
         session_id = self.environ.get("SE_SESSION_ID") or None
         workspace = self.environ.get("SE_WORKSPACE_ID") or workspace_id
         return Client(
-            base_url=chosen.api, services=chosen.services, api_key=chosen.key, session_id=session_id, workspace_id=workspace, client=f"se/{__version__}", retry=self.retry,
+            base_url=chosen.api, services=chosen.services, api_key=chosen.key if signed else None, session_id=session_id, workspace_id=workspace, client=CLIENT, retry=self.retry,
             transport=self.transport,
         )
 

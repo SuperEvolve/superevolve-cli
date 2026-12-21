@@ -2,12 +2,14 @@
 import asyncio
 import base64
 import json
+import platform
 
 import httpx
 import pytest
 from se_fake import FakeApi, eval_run, se
 from websockets.asyncio.server import serve
 
+from superevolve import __version__
 from superevolve.bridge import connect_model, forward
 
 
@@ -23,7 +25,7 @@ def test_endpoint_and_key_are_local_only(tmp_path, url):
 
 def test_only_the_model_reference_reaches_the_platform(tmp_path):
     api = FakeApi({"POST /v1/eval-runs": eval_run()})
-    result = se(["run", "bench", "-s", "train", "--model", "bridge/team/qwen:8b", "--harness", "support@v2",
+    result = se(["eval", "run", "bench", "-s", "train", "--model", "bridge/team/qwen:8b", "--agent", "support@v2",
                  "--no-wait", "--json"], home=tmp_path, api=api)
     assert result.code == 0, result.err
     body, = api.bodies("POST", "/v1/eval-runs")
@@ -42,7 +44,7 @@ def test_bridge_rejects_private_provider_configuration_before_upload(tmp_path, f
     folder.mkdir()
     (folder / filename).write_text(content)
     api = FakeApi()
-    result = se(["run", "bench", "--model", "bridge/test", "--harness", str(folder), "--no-wait", "--json"], home=tmp_path, api=api)
+    result = se(["eval", "run", "bench", "--model", "bridge/test", "--agent", str(folder), "--no-wait", "--json"], home=tmp_path, api=api)
     assert result.code == 2 and not api.sent
     assert "sensitive" not in result.err
 
@@ -78,8 +80,11 @@ async def test_reconnect_pins_original_workspace_and_waits_for_server_to_expire_
     requests = []
     states = []
 
+    agents = set()
+
     def handshake(connection, request):
         requests.append(request.headers.get("X-Workspace-Id"))
+        agents.add(request.headers["User-Agent"])
         if len(requests) == 2:
             return connection.respond(409, "the previous connection is still expiring")
         return None
@@ -96,5 +101,6 @@ async def test_reconnect_pins_original_workspace_and_waits_for_server_to_expire_
         config = {"api": f"http://127.0.0.1:{port}", "model": "local", "credential": "test", "concurrency": 1}
         await asyncio.wait_for(connect_model(config, lambda state, **fields: states.append((state, fields))), 12)
     assert requests == [None, "ws_lab", "ws_lab"]
+    assert agents == {f"se/{__version__} ({platform.system()} {platform.machine()})"}
     assert [state for state, _ in states] == ["online", "reconnecting", "reconnecting", "online", "failed"]
     assert states[-1][1]["error"] == "bridge_rejected"

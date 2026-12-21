@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import platform
 import uuid
 from collections.abc import AsyncIterable, Callable, Mapping
 from dataclasses import dataclass
@@ -18,6 +19,10 @@ from .errors import ApiConnectionError, ApiError, ConfigError, invalid_response
 SDK_VERSION = "0.0.0"
 Engine = Literal["autobench", "molt"]
 ENGINE_NAMES: tuple[Engine, ...] = ("autobench", "molt")
+# The services whose own paths, outside the contract's /v1/, a caller may name with `engine`: the
+# engines, and the platform (its sign-in routes under /api/auth, such as the device authorization grant).
+Native = Literal["autobench", "molt", "platform"]
+NATIVE_NAMES: tuple[Native, ...] = (*ENGINE_NAMES, "platform")
 
 
 class _Model(Protocol):
@@ -57,6 +62,12 @@ def _base_urls(base_url: str | None, services: Mapping[str, str]) -> dict[Servic
     return {service: str(base).rstrip("/") for service, base in chosen.items()}
 
 
+def user_agent(client: str) -> str:
+    """The User-Agent of a caller named `client` (`se/0.3.0`): that name, then the system and machine
+    it runs on (`se/0.3.0 (Darwin arm64)`), which a sign-in page shows as the program asking."""
+    return f"{client} ({platform.system()} {platform.machine()})"
+
+
 def _retry_after(response: httpx.Response) -> float | None:
     value = response.headers.get("retry-after")
     if value is None:
@@ -77,7 +88,8 @@ class Client:
     session the caller works in (a member sandbox's agent has it as `SE_SESSION_ID`), sent as
     `X-Session-Id`: the evaluations, evolutions and acceptances it starts show their results in that
     session when they end. Every request says who calls
-    (`X-SE-Client`, `superevolve-py/<version>` unless `client` is set). A read, a part of an upload
+    (`X-SE-Client`, `superevolve-py/<version>` unless `client` is set, and `User-Agent`, that name with
+    the system and machine: user_agent). A read, a part of an upload
     and a create that takes an Idempotency-Key are tried again (`retry`) when nothing answers or the
     error is retryable; a create that takes the key gets one, the same on every try. A refusal, a
     401 (passed to `on_unauthenticated` first) and a cancellation are never tried again.
@@ -98,7 +110,8 @@ class Client:
         on_unauthenticated: Callable[[ApiError], None] | None = None,
     ) -> None:
         self._bases = _base_urls(base_url, services or {})
-        self._headers = {"x-se-client": client or f"superevolve-py/{SDK_VERSION}"}
+        name = client or f"superevolve-py/{SDK_VERSION}"
+        self._headers = {"x-se-client": name, "user-agent": user_agent(name)}
         if api_key is not None:
             self._headers["authorization"] = f"Bearer {api_key}"
         if workspace_id is not None:
@@ -136,9 +149,10 @@ class Client:
             filled = filled.replace(f"{{{name}}}", quote(str(path[name]), safe=""))
         return filled
 
-    def engine_url(self, engine: Engine, route: str, path: Mapping[str, Any] | None = None) -> str:
-        """An engine's native path on its own origin or below its prefix at the shared entry."""
-        if engine not in ENGINE_NAMES or not route.startswith("/") or route.startswith("//"):
+    def engine_url(self, engine: Native, route: str, path: Mapping[str, Any] | None = None) -> str:
+        """A service's native path: an engine's on its own origin or below its prefix at the shared
+        entry, the platform's on the platform's address."""
+        if engine not in NATIVE_NAMES or not route.startswith("/") or route.startswith("//"):
             raise ValueError("unknown engine or route")
         return self._bases[engine] + self._expand(route, path)
 
@@ -155,7 +169,7 @@ class Client:
         headers: Mapping[str, str] | None = None,
         idempotency_key: str | None = None,
         stream: bool = False,
-        engine: Engine | None = None,
+        engine: Native | None = None,
     ) -> httpx.Response:
         """The answer of a success; any other answer is raised as an ApiError. With `stream`, the
         body is not read: the caller reads it and closes the response."""

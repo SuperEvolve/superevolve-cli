@@ -1,0 +1,133 @@
+# Changelog
+
+`se` follows [Semantic Versioning](https://semver.org). Before 1.0, a minor release (0.2 → 0.3) may
+rename or remove commands, flags, error codes, exit codes and `--json` fields; each such change is
+listed under **Breaking** with its old and new form. A patch release (0.3.0 → 0.3.1) only fixes and
+adds, and never breaks a command line that worked.
+
+## 0.3.0
+
+One name per concept, singular command groups, `se login` in the browser, and a first task that runs
+on the default runtime.
+
+### Breaking
+
+Every old command and flag below is gone; there are no aliases. Write the new form.
+
+| 0.2 | 0.3 |
+| --- | --- |
+| `se dataset push DIR` | `se benchmark push DIR` |
+| `se dataset pull NAME --to DIR` | `se benchmark pull NAME -o DIR` |
+| `se dataset import SOURCE` | `se benchmark import SOURCE` |
+| `se dataset sync NAME` | `se benchmark sync NAME` |
+| `se dataset list` | `se benchmark versions` (no name: every version of each benchmark you uploaded) |
+| `se dataset show NAME` | `se benchmark versions NAME`; the archive sha256 and split source of uploaded versions are in `se benchmark versions --json` |
+| `se dataset rm NAME` (deleted every version) | `se benchmark rm NAME --all` |
+| `se dataset rm NAME --version V --yes` | `se benchmark rm NAME --version V` (`--yes` is gone) |
+| `se bench` | `se benchmark list` |
+| `se bench NAME` · `se bench NAME --tasks` · `--metadata` | `se benchmark tasks NAME` · `se benchmark tasks NAME --metadata` |
+| `se bench NAME --task TASK` | `se benchmark show NAME TASK` |
+| `se init DIR` | `se benchmark init DIR` |
+| `se check DIR` | `se benchmark check DIR` |
+| `se benchmark start` · `status` · `list` · `answer` · `feedback` · `comments` · `tasks` · `show` · `pull` · `restore` · `publish` · `cancel` · `review` | `se benchmark author start` · … (the same actions, under `author`) |
+| `se benchmark push TASK_DIR` (a draft) | `se benchmark author push TASK_DIR` |
+| `se benchmark push DIR --name NAME` (a benchmark directory) | `se benchmark push DIR --name NAME` |
+| `se benchmark pull JOB --to DIR` | `se benchmark author pull JOB -o DIR` |
+| `se benchmark start --target-agent D --target-harness A` | `se benchmark author start --target-driver D --target-agent A` |
+| `se benchmark review waive` | removed: `se benchmark author review show` prints the console page where a member waives a defect |
+| `se run` | `se eval run` |
+| `se status` · `se trials` · `se cancel` · `se artifacts` | `se eval status` · `se eval trials` · `se eval cancel` · `se eval artifacts` |
+| `se tasks` (the runs you started) | `se eval list` |
+| `se download RUN --out DIR` | `se eval download RUN -o DIR` |
+| `se run --agent DRIVER` | `se eval run --driver DRIVER` |
+| `se run --harness AGENT` | `se eval run --agent AGENT` |
+| `se harness …` | `se agent …` (list, versions, show, pull, push, candidate, import, sync) |
+| `se harness push|import|sync --agent DRIVER` | `se agent push|import|sync --driver DRIVER` |
+| `se harness pull REF --to DIR` | `se agent pull REF -o DIR` |
+| `se agents list|show|clone|pull` | `se plaza list|show|clone|pull` |
+| `se agents clone NAME --agent DRIVER` | `se plaza clone NAME --driver DRIVER` |
+| `se agents pull REF --to DIR` | `se plaza pull REF -o DIR` |
+| `se evolve start --harness A --agent D --harness-dir DIR` | `se evolve start --agent A --driver D --agent-dir DIR` |
+| `se evolve guidance SCENARIO` | `se evolve comments SCENARIO` (sent with `se evolve feedback`, as in `se benchmark author`) |
+| `se evolve accept show ID --wait` | `se evolve accept show ID --watch` |
+| `se evolve accept download ID --out FILE` | `se evolve accept download ID -o FILE` |
+| `se skills …` | `se skill …` |
+| `se tools …` | `se tool …` |
+| `se trajectories import PATH --into DIR` | `se trajectory import PATH -o DIR` |
+
+Behaviour that changed:
+
+- `se eval run`: `--driver`, `-m`, `--agent`, `--entrypoint` or `--ak` make an agent run. Before,
+  only `-t agent` did, and `se run bench --harness my-agent` went out as a nop run that never ran the
+  agent. With `-t nop` or `-t oracle` such an option is now a usage error (exit 2).
+- `se login` never asks for a key at the terminal. Without `--key`, `SE_KEY` or a saved key it signs
+  in through the browser and creates a personal API key for this computer (see Added); it waits for
+  the approval until the code expires, so an agent or CI job gives it a key instead.
+- `se login` and `se whoami` show the account's name only; the type, slug and id stay in `--json`.
+- Error lines start with `Error:` (`错误：` in Chinese) instead of `se:`; in Chinese that also ends
+  the doubled `se: se 没有…`. `--json` errors are unchanged.
+- Notices go to stderr before the result or error: a text line `Notice: …`, or with `--json` a line
+  `{"notice": {"code": ..., "message": ...}}`. With `--json`, the error is the last line of stderr.
+- A key the service no longer accepts (`invalid_api_key`) is reported in the system language with
+  what to do: run `se login`, or, when `SE_KEY` is set, give it a working key. The code, request id
+  and exit code (3) are unchanged; the service's own sentence is no longer shown.
+- Every request names `se`: `User-Agent: se/<version> (<system> <machine>)`, so the sign-in page
+  shows which program asks. `X-SE-Client` is unchanged.
+- `trajectory_converter_missing` exits 2 instead of 70: converting Claude Code, Codex, DSH and ATIF
+  sessions is only available in the cloud, where `supereval-to-atif` is preinstalled.
+- `se benchmark init` writes a different example task (see Added).
+
+### Added
+
+- `se login` in the browser: the OAuth device authorization grant (RFC 8628). `se` prints the link
+  with the code in it and the code to compare with the page, opens the link when there is a screen,
+  polls at the interval the service asks for (5 seconds more after each `slow_down`), and then
+  creates a personal API key named after this computer. It then says who approved the sign-in:
+  `Signed in as ada@example.com (account Acme)` (`user.email` in `--json`), so a code someone else
+  approved shows an email that is not yours. A denied or expired sign-in fails with `login_denied`
+  or `login_expired`, and any other refusal of the sign-in service with `login_failed` and its own
+  description (exit 3). `SE_KEY`, `--key KEY` and `--key -` work as before, and a key already saved
+  is checked as before; only a saved key the service no longer accepts makes `se login` sign in
+  again, and it says so.
+- `se logout`: the saved key revokes itself at the address it was saved with, then `se` removes it
+  from the config file. A key the service no longer accepts is removed too, and the result says so.
+  A key only in `SE_KEY` is not `se`'s to revoke: `se logout` says it is still set.
+- `se credits`: the account's credit balance.
+- `se doctor`: config, address, key, the key's validity, each service, the workspace, git and the
+  version, each passing or failing (exit 1 when any fails).
+- `se completion bash|zsh|fish`: shell completion, answered from the live command tree.
+- `se skill list` and `se skill uninstall`.
+- `se evolve accept install --target opencode`: OpenCode's user directory
+  (`$XDG_CONFIG_HOME/opencode`) or a project's (`AGENTS.md`, `.opencode/`, `opencode.json`), placed
+  the way SuperEval's OpenCode driver places a bundle in an evaluation.
+- `--wait` on every long job's start (`se benchmark author start`, `se evolve start`,
+  `se evolve accept submit`; `se eval run` waits by default) and `--watch` on every status
+  (`se eval status`, `se benchmark author status`, `se evolve status`, `se evolve accept show`).
+  A watched job that fails or is cancelled exits 1.
+- `se benchmark init --environment REF` writes `environment/se-environment.json` naming a prepared
+  environment (`se environments` lists them). Without it, the example task has no Dockerfile, runs
+  on the default runtime with its input in `/app`, and grades with a model judge through
+  SuperEval's managed judge (`OPENAI_API_KEY`, `OPENAI_BASE_URL`, `JUDGE_MODEL` in `[verifier.env]`).
+- `se benchmark push` and `se benchmark import` without `splits.json` or `--auto-split` say, before
+  uploading, that the service splits 60/20/20 with test held out, that a task keeps its split once
+  pushed, and how to choose (`--auto-split train=1`, or `splits.json`).
+- `se eval run --agent NAME` says when a directory named NAME is here: NAME still means the
+  workspace's agent, and `./NAME` uploads the directory.
+
+### Fixed
+
+- `se eval run --agent AGENT` alone (0.2: `--harness`) ran a nop run.
+- `se whoami` lines up its values in Chinese as in English.
+- The Chinese error line no longer reads `se: se 没有…`.
+- The README no longer says help is in Chinese only: help and messages follow the system language,
+  English or Chinese, as they already did.
+- The driver help no longer says claude and codex need a Dockerfile: dsh runs on the default
+  runtime, and the other drivers need every task to name a prepared environment that lists them.
+  A task image of your own needs custom task images, which neither hosted site has enabled yet.
+
+### Removed
+
+- The aliases and names listed under Breaking.
+- `se benchmark review waive`: waiving a defect is a member's decision in the console.
+- From `--help` (they still work): `se conversations`, `se skill sync --package-dir`,
+  `se login --service` and `se login --console`.

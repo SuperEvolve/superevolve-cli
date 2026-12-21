@@ -43,11 +43,11 @@ def test_a_pulled_copy_is_pushed_back_on_top_of_its_version_in_its_own_workspace
         ],
     })
     target = tmp_path / "local"
-    pulled = se(["harness", "pull", "assistant@v2", "-o", str(target), "--json"], home=tmp_path, api=api)
+    pulled = se(["agent", "pull", "assistant@v2", "-o", str(target), "--json"], home=tmp_path, api=api)
     assert pulled.code == 0, pulled.err
     assert pulled.json()["version"] == 2
     (target / "prompts/main.md").write_text("Include sources.", encoding="utf-8")
-    push = ["harness", "push", "assistant", str(target), "--json"]
+    push = ["agent", "push", "assistant", str(target), "--json"]
     saved = se(push, home=tmp_path, api=api)
     assert saved.code == 0, saved.err
     assert dict(api.sent[-1].url.params) == {
@@ -62,7 +62,7 @@ def test_a_pulled_copy_is_pushed_back_on_top_of_its_version_in_its_own_workspace
     assert api.sent[-1].url.params["base_version"] == "3"
     assert api.sent[-1].url.params["base_sha256"] == "e" * 64
     # Approving an evolved version is Molt's (se evolve accept approve); this has no publish.
-    assert se(["harness", "publish", "acc_1"], home=tmp_path, api=api).code == 2
+    assert se(["agent", "publish", "acc_1"], home=tmp_path, api=api).code == 2
 
 
 def test_a_run_sends_a_harness_reference_as_written_and_uploads_only_an_existing_directory(tmp_path):
@@ -73,7 +73,7 @@ def test_a_run_sends_a_harness_reference_as_written_and_uploads_only_an_existing
             {"candidate_id": "d" * 16, "sha256": "d" * 64, "file_count": 1, "top_level": ["notes.md"], "detected_agent": "unknown", "mounted_at": "/opt/bundle"},
         ],
     })
-    run = ["run", "bench", "-t", "agent", "-s", "train", "--no-wait", "--harness"]
+    run = ["eval", "run", "bench", "-t", "agent", "-s", "train", "--no-wait", "--agent"]
     for ref in ("assistant", "assistant@v3", "e" * 16):
         assert se([*run, ref], home=tmp_path, api=api).code == 0
     # The service resolves the reference, and a named version's agent is the run's.
@@ -95,9 +95,9 @@ def test_a_run_sends_a_harness_reference_as_written_and_uploads_only_an_existing
     (unmarked / "notes.md").write_text("no marker", encoding="utf-8")
     refused = se([*run, str(unmarked), "--json"], home=tmp_path, api=api)
     assert (refused.code, refused.error()["code"]) == (2, "usage")
-    assert "--agent" in refused.error()["message"]
+    assert "--driver" in refused.error()["message"]
     sent = len(api.bodies("POST", "/v1/eval-runs"))
-    assert se([*run, str(unmarked), "--agent", "codex"], home=tmp_path, api=api).code == 0
+    assert se([*run, str(unmarked), "--driver", "codex"], home=tmp_path, api=api).code == 0
     assert api.bodies("POST", "/v1/eval-runs")[sent]["agent"] == {"name": "codex"}
 
 
@@ -105,23 +105,29 @@ def test_a_dry_run_says_which_harness_is_uploaded_and_which_the_service_resolves
     api = FakeApi({"GET /v1/benchmarks/bench/tasks": {"benchmark": "bench", "version": 1, "split": "train", "count": 1, "tasks": ["a"]}})
     local = tmp_path / "local"
     local.mkdir()
-    named = se(["run", "bench", "-t", "agent", "-s", "train", "--harness", "assistant@v2", "--dry-run"], home=tmp_path, api=api)
-    assert "Harness assistant@v2 (resolved by the service when submitted)" in named.out
-    uploaded = se(["run", "bench", "-t", "agent", "-s", "train", "--harness", str(local), "--dry-run"], home=tmp_path, api=api)
-    assert f"Harness {local} (a local path: uploaded as a candidate when submitted)" in uploaded.out
+    named = se(["eval", "run", "bench", "-t", "agent", "-s", "train", "--agent", "assistant@v2", "--dry-run"], home=tmp_path, api=api)
+    assert "Agent assistant@v2 (resolved by the service when submitted)" in named.out
+    uploaded = se(["eval", "run", "bench", "-t", "agent", "-s", "train", "--agent", str(local), "--dry-run"], home=tmp_path, api=api)
+    assert f"Agent {local} (a local path: uploaded as a candidate when submitted)" in uploaded.out
     assert all(request.method == "GET" for request in api.sent)
 
 
-def test_a_bare_name_is_the_registrys_even_beside_a_pulled_directory_of_that_name(tmp_path, monkeypatch):
-    # `se harness pull assistant` leaves ./assistant; running with `--harness assistant` still
-    # means the registry's latest version, and only `./assistant` uploads the local copy.
+def test_a_bare_name_is_the_registrys_even_beside_a_pulled_directory_of_that_name(tmp_path):
+    # `se agent pull assistant` leaves ./assistant; running with `--agent assistant` still
+    # means the registry's latest version, and only `./assistant` uploads the local copy. A notice
+    # says so, because the name looks like the directory.
     api = FakeApi({"POST /v1/eval-runs": httpx.Response(202, json=eval_run(state="queued"))})
     (tmp_path / "assistant").mkdir()
     (tmp_path / "assistant" / "AGENTS.md").write_text("edited", encoding="utf-8")
-    monkeypatch.chdir(tmp_path)
-    assert se(["run", "bench", "-t", "agent", "-s", "train", "--harness", "assistant", "--no-wait"], home=tmp_path, api=api).code == 0
+    ran = se(["eval", "run", "bench", "-s", "train", "--agent", "assistant", "--no-wait"], home=tmp_path, api=api, cwd=tmp_path)
+    assert ran.code == 0, ran.err
     assert api.bodies("POST", "/v1/eval-runs")[0]["harness"] == "assistant"
     assert not api.bodies("POST", "/v1/harnesses/candidates")
+    assert "Notice: --agent assistant means the agent assistant in the workspace, not the directory assistant here; to upload the directory, write --agent ./assistant" in ran.err
+    as_json = se(["eval", "run", "bench", "-s", "train", "--agent", "assistant", "--no-wait", "--json"], home=tmp_path, api=api, cwd=tmp_path)
+    assert [notice["code"] for notice in as_json.notices()] == ["agent_name_not_path"]
+    elsewhere = se(["eval", "run", "bench", "-s", "train", "--agent", "assistant", "--no-wait"], home=tmp_path, api=api, cwd=tmp_path / "assistant")
+    assert "Notice:" not in elsewhere.err
 
 
 def test_archive_does_not_overwrite_existing_files_on_digest_mismatch(tmp_path):
@@ -130,6 +136,6 @@ def test_archive_does_not_overwrite_existing_files_on_digest_mismatch(tmp_path):
     response.headers["x-archive-sha256"] = "f" * 64
     api = FakeApi({"GET /v1/harnesses/assistant/versions/latest/archive": response})
     into = tmp_path / "copy"
-    result = se(["harness", "pull", "assistant", "-o", str(into), "--json"], home=tmp_path, api=api)
+    result = se(["agent", "pull", "assistant", "-o", str(into), "--json"], home=tmp_path, api=api)
     assert result.code == 6
     assert not into.exists()

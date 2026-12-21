@@ -1,5 +1,6 @@
 """What `se` prints: a result on stdout (one JSON document with --json, short lines without),
-progress on stderr (never with --json or --quiet), an error on stderr. Keys never appear: the
+progress on stderr (never with --json or --quiet), a notice on stderr (always: something the reader
+must know before the result, one JSON line with --json), an error on stderr. Keys never appear: the
 configured key and any `Bearer` token are replaced by `***` in everything printed as text.
 
 Colour and tables drawn to the terminal's width are only for a person at a terminal (the stream is
@@ -98,6 +99,20 @@ class Output:
             console.print(Text(self.redact(line), style="dim"))
         self.stderr.flush()
 
+    def notice(self, code: str, message: str, **extra: Any) -> None:
+        """What the reader has to know even when no progress is shown (a choice made for them, how to
+        make another, a link to open): with --json a {"notice": {"code", "message", ...extra}} line,
+        else "Notice: <message>"."""
+        if self.json_mode:
+            self.stderr.write(self.redact(json.dumps({"notice": {"code": code, "message": message, **extra}}, ensure_ascii=False)) + "\n")
+        else:
+            console = self.terminal(self.stderr)
+            if console is None:
+                self.stderr.write(self.redact(_("Notice: {message}").format(message=message)) + "\n")
+            else:
+                console.print(Text.assemble((_("Notice: "), "bold yellow"), self.redact(message)))
+        self.stderr.flush()
+
     def result(self, result: Result) -> None:
         if self.json_mode:
             self.stdout.write(self.redact(json.dumps(result.data, ensure_ascii=False)) + "\n")
@@ -145,7 +160,7 @@ class Output:
         console = self.terminal(self.stderr)
         if console is None:
             request = [_("  request id {request_id}").format(request_id=error.request_id)] if error.request_id else []
-            for line in [_("se: {message} ({code})").format(message=error.message, code=error.code), *tasks, *hint, *request]:
+            for line in [_("Error: {message} ({code})").format(message=error.message, code=error.code), *tasks, *hint, *request]:
                 self.stderr.write(self.redact(line) + "\n")
         else:
             console.print(Text.assemble((_("Error: "), "bold red"), self.redact(error.message)))

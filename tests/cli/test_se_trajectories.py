@@ -1,4 +1,4 @@
-"""se trajectories import: redacted again, the format told from the lines, converted by supereval-to-atif
+"""se trajectory import: redacted again, the format told from the lines, converted by supereval-to-atif
 (here a stand-in on the PATH that writes one step a line), stored as one directory."""
 
 import json
@@ -73,7 +73,7 @@ def run(tmp_path: Path, env: dict[str, str], content: str | bytes, *flags: str, 
         source.write_bytes(content)
     else:
         source.write_text(content, encoding="utf-8")
-    return se(["trajectories", "import", str(source), "--into", str(tmp_path / "out"), "--json", *flags], home=tmp_path / "home", env=env, cwd=tmp_path, stdin=stdin)
+    return se(["trajectory", "import", str(source), "-o", str(tmp_path / "out"), "--json", *flags], home=tmp_path / "home", env=env, cwd=tmp_path, stdin=stdin)
 
 
 def stored(tmp_path: Path) -> Path:
@@ -188,8 +188,10 @@ def test_a_converter_the_system_killed_says_so(tmp_path, env):
 
 
 def test_without_the_converter_a_known_format_is_refused_and_text_still_imports(tmp_path):
+    # On this computer the converter is not installed: that is where se runs, not a bug in se (70).
     ran = run(tmp_path, {"PATH": str(tmp_path / "nothing")}, jsonl(CLAUDE))
-    assert (ran.code, ran.error()["code"]) == (70, "trajectory_converter_missing")
+    assert (ran.code, ran.error()["code"]) == (2, "trajectory_converter_missing")
+    assert "only available in the cloud" in ran.error()["message"]
     assert list((tmp_path / "out").iterdir()) == []
     text = run(tmp_path, {"PATH": str(tmp_path / "nothing")}, "plain words\n", name="a.txt")
     assert (text.code, text.json()["status"]) == (0, "unconverted")
@@ -241,7 +243,7 @@ def test_a_second_import_of_the_same_name_in_the_same_second_gets_its_own_direct
 def test_a_person_reads_what_happened(tmp_path, env):
     source = tmp_path / "s.jsonl"
     source.write_text(jsonl(CLAUDE) + "BADLINE\n")
-    ran = se(["trajectories", "import", str(source), "--name", "../我的 会话.jsonl"], home=tmp_path / "home", env=env, cwd=tmp_path)
+    ran = se(["trajectory", "import", str(source), "--name", "../我的 会话.jsonl"], home=tmp_path / "home", env=env, cwd=tmp_path)
     assert ran.code == 0, ran.err
     directory = next((tmp_path / "home" / "files" / "trajectories").iterdir())
     assert directory.name.endswith("-claude-code-_我的 会话.jsonl")

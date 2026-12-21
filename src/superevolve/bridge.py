@@ -13,6 +13,9 @@ import httpx
 from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed, InvalidHandshake, InvalidStatus
 
+from superevolve import CLIENT
+from superevolve_sdk.client import user_agent
+
 
 async def forward(client: httpx.AsyncClient, config: dict, frame: dict, send, limit: asyncio.Semaphore):
     async def respond(kind: str, **fields):
@@ -119,7 +122,7 @@ async def connect_model(config: dict, notify):
             headers["X-Workspace-Id"] = config["workspace"]
         cause = "connection_closed"
         try:
-            async with BridgeConnection(url, additional_headers=headers, max_size=32 << 20,
+            async with BridgeConnection(url, additional_headers=headers, user_agent_header=user_agent(CLIENT), max_size=32 << 20,
                                compression=None, open_timeout=12, close_timeout=2, ping_interval=15) as socket:
                 wait = 1
                 await serve(socket, config, ready)

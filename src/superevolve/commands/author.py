@@ -1,4 +1,4 @@
-"""Delegate authoring to AutoBench. SuperEval owns the drafts and published versions."""
+"""se benchmark author: delegate authoring to AutoBench. SuperEval owns the drafts and published versions."""
 
 from __future__ import annotations
 
@@ -19,9 +19,11 @@ from superevolve_sdk import (
     pack_directory,
 )
 from superevolve_sdk.authoring import DRAFT_TASK, download_version_task
+from superevolve_sdk.waiting import read_until
 
 from ..context import Context, chunks, write_whole
 from ..errors import (
+    FAILED,
     INTEGRITY,
     REFUSED,
     UNAVAILABLE,
@@ -30,15 +32,18 @@ from ..errors import (
     invalid_input,
     unanswered,
     usage,
+    while_waiting,
 )
 from ..i18n import _, ngettext
 from ..output import Result, Table
-from . import author_review, benchmark_versions, positive
-from . import datasets as dataset_cmd
+from . import author_review, positive
 from .datasets import _options, _pushed, _unpack
 from .delegate import delivery
 
 _JOB = re.compile(r"job-[0-9a-f]{32}")
+# A watch stops where a person is needed or the job has ended.
+SETTLED = ("input_required", "ready", "cancelled", "failed")
+ENDED_BADLY = ("cancelled", "failed")
 _TASK = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
 _DIGEST = re.compile(r"[0-9a-f]{64}")
 
@@ -54,10 +59,11 @@ def _rounds(value: str) -> int:
     return parsed
 
 
-def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentParser) -> None:
-    actions = subcommands.add_parser("benchmark", parents=[common], help=_("author benchmarks: comment on and refine the drafts, then publish them")).add_subparsers(
-        dest="action", metavar=_("<action>"), required=True
-    )
+def register(benchmark: argparse._SubParsersAction, common: argparse.ArgumentParser) -> None:
+    """se benchmark author: authoring jobs in the cloud."""
+    actions = benchmark.add_parser("author", parents=[common], help=_(
+        "author a benchmark in the cloud: start a job, answer its questions, comment on the drafts, then publish them")).add_subparsers(
+        dest="author_action", metavar=_("<action>"), required=True)
 
     author_review.register(actions, common)
 
@@ -70,15 +76,15 @@ def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentP
 
     start = action("start", start_command, _("hand a new authoring job to AutoBench"), job=False)
     start.add_argument("--title", required=True)
-    start.add_argument("--driver", required=True, help=_("the ACP driver declared in the sandbox"))
+    start.add_argument("--driver", required=True, help=_("the ACP driver that writes the tasks, as declared in the sandbox"))
     start.add_argument("--model", help=_("the model that writes the tasks; defaults to the default model in the platform's model catalog"))
     start.add_argument("--requirements", help=_("the requirements, as text or @<file path>; may be left out when you give only materials"))
     start.add_argument("--name", help=_("the name of the benchmark to publish; defaults to the job id"))
     start.add_argument("--base-version", type=positive, help=_("the version of an existing benchmark to build on; needs --name"))
     start.add_argument("--count", type=positive, default=8)
-    start.add_argument("--target-agent", help=_("the driver of the agent these tasks will evaluate (your own harness × model); give it with --target-model"))
+    start.add_argument("--target-driver", help=_("the driver of the agent these tasks will evaluate; give it with --target-model"))
     start.add_argument("--target-model", help=_("the target agent's model"))
-    start.add_argument("--target-harness", help=_("optional: the workspace harness the target agent uses, as NAME or NAME@vN"))
+    start.add_argument("--target-agent", help=_("optional: the workspace agent the tasks will evaluate, as NAME or NAME@vN"))
     start.add_argument("--quality-rounds", type=_rounds, help=_(
         "the most rounds the quality loop runs (author → four checks → send back for changes); default 5, 0 turns it off; "
         "trial runs and rework use credits"))
@@ -89,7 +95,10 @@ def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentP
     start.add_argument("--auto-split", metavar="SPLIT=RATIO,...")
     start.add_argument("--stratify", metavar="FIELD,...")
     start.add_argument("--seed", type=int)
-    action("status", status_command, _("show the job's progress and what it needs from you"))
+    start.add_argument("--wait", action="store_true", help=_(
+        "wait until the job needs you (a question to answer) or ends; by default, return once it is started"))
+    status = action("status", status_command, _("show the job's progress and what it needs from you"))
+    status.add_argument("--watch", action="store_true", help=_("keep refreshing until the job needs you or ends; exits 1 when it fails or is cancelled"))
     action("list", list_command, _("list the authoring jobs in your account"), job=False)
     comments = action("comments", comments_command, _("list the job's comments, with the authoring agent's reply to each comment a person wrote"))
     comments.add_argument("--task", dest="task_id", help=_("only this task's comments"))
@@ -98,7 +107,7 @@ def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentP
     show = action("show", show_command, _("preview one task's text"))
     show.add_argument("task_id")
     show.add_argument("--include-solution", action="store_true", help=_("also show the reference solution and the grading scripts"))
-    feedback = action("feedback", message_command, _("comment on the whole draft or on one task"))
+    feedback = action("feedback", message_command, _("comment on the whole draft or on one task (se benchmark author comments lists them)"))
     feedback.add_argument("--task", dest="task_id")
     feedback.add_argument("--severity", choices=("info", "suggestion", "blocker"))
     feedback.add_argument("--immediate", action="store_true")
@@ -109,31 +118,15 @@ def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentP
         parser.add_argument("--file", dest="files", action="append", metavar="PATH")
         parser.add_argument("--message-id", help=_("reuse it to retry the same message, so nothing is created or commented twice"))
     pull = action("pull", pull_command, _("download the draft files of one task or every task, tasks that failed their checks included"))
-    pull.add_argument("--to", help=_("the directory to put them in; defaults to the job id"))
+    pull.add_argument("-o", "--output", help=_("the directory to put them in; defaults to the job id"))
     pull.add_argument("--task", dest="task_id", help=_("only this task"))
     restore = action("restore", restore_command, _("restore one task from an earlier version as the current draft and verify it again"))
     restore.add_argument("--task", required=True, dest="task_id")
     restore.add_argument("--from-version", type=positive, required=True)
-    bpush = action("push", push_command, _("push one task's draft back, or import a benchmark directory and save it as a version in the cloud (--name / --version)"), job=False)
-    bpush.add_argument("directory", help=_("a task's draft directory, or a benchmark directory"))
-    bpush.add_argument("--name", help=_("the benchmark's name; with it, the directory is saved as an immutable version"))
-    bpush.add_argument("--version", dest="version_tag", help=_("an immutable version tag (e.g. v0.1, v0.2-smoke, v1.0); counts up by itself when left out"))
-    bpush.add_argument("-m", "--message", dest="commit_message", default="", help=_("what changed in this version"))
-    bpush.add_argument("--description", help=_("the benchmark's description"))
-    bpush.add_argument("--runtime", help=_("the default runtime"))
-    bpush.add_argument("--auto-split", metavar="SPLIT=RATIO,...")
-    bpush.add_argument("--stratify", metavar="FIELD,...")
-    bpush.add_argument("--seed", type=int)
+    push = action("push", push_command, _("push back one task's draft that se benchmark author pull downloaded; it is checked again"), job=False)
+    push.add_argument("directory", help=_("the task's draft directory"))
     action("publish", publish_command, _("have SuperEval publish the drafts that pass as a new version"))
     action("cancel", cancel_command, _("stop authoring and free the job's resources"))
-    vers = action("versions", versions_command, _("list every version of a benchmark in the cloud, with what changed and a summary of its checks"), job=False)
-    vers.add_argument("name", help=_("the benchmark's name"))
-    diff = action("diff", diff_command, _("compare two versions: tasks added, removed and changed, and how their files differ"), job=False)
-    diff.add_argument("name", help=_("the benchmark's name"))
-    diff.add_argument("from_version", help=_("the version to compare from (e.g. v0.1 or 1)"))
-    diff.add_argument("to_version", help=_("the version to compare to (e.g. v0.2 or 2)"))
-    chk = action("checks", checks_command, _("show where each task of a version stands on the four checks (format, runs in sandbox, model trials, AI review)"), job=False)
-    chk.add_argument("target", help=_("a benchmark or one of its versions, e.g. my-bench@v0.1"))
 
 
 def _read_requirements(context: Context, value: str) -> str:
@@ -170,7 +163,7 @@ def _job(raw: dict[str, Any]) -> dict[str, Any]:
         raise _invalid(_("the job's state is missing")) from error
 
 
-def _result(job: dict[str, Any], *, message_id: str | None = None, created: bool = False) -> Result:
+def _result(job: dict[str, Any], *, message_id: str | None = None, created: bool = False, waited: bool = False) -> Result:
     lines = [_("Authoring job {job}  {state}").format(job=job["job_id"], state=job["state"])]
     if "ready_count" in job and "target_count" in job:
         lines.append(_written(job["ready_count"], job["target_count"]))
@@ -185,7 +178,7 @@ def _result(job: dict[str, Any], *, message_id: str | None = None, created: bool
         details = [*feedback["questions"], *feedback["blocked_reasons"]]
         if not details:
             raise _invalid(_("there is no question to answer and no reason it is blocked"))
-        lines.extend([feedback["summary"], *details, _("Answer with se benchmark answer {job} <content>").format(job=job["job_id"])])
+        lines.extend([feedback["summary"], *details, _("Answer with se benchmark author answer {job} <content>").format(job=job["job_id"])])
     if edit := job.get("edit_failure"):
         failed = _("{task}: the change is being retried ({code})") if edit["retrying"] else _("{task}: the change could not be submitted ({code})")
         lines.append(failed.format(task=edit["task_id"], code=edit["code"]))
@@ -194,7 +187,33 @@ def _result(job: dict[str, Any], *, message_id: str | None = None, created: bool
     data: dict[str, Any] = {"job": job}
     if message_id is not None:
         data["message_id"] = message_id
-    return Result(data=data, lines=lines, brief=job["job_id"] if created else job["state"])
+    return Result(data=data, lines=lines, brief=job["job_id"] if created else job["state"],
+                  exit_code=FAILED if waited and job["state"] in ENDED_BADLY else 0)
+
+
+async def _read_job(client: Client, job_id: str) -> dict[str, Any]:
+    return _job(await client.get("/v1/jobs/{job_id}", engine="autobench", path={"job_id": job_id}))
+
+
+async def _watch(context: Context, client: Client, job: dict[str, Any]) -> dict[str, Any]:
+    """Reads the job until it needs a person or ends, printing a line whenever its state or count changes."""
+    if job["state"] in SETTLED:
+        return job
+    last: list[str] = []
+
+    def report(reading: dict[str, Any]) -> None:
+        line = _("Authoring job {job}  {state}").format(job=reading["job_id"], state=reading["state"])
+        if "ready_count" in reading and "target_count" in reading:
+            line += "  " + _written(reading["ready_count"], reading["target_count"])
+        if line not in last:
+            context.out.progress(line)
+            last[:] = [line]
+
+    resume = f"se benchmark author status {job['job_id']} --watch"
+    hint = _("job {job} goes on in the cloud; this computer stopped waiting. To wait again: {resume}").format(job=job["job_id"], resume=resume)
+    with while_waiting(hint, job_id=job["job_id"], resume=[resume]):
+        return await read_until(lambda: _read_job(client, job["job_id"]), lambda reading: reading["state"] in SETTLED,
+                                interval=context.poll, patience=context.patience, on_reading=report)
 
 
 async def _send(context: Context, args: argparse.Namespace, text: str, settings: dict[str, Any], job_id: str | None) -> Result:
@@ -231,7 +250,10 @@ async def _send(context: Context, args: argparse.Namespace, text: str, settings:
             except (ApiError, ApiConnectionError) as error:
                 raise unanswered(error, _("no receipt came back; run the same command again with --message-id {message_id}").format(message_id=message_id),
                                  message_id=message_id, job_id=job_id) from error
-            return _result(_job(raw), message_id=message_id, created=job_id is None)
+            job = _job(raw)
+            if job_id is None and args.wait:
+                return _result(await _watch(context, client, job), message_id=message_id, created=True, waited=True)
+            return _result(job, message_id=message_id, created=job_id is None)
 
 
 async def start_command(context: Context, args: argparse.Namespace) -> Result:
@@ -243,12 +265,12 @@ async def start_command(context: Context, args: argparse.Namespace) -> Result:
                        ("quality_rounds", args.quality_rounds), ("max_target_score", args.max_target_score)):
         if value is not None:
             settings[key] = value
-    if args.target_agent or args.target_model or args.target_harness:
-        if not (args.target_agent and args.target_model):
-            raise usage(_("the target agent needs both --target-agent and --target-model"))
-        settings["target"] = {"agent": args.target_agent, "model": args.target_model}
-        if args.target_harness:
-            settings["target"]["harness"] = args.target_harness
+    if args.target_driver or args.target_model or args.target_agent:
+        if not (args.target_driver and args.target_model):
+            raise usage(_("the target agent needs both --target-driver and --target-model"))
+        settings["target"] = {"agent": args.target_driver, "model": args.target_model}
+        if args.target_agent:
+            settings["target"]["harness"] = args.target_agent
     return await _send(context, args, _read_requirements(context, args.requirements) if args.requirements else "", settings, None)
 
 
@@ -261,8 +283,10 @@ async def message_command(context: Context, args: argparse.Namespace) -> Result:
 
 async def status_command(context: Context, args: argparse.Namespace) -> Result:
     async with context.client() as client:
-        raw = await client.get("/v1/jobs/{job_id}", engine="autobench", path={"job_id": args.job_id})
-        return _result(_job(raw))
+        job = await _read_job(client, args.job_id)
+        if args.watch:
+            return _result(await _watch(context, client, job), waited=True)
+        return _result(job)
 
 
 async def cancel_command(context: Context, args: argparse.Namespace) -> Result:
@@ -365,7 +389,7 @@ def _origin(raw: Any, task_id: str) -> tuple[str, str]:
 async def pull_command(context: Context, args: argparse.Namespace) -> Result:
     if not _JOB.fullmatch(args.job_id):
         raise usage(_("the job id must start with job-"))
-    into = context.path(args.to or args.job_id)
+    into = context.path(args.output or args.job_id)
     if into.exists() and not into.is_dir():
         raise invalid_input(_("{path} is not a directory").format(path=into))
     async with context.client() as client:
@@ -384,7 +408,7 @@ async def pull_command(context: Context, args: argparse.Namespace) -> Result:
         names = [name for tid in drafts for name in (tid, _receipt(tid))]
         collisions = [name for name in names if (into / name).exists() or (into / name).is_symlink()]
         if collisions:
-            raise CliError("tasks_exist", _("{path} already has files with the same names; pick another directory with --to").format(path=into), USAGE,
+            raise CliError("tasks_exist", _("{path} already has files with the same names; pick another directory with -o").format(path=into), USAGE,
                            extra={"conflicts": collisions})
         into.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=into.parent) as work:
@@ -403,18 +427,13 @@ async def pull_command(context: Context, args: argparse.Namespace) -> Result:
             else:
                 staged.rename(into)
     return Result(data={"job_id": args.job_id, "tasks": list(drafts), "directory": str(into)},
-                  lines=[ngettext("Pulled {count} draft task to {path}; after editing, push it back with se benchmark push <task directory>",
-                                  "Pulled {count} draft tasks to {path}; after editing, push each back with se benchmark push <task directory>",
+                  lines=[ngettext("Pulled {count} draft task to {path}; after editing, push it back with se benchmark author push <task directory>",
+                                  "Pulled {count} draft tasks to {path}; after editing, push each back with se benchmark author push <task directory>",
                                   len(drafts)).format(count=len(drafts), path=into)], brief=str(into))
 
 
 async def push_command(context: Context, args: argparse.Namespace) -> Result:
     directory = context.path(args.directory)
-    if (
-        (getattr(args, "name", None) or getattr(args, "version_tag", None) or (directory / ".superevolve" / "dataset.json").is_file())
-        and not (directory / ".superevolve" / "draft.json").is_file()
-    ):
-        return await dataset_cmd.push_command(context, args)
     tid = directory.name
     if not (directory / "task.toml").is_file():
         raise invalid_input(_("not a task directory: choose a single task's directory, one with task.toml in it"))
@@ -422,7 +441,7 @@ async def push_command(context: Context, args: argparse.Namespace) -> Result:
     try:
         job, previous = _origin(json.loads(receipt.read_text(encoding="utf-8")), tid)
     except (ValueError, OSError) as error:
-        raise invalid_input(_("cannot read {path}; pull the draft with se benchmark pull first").format(path=receipt)) from error
+        raise invalid_input(_("cannot read {path}; pull the draft with se benchmark author pull first").format(path=receipt)) from error
     with tempfile.TemporaryDirectory() as work:
         try:
             package = pack_directory(directory, Path(work) / "task.tar.gz")
@@ -435,7 +454,7 @@ async def push_command(context: Context, args: argparse.Namespace) -> Result:
     except OSError as error:
         raise CliError("base_unwritten", _("the draft is saved in the cloud, but its digest could not be written on this computer; pull {task} again").format(task=tid),
                        USAGE) from error
-    return Result(data={"job_id": job, **saved}, lines=[_("Submitted {task}; see its check results with se benchmark tasks {job}").format(task=tid, job=job)], brief=tid)
+    return Result(data={"job_id": job, **saved}, lines=[_("Submitted {task}; see its check results with se benchmark author tasks {job}").format(task=tid, job=job)], brief=tid)
 
 
 async def _replace_draft(client: Client, job: str, tid: str, previous: str, package: Path) -> dict[str, Any]:
@@ -475,51 +494,5 @@ async def restore_command(context: Context, args: argparse.Namespace) -> Result:
             await download_version_task(client, source.version_id, tid, source.sha256, package)
             saved = await _replace_draft(client, job, tid, current.sha256, package)
     return Result(data={"job_id": job, "from_version": args.from_version, **saved},
-                  lines=[_("Submitted {task} from version {version} as the draft; see its check results with se benchmark tasks {job}").format(
+                  lines=[_("Submitted {task} from version {version} as the draft; see its check results with se benchmark author tasks {job}").format(
                       task=tid, version=args.from_version, job=job)], brief=tid)
-
-
-async def versions_command(context: Context, args: argparse.Namespace) -> Result:
-    async with context.client() as client:
-        data = await client.get("/v1/benchmarks/{name}/versions", path={"name": args.name})
-    items = data.get("versions") or []
-    head = ngettext("Benchmark {name} has {count} version:", "Benchmark {name} has {count} versions:", len(items)).format(name=args.name, count=len(items))
-    rows = [[item.get("version_tag") or f"v{item.get('version')}", benchmark_versions.badge_for(item), str(item.get("task_count", 0)), item.get("commit_message") or ""]
-            for item in items]
-    table = Table(headers=[_("Version"), _("Quality"), _("Tasks"), _("What changed")], rows=rows, right=frozenset({2}))
-    return Result(data=data, lines=[head], table=table, brief=f"{args.name} ({len(items)} versions)")
-
-
-async def diff_command(context: Context, args: argparse.Namespace) -> Result:
-    async with context.client() as client:
-        data = await client.get(
-            "/v1/benchmarks/{name}/diff",
-            path={"name": args.name},
-            query={"from": args.from_version, "to": args.to_version},
-        )
-    s = data.get("summary") or {}
-    lines = [
-        _("Benchmark {name}: {from_tag} → {to_tag}").format(name=args.name, from_tag=data["from"]["version_tag"], to_tag=data["to"]["version_tag"]),
-        _("Tasks: {added} added · {modified} changed · {removed} removed · {unchanged} unchanged").format(
-            added=s.get("added", 0), modified=s.get("modified", 0), removed=s.get("removed", 0), unchanged=s.get("unchanged", 0)),
-    ]
-    if data.get("truncated_tasks"):
-        lines.append(_("The detailed differences show only some of the tasks."))
-    for task in data.get("tasks") or []:
-        lines.append(f"  [{task['status']}] {task['task_id']} (+{task['additions']}/-{task['deletions']})")
-        for f in task.get("files") or []:
-            detail = _("some differences left out") if f.get("truncated") else _("binary file") if f.get("binary") else f"+{f['additions']}/-{f['deletions']}"
-            lines.append(f"      {f['status']} {f['path']} ({detail})")
-    return Result(data=data, lines=lines, brief=f"{data['from']['version_tag']}..{data['to']['version_tag']}")
-
-
-async def checks_command(context: Context, args: argparse.Namespace) -> Result:
-    name, version = benchmark_versions.parse_benchmark_ref(args.target)
-    ver = version or "latest"
-    async with context.client() as client:
-        data = await client.get(
-            "/v1/benchmarks/{name}/versions/{version}/checks",
-            path={"name": name, "version": ver},
-        )
-    lines, table = benchmark_versions.check_matrix(data)
-    return Result(data=data, lines=lines, table=table, brief=f"{name}@{data.get('version_tag', ver)}")

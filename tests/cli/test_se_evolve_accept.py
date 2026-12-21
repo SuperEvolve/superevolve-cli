@@ -82,8 +82,8 @@ def test_training_only_project_uses_the_selected_agent_and_gateway_pool(tmp_path
     seed = tmp_path / "starter"
     seed.mkdir()
     (seed / "agent.py").write_text("import sys")
-    args = ["evolve", "start", "--benchmark", "bench", "--name", "agent", "--effort", "fast", "--agent", "custom",
-            "--entrypoint", "agent.py", "--harness-dir", "starter", "--model", "ark/b", "--allowed-models", "ark/a,ark/b",
+    args = ["evolve", "start", "--benchmark", "bench", "--name", "agent", "--effort", "fast", "--driver", "custom",
+            "--entrypoint", "agent.py", "--agent-dir", "starter", "--model", "ark/b", "--allowed-models", "ark/a,ark/b",
             "--objectives", "accuracy,metrics.latency", "--json"]
     ran = se(args, home=tmp_path, api=requests)
     assert ran.code == 0, ran.err
@@ -107,7 +107,7 @@ def test_a_users_own_harness_is_sent_without_a_driver_for_molt_to_read_from_it(t
     (mine / ".claude" / "agents").mkdir(parents=True)
     (mine / "CLAUDE.md").write_text("Rules.")
     (mine / ".claude" / "agents" / "critic.md").write_text("Critique.")
-    ran = se(["evolve", "start", "--benchmark", "bench", "--name", "mine", "--effort", "fast", "--harness-dir", "mine", "--json"], home=tmp_path, api=api)
+    ran = se(["evolve", "start", "--benchmark", "bench", "--name", "mine", "--effort", "fast", "--agent-dir", "mine", "--json"], home=tmp_path, api=api)
     assert ran.code == 0, ran.err
     scenario, = api.bodies("POST", "/molt/v1/scenarios")
     assert "agent" not in scenario and "runtime" not in scenario
@@ -240,9 +240,9 @@ def test_accept_show_says_each_state_with_both_test_scores_and_the_delta(tmp_pat
 
 def test_accept_show_waits_until_the_evaluations_end(tmp_path):
     api = FakeApi({"GET /molt/v1/acceptances/acc_1": [acceptance("evaluating"), acceptance("evaluating"), acceptance("pending", 0.7, 0.6)]})
-    ran = se(["evolve", "accept", "show", "acc_1", "--wait", "--json"], home=tmp_path, api=api)
+    ran = se(["evolve", "accept", "show", "acc_1", "--watch", "--json"], home=tmp_path, api=api)
     assert (ran.code, ran.json()["acceptance"]["state"], len(api.sent)) == (0, "pending", 3)
-    failed = se(["evolve", "accept", "show", "acc_1", "--wait"], home=tmp_path, api=FakeApi({"GET /molt/v1/acceptances/acc_1": acceptance("failed")}))
+    failed = se(["evolve", "accept", "show", "acc_1", "--watch"], home=tmp_path, api=FakeApi({"GET /molt/v1/acceptances/acc_1": acceptance("failed")}))
     assert failed.code == 1
 
 
@@ -403,7 +403,7 @@ def test_evolve_start_with_effort_and_async_feedback_guidance(tmp_path):
         }
     ]
 
-    listed = se(["evolve", "guidance", "sc_1"], home=tmp_path, api=api)
+    listed = se(["evolve", "comments", "sc_1"], home=tmp_path, api=api)
     assert listed.code == 0, listed.err
     header, row = listed.out.splitlines()
     assert (cells(header), cells(row)) == (["Guidance", "State", "Scope", "Anchor", "Message"], ["guid_1", "waiting to apply", "standing constraint", "snap_1", "检查返回码并精简提示词"])
@@ -436,7 +436,7 @@ def test_acceptance_retry_recovers_the_original_receipt_only_in_its_workspace(tm
 def test_evolve_with_a_named_harness_does_not_seed_from_an_empty_prompt(tmp_path):
     api = evolve_api([])
     started = se(["evolve", "start", "--benchmark", "bench", "--name", "客服助手",
-                  "--harness", "support@v2", "--effort", "fast"], home=tmp_path, api=api)
+                  "--agent", "support@v2", "--effort", "fast"], home=tmp_path, api=api)
     assert started.code == 0, started.err
     body, = api.bodies("POST", "/molt/v1/scenarios")
     assert body["harness"] == "support@v2" and "seed_files" not in body
@@ -447,7 +447,7 @@ def test_a_lost_creation_shows_up_as_the_scenario_and_a_lost_paid_run_resumes_wi
     api = evolve_api([])
     create_route = "POST /molt/v1/scenarios"
     run_route = "POST /molt/v1/evolve-runs"
-    create = ["evolve", "start", "--benchmark", "bench", "--name", SCENARIO["name"], "--harness", "support@v2", "--effort", "fast", "--json"]
+    create = ["evolve", "start", "--benchmark", "bench", "--name", SCENARIO["name"], "--agent", "support@v2", "--effort", "fast", "--json"]
     start = ["evolve", "start", "--scenario", SCENARIO["id"], "--effort", "fast", "--json"]
 
     def launch(command, workspace="ws_test"):
@@ -487,7 +487,7 @@ def test_a_lost_creation_shows_up_as_the_scenario_and_a_lost_paid_run_resumes_wi
 def test_a_paid_run_lost_after_its_scenario_was_created_resumes_with_its_key_through_the_scenario_command(tmp_path):
     api = evolve_api([])
     api.routes["POST /molt/v1/evolve-runs"] = dropped
-    create = ["evolve", "start", "--benchmark", "bench", "--name", SCENARIO["name"], "--harness", "support@v2", "--effort", "fast"]
+    create = ["evolve", "start", "--benchmark", "bench", "--name", SCENARIO["name"], "--agent", "support@v2", "--effort", "fast"]
 
     def paid_keys():
         return {r.headers["idempotency-key"] for r in api.sent if f"{r.method} {r.url.path}" == "POST /molt/v1/evolve-runs"}
@@ -509,15 +509,15 @@ def test_a_paid_run_lost_after_its_scenario_was_created_resumes_with_its_key_thr
 
 
 def test_accept_show_says_whether_the_approved_version_was_saved_to_its_harness(tmp_path):
-    for save, said in (({"state": "pending"}, "Harness: being saved"),
-                       ({"state": "pending", "code": "eval_unavailable"}, "Harness: being saved (the last try failed for now: eval_unavailable; it is retried automatically)"),
-                       ({"state": "saved", "version": 4}, "Harness: saved as version 4"),
-                       ({"state": "failed", "code": "harness_driver_required"}, "Harness: not saved (harness_driver_required)")):
+    for save, said in (({"state": "pending"}, "Agent: being saved"),
+                       ({"state": "pending", "code": "eval_unavailable"}, "Agent: being saved (the last try failed for now: eval_unavailable; it is retried automatically)"),
+                       ({"state": "saved", "version": 4}, "Agent: saved as version 4"),
+                       ({"state": "failed", "code": "harness_driver_required"}, "Agent: not saved (harness_driver_required)")):
         answer = acceptance("approved", 0.7, 0.6, harness_save=save)
         ran = se(["evolve", "accept", "show", "acc_1"], home=tmp_path, api=FakeApi({"GET /molt/v1/acceptances/acc_1": answer}))
         assert ran.code == 0 and said in ran.out, ran.out
     plain = se(["evolve", "accept", "show", "acc_1"], home=tmp_path, api=FakeApi({"GET /molt/v1/acceptances/acc_1": acceptance("approved", 0.7, 0.6)}))
-    assert "Harness:" not in plain.out
+    assert "Agent:" not in plain.out
 
 
 def test_bridge_is_a_candidate_model_only_and_never_becomes_the_default(tmp_path):
@@ -525,10 +525,49 @@ def test_bridge_is_a_candidate_model_only_and_never_becomes_the_default(tmp_path
     model = "bridge/qwen:8b"
     created = SCENARIO | {"model": model, "allowed_models": [model], "agent": "opencode"}
     api.routes["POST /molt/v1/scenarios"] = httpx.Response(201, json={"scenario": created})
-    ran = se(["evolve", "start", "--name", "support", "--benchmark", "bench", "--harness", "support@v3",
+    ran = se(["evolve", "start", "--name", "support", "--benchmark", "bench", "--agent", "support@v3",
               "--effort", "fast", "--model", model, "--json"], home=tmp_path, api=api)
     assert ran.code == 0, ran.err
     scenario, = api.bodies("POST", "/molt/v1/scenarios")
     run, = api.bodies("POST", "/molt/v1/evolve-runs")
     assert (scenario["agent"], scenario["model"], scenario["harness"]) == ("opencode", model, "support@v3")
     assert run["config"] == {"model": model}
+
+
+def test_evolve_start_with_wait_follows_the_run_to_its_end_and_status_watch_fails_on_a_failed_run(tmp_path):
+    api = evolve_api([SCENARIO])
+    api.routes["GET /molt/v1/evolve-runs/run_1"] = [
+        {**RUN, "status": "running", "spent": spent(1, 20), "progress": progress(2, 1, "evaluating_train", 24)},
+        {**RUN, "status": "completed", "spent": spent(5, 60), "progress": progress(5, 5, "completed", 60)},
+    ]
+    ran = se(["evolve", "start", "--benchmark", "bench", "--name", "客服助手", "--effort", "fast", "--wait"], home=tmp_path, api=api)
+    assert ran.code == 0, ran.err
+    assert "Evolve run run_1  completed" in ran.out
+    assert [r.url.path for r in api.sent].count("/molt/v1/evolve-runs/run_1") == 2
+    once = evolve_api([SCENARIO])
+    assert se(["evolve", "start", "--benchmark", "bench", "--name", "客服助手", "--effort", "fast", "--json"], home=tmp_path, api=once).json()["evolve_run"]["status"] == "pending"
+    assert "/molt/v1/evolve-runs/run_1" not in [r.url.path for r in once.sent]
+    failed = FakeApi({"GET /molt/v1/evolve-runs/run_1": [{**RUN, "status": "running"}, {**RUN, "status": "failed", "error": "RuntimeError: boom"}]})
+    watched = se(["evolve", "status", "run_1", "--watch", "--json"], home=tmp_path, api=failed)
+    assert (watched.code, watched.json()["evolve_run"]["status"]) == (1, "failed")
+    lost = se(["evolve", "status", "run_1", "--watch", "--json"], home=tmp_path, api=FakeApi({"GET /molt/v1/evolve-runs/run_1": [{**RUN, "status": "running"}, dropped]}))
+    assert (lost.code, lost.error()["resume"]) == (5, ["se evolve status run_1 --watch"])
+
+
+def test_accept_submit_with_wait_returns_when_both_evaluations_end(tmp_path):
+    accepted = "acc_" + "1" * 32
+    api = FakeApi({"POST /molt/v1/scenarios/sc_1/acceptances": httpx.Response(201, json=acceptance("evaluating")),
+                   f"GET /molt/v1/acceptances/{accepted}": [acceptance("evaluating"), acceptance("pending", 0.7, 0.6)]})
+    ran = se(["evolve", "accept", "submit", "sc_1", "--wait", "--json"], home=tmp_path, api=api)
+    assert (ran.code, ran.json()["acceptance"]["state"]) == (0, "pending"), ran.err
+    rejected = FakeApi({"POST /molt/v1/scenarios/sc_1/acceptances": httpx.Response(201, json=acceptance("evaluating")),
+                        f"GET /molt/v1/acceptances/{accepted}": acceptance("failed", error="molt: evaluation failed")})
+    assert se(["evolve", "accept", "submit", "sc_1", "--wait"], home=tmp_path, api=rejected).code == 1
+
+
+def test_evolve_start_agent_names_a_saved_agent_and_a_path_is_pointed_at_agent_dir(tmp_path):
+    api = evolve_api([])
+    (tmp_path / "mine").mkdir()
+    ran = se(["evolve", "start", "--benchmark", "bench", "--name", "mine", "--effort", "fast", "--agent", "./mine", "--json"], home=tmp_path, api=api)
+    assert (ran.code, ran.error()["code"], api.sent) == (2, "usage", [])
+    assert "--agent-dir ./mine" in ran.error()["message"]

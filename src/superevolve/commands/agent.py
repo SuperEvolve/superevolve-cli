@@ -1,5 +1,6 @@
-"""Named, immutable harness versions of the workspace: list, show, pull, push on top of what was
-pulled, and anonymous candidates. Which version an evolution project uses is Molt's (se evolve)."""
+"""se agent: the workspace's agents (the API calls them harnesses), as named, immutable versions: list,
+show, pull, push on top of what was pulled, and anonymous candidates. Which version an evolution
+project uses is Molt's (se evolve)."""
 
 from __future__ import annotations
 
@@ -33,11 +34,11 @@ REF = "NAME[@vN]"
 
 
 def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentParser) -> None:
-    parser = subcommands.add_parser("harness", parents=[common], help=_("manage the workspace's harnesses and their versions"))
-    sub = parser.add_subparsers(dest="harness_command", required=True)
-    listing = sub.add_parser("list", parents=[common], help=_("list the harnesses and their latest versions"))
+    parser = subcommands.add_parser("agent", parents=[common], help=_("the workspace's agents: their versions, pulling, pushing, importing from Git, one-off candidates"))
+    sub = parser.add_subparsers(dest="action", metavar=_("<action>"), required=True)
+    listing = sub.add_parser("list", parents=[common], help=_("list the agents and their latest versions"))
     listing.set_defaults(handler=list_command)
-    versions = sub.add_parser("versions", parents=[common], help=_("list every saved version of a harness"))
+    versions = sub.add_parser("versions", parents=[common], help=_("list every saved version of an agent"))
     versions.add_argument("name")
     versions.set_defaults(handler=versions_command)
     show = sub.add_parser("show", parents=[common], help=_("show a version's files and summary; without @vN, the latest version"))
@@ -45,29 +46,29 @@ def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentP
     show.set_defaults(handler=show_command)
     pull = sub.add_parser("pull", parents=[common], help=_("pull a version into an empty directory, and note its version, digest and workspace beside the directory"))
     pull.add_argument("ref", metavar=REF)
-    pull.add_argument("-o", "--to")
+    pull.add_argument("-o", "--output", help=_("the directory to pull into; defaults to ./<name>, and must not exist or be empty"))
     pull.set_defaults(handler=pull_command)
-    push = sub.add_parser("push", parents=[common], help=_("create a harness, or push back a pulled directory you edited (to the workspace it was pulled from)"))
+    push = sub.add_parser("push", parents=[common], help=_("create an agent, or push back a pulled directory you edited (to the workspace it was pulled from)"))
     push.add_argument("name")
     push.add_argument("directory")
-    push.add_argument("--agent", choices=tuple(models.StartEvalRunRequestAgentName),
-                      help=_("the driver this version uses; defaults to the pulled version's, or for a new harness is told from the directory's files (give it when it cannot be told)"))
+    push.add_argument("--driver", choices=tuple(models.StartEvalRunRequestAgentName),
+                      help=_("the driver this version uses; defaults to the pulled version's, or for a new agent is told from the directory's files (give it when it cannot be told)"))
     push.add_argument("-m", "--message")
     push.set_defaults(handler=push_command)
     candidate = sub.add_parser("candidate", parents=[common], help=_("upload a one-off package to try (a directory or a tar.gz) and print its candidate id"))
     candidate.add_argument("path")
     candidate.set_defaults(handler=candidate_command)
-    imp = sub.add_parser("import", parents=[common], help=_("import a harness from a public or private GitHub repository, with this computer's git credentials"))
+    imp = sub.add_parser("import", parents=[common], help=_("import an agent from a public or private GitHub repository, with this computer's git credentials"))
     imp.add_argument("source", metavar="REPO[@REF]", help=_("a GitHub repository URL or owner/repo, optionally with @tag, @branch or @<full commit SHA>"))
-    imp.add_argument("--subpath", default=".", help=_("the harness's directory in the repository; defaults to the repository's root"))
-    imp.add_argument("--name", help=_("the harness name in the workspace; defaults to the directory's or the repository's name"))
-    imp.add_argument("--agent", choices=tuple(models.StartEvalRunRequestAgentName), help=_("the driver; without it, told from agent.toml or the files"))
+    imp.add_argument("--subpath", default=".", help=_("the agent's directory in the repository; defaults to the repository's root"))
+    imp.add_argument("--name", help=_("the agent's name in the workspace; defaults to the directory's or the repository's name"))
+    imp.add_argument("--driver", choices=tuple(models.StartEvalRunRequestAgentName), help=_("the driver; without it, told from agent.toml or the files"))
     imp.add_argument("-m", "--message", help=_("the version's message"))
     imp.set_defaults(handler=import_command)
     sync = sub.add_parser("sync", parents=[common], help=_("fetch the upstream Git repository's latest commit and save it as a new version"))
-    sync.add_argument("name", help=_("a harness imported with se harness import"))
+    sync.add_argument("name", help=_("an agent imported with se agent import"))
     sync.add_argument("--ref", help=_("the upstream branch or tag; defaults to the ref of the last import"))
-    sync.add_argument("--agent", choices=tuple(models.StartEvalRunRequestAgentName), help=_("the driver, instead of the last version's"))
+    sync.add_argument("--driver", choices=tuple(models.StartEvalRunRequestAgentName), help=_("the driver, instead of the last version's"))
     sync.add_argument("-m", "--message", help=_("the version's message"))
     sync.set_defaults(handler=sync_command)
 
@@ -81,7 +82,7 @@ def version_of(ref: str) -> tuple[str, str]:
 async def list_command(context: Context, args: argparse.Namespace) -> Result:
     async with context.client() as client:
         entries = await client.get("/v1/harnesses", model=models.ListHarnessesResponse200)
-    table = Table(headers=[_("Harness"), _("Latest"), _("Driver")], rows=[[h.name, f"v{h.latest_version}", h.agent or "-"] for h in entries.harnesses])
+    table = Table(headers=[_("Agent"), _("Latest"), _("Driver")], rows=[[h.name, f"v{h.latest_version}", h.agent or "-"] for h in entries.harnesses])
     return Result(data=entries.to_dict(), table=table, brief=str(len(entries.harnesses)))
 
 
@@ -125,15 +126,15 @@ def _load(directory: Path, name: str) -> DownloadedHarness | None:
     try:
         base = DownloadedHarness(**json.loads(raw))
     except (TypeError, ValueError) as exc:
-        raise invalid_input(_("{path} is not a version record se harness pull wrote: pull again into a new directory").format(path=path)) from exc
+        raise invalid_input(_("{path} is not a version record se agent pull wrote: pull again into a new directory").format(path=path)) from exc
     if base.name != name:
-        raise invalid_input(_("{directory} was pulled from the harness {name}, so it can only be pushed back to {name}").format(directory=directory, name=base.name))
+        raise invalid_input(_("{directory} was pulled from the agent {name}, so it can only be pushed back to {name}").format(directory=directory, name=base.name))
     return base
 
 
 async def pull_command(context: Context, args: argparse.Namespace) -> Result:
     name, version = version_of(args.ref)
-    into = context.path(args.to or name)
+    into = context.path(args.output or name)
     if into.exists() and (not into.is_dir() or any(into.iterdir())):
         raise CliError("directory_not_empty", _("{path} is not empty: give an empty directory").format(path=into), REFUSED)
     into.parent.mkdir(parents=True, exist_ok=True)
@@ -151,12 +152,12 @@ async def pull_command(context: Context, args: argparse.Namespace) -> Result:
 async def push_command(context: Context, args: argparse.Namespace) -> Result:
     directory = context.path(args.directory)
     if not directory.is_dir():
-        raise invalid_input(_("{path} is not a directory: use se harness push NAME DIR").format(path=args.directory))
+        raise invalid_input(_("{path} is not a directory: use se agent push NAME DIR").format(path=args.directory))
     base = _load(directory, args.name)
     # A pulled copy goes back to the workspace it came from, unless --workspace names another.
     with packed(directory) as archive:
         async with context.client(workspace_id=None if base is None else base.workspace_id) as client:
-            row = await push_harness_version(client, args.name, archive, base=base, agent=args.agent, message=args.message)
+            row = await push_harness_version(client, args.name, archive, base=base, agent=args.driver, message=args.message)
     _save(directory, DownloadedHarness(row.workspace_id, row.name, row.version, row.sha256, row.agent))
     return Result(data=row.to_dict(), lines=[_("Saved {name}@v{version} ({agent})").format(name=row.name, version=row.version, agent=row.agent)], brief=f"{row.name}@v{row.version}")
 
@@ -202,7 +203,7 @@ def _derive_harness_name(repo_label: str, subpath: str) -> str:
     raw = Path(clean_sub).name if clean_sub and clean_sub != "." else Path(repo_label.rstrip("/")).name
     slug = _SLUG_BAD_RE.sub("-", raw.lower()).strip("._-")
     if not slug or slug in ("candidates", "plaza"):
-        raise invalid_input(_("cannot make a harness name from {value}: give one with --name").format(value=raw))
+        raise invalid_input(_("cannot make an agent name from {value}: give one with --name").format(value=raw))
     return slug[:64]
 
 
@@ -286,7 +287,7 @@ def _known_driver(declared: str | None) -> str | None:
     """The driver agent.toml names, which must be one driver: an agent is the driver it was built with,
     and the platform lists no driver it hasn't run."""
     if declared is not None and declared not in _DRIVERS:
-        raise invalid_input(_("agent.toml names driver {driver}: name the one driver the agent was built with ({drivers}), or pass --agent")
+        raise invalid_input(_("agent.toml names driver {driver}: name the one driver the agent was built with ({drivers}), or pass --driver")
                             .format(driver=declared, drivers=", ".join(_DRIVERS)))
     return declared
 
@@ -350,7 +351,7 @@ async def import_command(context: Context, args: argparse.Namespace) -> Result:
         staging = Path(tmp) / "bundle"
         commit_sha, resolved_ref = _checkout_git_repo(clone_url, repo_label, ref, repo_dir, context.environ)
         declared = _materialize_agent_bundle(repo_dir, subpath, staging)
-        driver = args.agent or _known_driver(declared)
+        driver = args.driver or _known_driver(declared)
         message = args.message or f"Imported from {repo_label}@{commit_sha[:7]}"
         with packed(staging) as archive:
             async with context.client() as client:
@@ -374,7 +375,7 @@ async def sync_command(context: Context, args: argparse.Namespace) -> Result:
     data = entry.to_dict()
     source_repo = data.get("source_repo")
     if not isinstance(source_repo, str) or not source_repo.strip():
-        raise invalid_input(_("{name} records no upstream Git repository: import it with se harness import first").format(name=args.name))
+        raise invalid_input(_("{name} records no upstream Git repository: import it with se agent import first").format(name=args.name))
     ref = args.ref or (data.get("source_ref") if isinstance(data.get("source_ref"), str) else None)
     subpath = data.get("source_subpath") if isinstance(data.get("source_subpath"), str) and data.get("source_subpath") else "."
     clone_url, repo_label, _ref = _parse_git_spec(source_repo)
@@ -384,7 +385,7 @@ async def sync_command(context: Context, args: argparse.Namespace) -> Result:
         staging = Path(tmp) / "bundle"
         commit_sha, resolved_ref = _checkout_git_repo(clone_url, repo_label, ref, repo_dir, context.environ)
         declared = _materialize_agent_bundle(repo_dir, subpath, staging)
-        driver = args.agent or _known_driver(declared) or str(entry.agent)
+        driver = args.driver or _known_driver(declared) or str(entry.agent)
         message = args.message or f"Synced from {repo_label}@{commit_sha[:7]}"
         with packed(staging) as archive:
             async with context.client() as client:

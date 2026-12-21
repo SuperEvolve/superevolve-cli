@@ -1,6 +1,6 @@
 [project]
 name = "superevolve"
-version = "0.2.0"
+version = "0.3.0"
 description = "SuperEvolve CLI (se): author and verify benchmarks, run evaluations, evolve agents, import redacted trajectories, and install skills."
 readme = "README.md"
 license = "Apache-2.0"
@@ -23,6 +23,7 @@ dependencies = [
   "zstandard==0.25.0",
   "websockets==15.0.1",
   "rich>=14,<15",
+  "argcomplete>=3.5,<4",
 ]
 
 [project.scripts]
