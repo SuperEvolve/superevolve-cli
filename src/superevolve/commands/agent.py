@@ -27,6 +27,7 @@ from ..context import Context, packed, write_whole
 from ..errors import REFUSED, UNAVAILABLE, USAGE, CliError, invalid_input
 from ..i18n import _, ngettext
 from ..output import Result, Table
+from . import agent_connect
 from .datasets import _unpack
 from .runs import candidate_command
 
@@ -34,7 +35,7 @@ REF = "NAME[@vN]"
 
 
 def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentParser) -> None:
-    parser = subcommands.add_parser("agent", parents=[common], help=_("the workspace's agents: their versions, pulling, pushing, importing from Git, one-off candidates"))
+    parser = subcommands.add_parser("agent", parents=[common], help=_("the workspace's agents: their versions, pulling, pushing, importing from Git, one-off candidates; and connecting the agents on this computer"))
     sub = parser.add_subparsers(dest="action", metavar=_("<action>"), required=True)
     listing = sub.add_parser("list", parents=[common], help=_("list the agents and their latest versions"))
     listing.set_defaults(handler=list_command)
@@ -71,6 +72,7 @@ def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentP
     sync.add_argument("--driver", choices=tuple(models.StartEvalRunRequestAgentName), help=_("the driver, instead of the last version's"))
     sync.add_argument("-m", "--message", help=_("the version's message"))
     sync.set_defaults(handler=sync_command)
+    agent_connect.register(sub, common)
 
 
 def version_of(ref: str) -> tuple[str, str]:

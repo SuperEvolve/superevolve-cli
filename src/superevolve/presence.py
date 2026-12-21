@@ -1,0 +1,117 @@
+"""The background process of `se agent connect`: keeps this computer's agents online in the workspace.
+
+Every few seconds it looks at the agents and their skills directories again. It reports the whole
+computer (PUT /v1/local-agents/machines/{id}) when what it found changed, and otherwise every
+`heartbeat_seconds` the service asked for, which is how the service knows the computer is still
+there. A heartbeat over plain HTTPS rather than a held connection: a laptop that sleeps or changes
+network simply misses a beat and comes back with the next one, nothing has to notice a dead socket,
+the report is the same request whether something changed or not, and the service keeps no
+per-connection state, so any of its instances answers.
+
+What it is doing is in status.json beside it; it stops when the file `stop` appears there. The key
+reaches it once, on its standard input, and never its command line or the environment.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+import os
+import sys
+import time
+from collections.abc import Awaitable, Callable
+from pathlib import Path
+from typing import Any
+
+from superevolve_sdk import ApiConnectionError, ApiError, Client
+
+from . import CLIENT
+from .local_agents import report
+
+ROUTE = "/v1/local-agents/machines/{machine_id}"
+# How often the skills directories are looked at again: a new skill shows in the console within this.
+LOOK_SECONDS = 5.0
+# Waiting to try again after the service did not answer: doubling up to the heartbeat.
+FIRST_RETRY_SECONDS = 5.0
+
+
+def digest(body: dict[str, Any]) -> str:
+    return hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+
+
+def write_status(root: Path, record: dict[str, Any]) -> None:
+    part = root / "status.tmp"
+    part.write_text(json.dumps(record, ensure_ascii=False), encoding="utf-8")
+    part.replace(root / "status.json")
+
+
+def summary(body: dict[str, Any]) -> list[dict[str, Any]]:
+    """What status.json says of the agents: each kind and its skills' names."""
+    return [{"kind": agent["kind"], "skills": [skill["name"] for skill in agent["skills"]]} for agent in body["agents"]]
+
+
+async def keep_online(config: dict[str, Any], client: Client, notify: Callable[..., None], stopped: Callable[[], bool],
+                      sleep: Callable[[float], Awaitable[None]] = asyncio.sleep, clock: Callable[[], float] = time.monotonic) -> None:
+    """Reports until `stopped()`; returns early only when the service refuses the computer for good
+    (a key it no longer takes, a workspace the key is not in). `config` carries what the first
+    report, made by `se agent connect` itself, found and was told."""
+    home, project = Path(config["home"]), (Path(config["project"]) if config.get("project") else None)
+    path = {"machine_id": config["machine_id"]}
+    heartbeat = float(config["heartbeat_seconds"])
+    sent, sent_at, retry = config["digest"], clock(), FIRST_RETRY_SECONDS
+    due = clock() + LOOK_SECONDS
+    while not stopped():
+        if clock() < due:
+            await sleep(0.25)
+            continue
+        body = report(home, os.environ, config["name"], project)
+        found = digest(body)
+        if found == sent and clock() - sent_at < heartbeat:
+            due = clock() + LOOK_SECONDS
+            continue
+        try:
+            answer = await client.put(ROUTE, path=path, json=body)
+        except ApiError as error:
+            if error.status is not None and 400 <= error.status < 500 and not error.retryable:
+                notify("failed", error=error.code or f"http_{error.status}")
+                return
+            notify("reconnecting", cause=error.code or f"http_{error.status}")
+            due, retry = clock() + retry, min(retry * 2, heartbeat)
+            continue
+        except ApiConnectionError:
+            notify("reconnecting", cause="connection_failed")
+            due, retry = clock() + retry, min(retry * 2, heartbeat)
+            continue
+        sent, sent_at, retry = found, clock(), FIRST_RETRY_SECONDS
+        heartbeat = float(answer.get("heartbeat_seconds", heartbeat))
+        notify("online", agents=summary(body), reported_at=int(time.time()))
+        due = clock() + LOOK_SECONDS
+
+
+async def worker(config: dict[str, Any]) -> None:
+    root = Path(config.pop("directory"))
+    record: dict[str, Any] = {key: config[key] for key in ("machine_id", "name", "workspace_id", "project", "api")}
+    record.update(pid=os.getpid(), state="online", agents=config.pop("agents"), reported_at=int(time.time()))
+
+    def notify(state: str, **fields: Any) -> None:
+        if state == "online":
+            record.pop("cause", None)
+        record.update(fields, state=state)
+        write_status(root, record)
+
+    notify("online")
+    client = Client(base_url=config.pop("api"), services=config.pop("services"), api_key=config.pop("key"),
+                    workspace_id=config["workspace_id"], client=CLIENT)
+    try:
+        async with client:
+            await keep_online(config, client, notify, lambda: (root / "stop").exists())
+        if record["state"] != "failed":
+            notify("stopped")
+    except Exception as error:
+        notify("failed", error="agent_worker_failed", cause=type(error).__name__)
+        raise
+
+
+if __name__ == "__main__":
+    asyncio.run(worker(json.load(sys.stdin)))

@@ -136,6 +136,7 @@ on the default runtime, and its grader asks a model judge through SuperEval's ma
 | Keep agents in the workspace | `se agent list` · `pull` · `push` · `import` · `sync` · `se plaza list` · `clone` |
 | Evolve an agent | `se evolve start` · `status` · `feedback` · `comments` · `versions` · `se evolve accept` |
 | Use your own model | `se bridge start` · `list` · `status` · `stop` |
+| Show your local agents' skills in the console | `se agent connect` · `status` · `disconnect` |
 | Teach your coding agent | `se skill install` · `update` · `list` · `uninstall` |
 | Call workspace tools | `se tool search` · `read` · `call` |
 | Keep trajectories private | `se trajectory import` |
@@ -211,6 +212,28 @@ To reach the same bridge from the web console, start it with `--member-key-env S
 and a member key from the console's keys page. That key also opens your own hosted sessions.
 `se bridge list` asks the cloud which bridged models are online in your workspace, from any
 computer; `se bridge status` and `se bridge stop` look only at the bridges started on this one.
+
+## Connect the agents on your computer
+
+```bash
+se login
+se agent connect
+```
+
+`se agent connect` finds Claude Code, Codex, Cursor, Antigravity and Trae on this computer and the
+skills each one reads (`~/.claude/skills`, `~/.agents/skills`, `~/.cursor/skills`,
+`~/.gemini/config/skills`, `~/.trae/skills` and the others each agent documents), and shows them in
+the web console of your workspace. Only each skill's `name` and `description` from its SKILL.md
+frontmatter leave the computer: never its instructions, scripts or other files. The SuperEvolve
+skills `se skill install` put there are left out. `--project` also reports the skills of the project
+in the current directory.
+
+It leaves a process in the background that keeps the computer online: it looks at the skills
+directories every five seconds and reports a change at once, and otherwise tells the service every
+30 seconds that the computer is still there. The console shows a computer as offline 90 seconds
+after it was last heard from, so a laptop that sleeps simply drops out and comes back. Run
+`se agent status` to see what was last reported and `se agent disconnect` to take the computer
+offline now. WorkBuddy is not looked for yet: its documentation names no skills directory.
 
 ## 🔒 Privacy
 

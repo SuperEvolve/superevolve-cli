@@ -180,9 +180,10 @@ msgstr "（平台模型网关暂未配置已定价模型）"
 msgid "* {note}"
 msgstr "* {note}"
 
-#: commands/accept_install.py commands/author.py commands/check.py
-#: commands/datasets.py commands/doctor.py commands/evolve.py commands/files.py
-#: commands/runs.py commands/skills.py text.py trajectories.py
+#: commands/accept_install.py commands/agent_connect.py commands/author.py
+#: commands/check.py commands/datasets.py commands/doctor.py commands/evolve.py
+#: commands/files.py commands/runs.py commands/skills.py text.py
+#: trajectories.py
 msgid ", "
 msgstr "、"
 
@@ -392,7 +393,7 @@ msgstr "在用版本"
 msgid "Address"
 msgstr "接入地址"
 
-#: commands/agent.py commands/plaza.py
+#: commands/agent.py commands/agent_connect.py commands/plaza.py
 msgid "Agent"
 msgstr "智能体"
 
@@ -541,6 +542,12 @@ msgstr "Codex、Cursor"
 msgid "Commands"
 msgstr "命令"
 
+#: commands/agent_connect.py
+#, python-brace-format
+msgid "Connected {count} agent of {name} to workspace {workspace}: {agents}"
+msgid_plural "Connected {count} agents of {name} to workspace {workspace}: {agents}"
+msgstr[0] "已把 {name} 上的 {count} 个智能体连接到工作区 {workspace}：{agents}"
+
 #: commands/bridge.py
 #, python-brace-format
 msgid "Connected {name} in workspace {workspace}"
@@ -584,6 +591,11 @@ msgstr "你是想用 {command} 吗？"
 #: commands/skills.py
 msgid "Directory"
 msgstr "目录"
+
+#: commands/agent_connect.py
+#, python-brace-format
+msgid "Disconnected {name}: its agents are offline in workspace {workspace}"
+msgstr "已断开 {name}：它的智能体在工作区 {workspace} 中已离线"
 
 #: commands/accept.py
 #, python-brace-format
@@ -645,6 +657,10 @@ msgstr "进化运行 {run}  {status}  提案 {done} / {limit} · {doing}"
 #, python-brace-format
 msgid "Failed: {checks}"
 msgstr "未通过：{checks}"
+
+#: commands/agent_connect.py
+msgid "Finds Claude Code, Codex, Cursor, Antigravity and Trae on this computer and the skills each one reads, reports them to the workspace and keeps them online in the background, so the web console shows them. Only each skill's name and description are sent, never its files. Connecting again replaces what runs."
+msgstr "找出本机的 Claude Code、Codex、Cursor、Antigravity 和 Trae 以及各自读取的技能，报到工作区并在后台保持在线，网页控制台就能看到它们。只发送每个技能的名字和描述，不发送技能文件。再次连接会替换正在运行的那一个。"
 
 #: commands/runs.py
 msgid "Finished"
@@ -766,9 +782,17 @@ msgstr "NOP 任务 {run}"
 msgid "Name"
 msgstr "名称"
 
+#: commands/agent_connect.py
+msgid "Names"
+msgstr "名称"
+
 #: commands/accept.py
 msgid "New version"
 msgstr "新版本"
+
+#: commands/agent_connect.py
+msgid "No agent found on this computer: se looks for Claude Code, Codex, Cursor, Antigravity and Trae. Install one, then connect again."
+msgstr "这台电脑上没有找到智能体：se 会找 Claude Code、Codex、Cursor、Antigravity 和 Trae。装好其中一个后再连接。"
 
 #: commands/datasets.py
 msgid "No benchmarks uploaded yet: se benchmark push <directory>"
@@ -854,6 +878,10 @@ msgstr "指标"
 msgid "Online in the workspace (-m)"
 msgstr "工作区在线（-m）"
 
+#: commands/agent_connect.py
+msgid "Only each skill's name and description were sent. se keeps them online in the background and reports a changed skill within seconds; run se agent disconnect to stop."
+msgstr "只发送了每个技能的名字和描述。se 在后台保持它们在线，技能有变化几秒内就会更新；运行 se agent disconnect 停止。"
+
 #: commands/bridge.py
 msgid "Only the key that started this bridge can use it"
 msgstr "当前连接仅供同一 CLI 身份使用"
@@ -921,6 +949,11 @@ msgstr "读取 `/app/input.txt` 里的整数（每行一个），把它们的和
 #: commands/evolve.py
 msgid "Reason"
 msgstr "原因"
+
+#: commands/agent_connect.py
+#, python-brace-format
+msgid "Reason: {reason}"
+msgstr "原因：{reason}"
 
 #: commands/skills.py
 #, python-brace-format
@@ -1047,7 +1080,7 @@ msgstr "这次运行在训练集上一共发出了 {trials} / {limit} 题次的�
 msgid "Size"
 msgstr "大小"
 
-#: commands/skills.py
+#: commands/agent_connect.py commands/skills.py
 msgid "Skills"
 msgstr "技能"
 
@@ -1172,6 +1205,14 @@ msgstr "整个包放在 {path}"
 #, python-brace-format
 msgid "The workspace already has this version: {name}@v{version}  driver: {agent}  {sha256}"
 msgstr "工作区已有相同版本 {name}@v{version}  驱动: {agent}  {sha256}"
+
+#: commands/agent_connect.py
+msgid "This computer's agents are not connected: run se agent connect"
+msgstr "这台电脑的智能体没有连接：运行 se agent connect"
+
+#: commands/agent_connect.py
+msgid "This computer's agents were not connected; nothing changed"
+msgstr "这台电脑的智能体本来就没有连接，没有改动"
 
 #: commands/check.py
 #, python-brace-format
@@ -1484,6 +1525,10 @@ msgstr "agent.toml 写的驱动是 {driver}：写上做这个智能体时用的�
 msgid "all passed; pushing again…"
 msgstr "都通过了，再推一次……"
 
+#: commands/agent_connect.py
+msgid "also report the skills of the project in the current directory (.claude/skills and so on)"
+msgstr "同时上报当前目录这个项目里的技能（.claude/skills 等）"
+
 #: commands/author.py
 msgid "also show the reference solution and the grading scripts"
 msgstr "同时展示标准解和判分脚本"
@@ -1772,6 +1817,14 @@ msgstr "评论整套草稿或指定一道题（se benchmark author comments 列�
 #: commands/benchmark_versions.py
 msgid "compare two versions: tasks added, removed and changed, and how their files differ"
 msgstr "对比两个版本之间的题目增删改与文件差异"
+
+#: commands/agent_connect.py
+msgid "connect the agents from a terminal on your own computer, not from a hosted session"
+msgstr "请在你自己电脑的终端里连接智能体，不要在托管会话里运行"
+
+#: commands/agent_connect.py
+msgid "connect the agents on this computer to the workspace, with their skills, and keep them online in the background"
+msgstr "把本机的智能体连同技能连接到工作区，并在后台保持在线"
 
 #: commands/tools.py
 msgid "continue from the next_offset the previous page returned"
@@ -2359,6 +2412,10 @@ msgstr "本机：停止在这里启动的连接"
 msgid "on this computer: the bridges started here and their state"
 msgstr "本机：在这里启动的连接及其状态"
 
+#: commands/agent_connect.py
+msgid "on this computer: whether its agents are connected, and what was last reported"
+msgstr "在本机：智能体是否已连接，以及最近一次上报了什么"
+
 #: cli.py
 #, python-brace-format
 msgid "one of {names} is required"
@@ -2534,7 +2591,7 @@ msgstr "同一条消息重试时复用，避免重复创建或评论"
 msgid "run only these tasks; * ? [...] patterns work; all must be in the chosen split"
 msgstr "只跑这些题，支持 * ? [...]；必须都属于所选切分"
 
-#: commands/bridge.py
+#: commands/agent_connect.py commands/bridge.py
 msgid "run se login first, or set SE_API and SE_KEY"
 msgstr "请先运行 se login，或配置 SE_API 和 SE_KEY"
 
@@ -2815,6 +2872,10 @@ msgstr "停止一次还在跑的质检；已开始的试跑照常计费"
 msgid "stop authoring and free the job's resources"
 msgstr "停止出题并释放作业资源"
 
+#: commands/agent_connect.py
+msgid "stop keeping this computer's agents online and take them offline now"
+msgstr "停止保持本机智能体在线，并立即让它们离线"
+
 #: commands/accept.py
 msgid "submit a new version for acceptance: the new and active versions are each evaluated once on the held-out test split"
 msgstr "提交一个新版本去验收：新旧两版在留出的 test 上各评测一次"
@@ -2941,6 +3002,14 @@ msgstr "评测集 {name} 包含 Git 元数据"
 msgid "the archive of {name} holds entries that are not plain files or directories: {entries}"
 msgstr "评测集 {name} 的包里有不是普通文件或目录的 {entries}"
 
+#: commands/agent_connect.py
+msgid "the background process did not confirm that it stopped: check se agent status again"
+msgstr "后台进程没有确认已停止：再运行 se agent status 看看"
+
+#: commands/agent_connect.py
+msgid "the background process that keeps the agents online did not start"
+msgstr "保持智能体在线的后台进程没有启动"
+
 #: commands/datasets.py
 msgid "the benchmark directory: one subdirectory per task, optionally with splits.json"
 msgstr "评测集目录：每道题一个子目录，可带 splits.json"
@@ -2990,6 +3059,10 @@ msgstr "{acceptance} 的包里有不是普通文件或目录的 {names}"
 #: commands/skills.py
 msgid "the channel (prod, beta); default prod"
 msgstr "渠道（prod、beta），默认 prod"
+
+#: commands/agent_connect.py
+msgid "the computer's name is empty"
+msgstr "电脑名称为空"
 
 #: commands/author.py
 msgid "the content is empty: write what to send"
@@ -3193,6 +3266,10 @@ msgstr "工作区中已导入的评测集名称"
 #: commands/author.py
 msgid "the name of the benchmark to publish; defaults to the job id"
 msgstr "要发布的评测集名，留空时用作业编号"
+
+#: commands/agent_connect.py
+msgid "the name the console shows for this computer; defaults to its host name"
+msgstr "控制台上显示的电脑名称；默认是主机名"
 
 #: commands/accept.py
 msgid "the new and active versions each run once on the held-out split"
@@ -3469,8 +3546,8 @@ msgid "the workspace id is empty"
 msgstr "工作区编号不能为空"
 
 #: commands/agent.py
-msgid "the workspace's agents: their versions, pulling, pushing, importing from Git, one-off candidates"
-msgstr "工作区的智能体：版本、拉取、推送、从 Git 导入、一次性候选包"
+msgid "the workspace's agents: their versions, pulling, pushing, importing from Git, one-off candidates; and connecting the agents on this computer"
+msgstr "工作区的智能体：各版本、拉取、推送、从 Git 导入、一次性试跑包；以及连接本机的智能体"
 
 #: commands/accept_install.py
 #, python-brace-format
@@ -3708,6 +3785,12 @@ msgstr "生成一道在默认运行环境上运行、能直接通过 se benchmar
 msgid "your own model (bridge/) can only be used by the opencode driver"
 msgstr "自带模型仅用于 OpenCode 作答"
 
+#: commands/agent_connect.py
+#, python-brace-format
+msgid "{agent} ({count} skill)"
+msgid_plural "{agent} ({count} skills)"
+msgstr[0] "{agent}（{count} 个技能）"
+
 #: commands/tools.py text.py
 #, python-brace-format
 msgid "{amount} credits"
@@ -3933,6 +4016,11 @@ msgstr "{name} 不能和 {other} 一起用"
 #, python-brace-format
 msgid "{name} cannot be {word}; it is one of {choices}"
 msgstr "{name} 不能是 {word}，可选：{choices}"
+
+#: commands/agent_connect.py
+#, python-brace-format
+msgid "{name} in workspace {workspace}: {state}"
+msgstr "{name}（工作区 {workspace}）：{state}"
 
 #: commands/bridge.py
 #, python-brace-format
