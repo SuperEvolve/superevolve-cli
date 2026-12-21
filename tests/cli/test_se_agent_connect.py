@@ -3,13 +3,14 @@ their names and descriptions sent, kept online in the background, taken offline 
 
 import asyncio
 import json
+import plistlib
 from pathlib import Path
 
 import httpx
 import pytest
 from se_fake import API, KEY, FakeApi, error, se
 
-from superevolve import local_agents
+from superevolve import autostart, local_agents, presence
 from superevolve.commands import agent_connect
 from superevolve.local_agents import (
     frontmatter,
@@ -236,3 +237,126 @@ def test_the_process_stops_when_the_key_is_refused_and_keeps_trying_when_the_ser
     away = FakeApi({"PUT /v1/local-agents/machines/{id}": error(503, "service_unavailable")})
     states = run_worker(machine, away, seconds=120)
     assert {state for state, _fields in states} == {"reconnecting"} and 2 <= len(away.sent) <= 12
+
+
+def test_workbuddy_is_found_by_its_home_or_app_and_reads_its_own_skills_directory(machine, tmp_path):
+    (tmp_path / "Applications/WorkBuddy.app").mkdir(parents=True)
+    skill(machine / ".workbuddy/skills", "weekly-report")
+    skill(machine / ".workbuddy-ai/skills", "deck-outline")
+    assert [agent.kind for agent in installed(machine, {})] == ["workbuddy"]
+    workbuddy = next(a for a in local_agents.AGENTS if a.kind == "workbuddy")
+    assert [s["name"] for s in skills_of(workbuddy, machine)] == ["weekly-report", "deck-outline"]
+
+
+def claude_plugin(machine: Path, key: str, version: str, *, scope: str = "user", project: Path | None = None, manifest: dict | None = None) -> Path:
+    plugin, marketplace = key.split("@")
+    root = machine / ".claude/plugins/cache" / marketplace / plugin / version
+    (root / ".claude-plugin").mkdir(parents=True)
+    (root / ".claude-plugin/plugin.json").write_text(json.dumps(manifest or {"name": plugin}))
+    path = machine / ".claude/plugins/installed_plugins.json"
+    data = json.loads(path.read_text()) if path.exists() else {"version": 2, "plugins": {}}
+    install = {"scope": scope, "installPath": str(root), "version": version, **({"projectPath": str(project)} if project else {})}
+    data["plugins"].setdefault(key, []).append(install)
+    path.write_text(json.dumps(data))
+    return root
+
+
+def test_claude_code_reads_the_skills_of_its_enabled_plugins_named_plugin_colon_skill(machine, tmp_path):
+    project = tmp_path / "project"
+    on = claude_plugin(machine, "superpowers@official", "7.0.2")
+    skill(on / "skills", "brainstorming")
+    extra = claude_plugin(machine, "writer@market", "1.0.0", manifest={"name": "writer", "skills": ["./extra", "../../outside"]})
+    skill(extra / "extra", "hooks")
+    skill(extra.parent.parent / "outside", "escaped")
+    off = claude_plugin(machine, "figma@official", "2.0.0")
+    skill(off / "skills", "figma-use")
+    mine = claude_plugin(machine, "team@market", "0.1.0", scope="project", project=project)
+    skill(mine / "skills", "house-style")
+    (machine / ".claude").mkdir(exist_ok=True)
+    (machine / ".claude/settings.json").write_text(json.dumps({"enabledPlugins": {"superpowers@official": True, "writer@market": True, "figma@official": False}}))
+    (project / ".claude").mkdir(parents=True)
+    (project / ".claude/settings.json").write_text(json.dumps({"enabledPlugins": {"team@market": True}}))
+    claude = next(a for a in local_agents.AGENTS if a.kind == "claude-code")
+
+    names = [s["name"] for s in skills_of(claude, machine)]
+    assert names == ["superpowers:brainstorming", "writer:hooks"]
+    with_project = skills_of(claude, machine, project)
+    assert {"name": "team:house-style", "description": "house-style does one thing", "scope": "project"} in with_project
+    assert BODY_TEXT not in json.dumps(with_project)
+
+
+def test_codex_reads_the_newest_cached_version_of_the_plugins_config_toml_turns_on(machine):
+    for version in ("1.9.0", "1.10.0"):
+        skill(machine / ".codex/plugins/cache/volc/storage" / version / "skills", f"tos-{version}")
+    skill(machine / ".codex/plugins/cache/volc/billing/1.0.0/skills", "costs")
+    (machine / ".codex/config.toml").write_text('[plugins."storage@volc"]\nenabled = true\n\n[plugins."billing@volc"]\nenabled = false\n')
+    codex = next(a for a in local_agents.AGENTS if a.kind == "codex")
+    assert [s["name"] for s in skills_of(codex, machine, environ={})] == ["storage:tos-1.10.0"]
+    moved = machine / "codex-elsewhere"
+    (machine / ".codex").rename(moved)
+    assert [s["name"] for s in skills_of(codex, machine, environ={"CODEX_HOME": str(moved)})] == ["storage:tos-1.10.0"]
+
+
+def test_the_sign_in_entry_runs_the_resume_with_no_key_and_goes_away_again(tmp_path):
+    root = tmp_path / "agents"
+    mac = autostart.install(tmp_path, root, {"PATH": "/usr/bin"}, python="/venv/bin/python", system="darwin")
+    plist = plistlib.loads(mac.read_bytes())
+    assert plist["ProgramArguments"] == ["/venv/bin/python", "-I", "-m", "superevolve.presence", "--resume", str(root)]
+    assert plist["RunAtLoad"] is True and plist["EnvironmentVariables"] == {"PATH": "/usr/bin"}
+    assert autostart.remove(tmp_path, "darwin") and not mac.exists()
+
+    unit = autostart.install(tmp_path, root, {"PATH": "/usr/bin"}, python="/venv/bin/python", system="linux")
+    assert "ExecStart=/venv/bin/python -I -m superevolve.presence --resume" in unit.read_text()
+    wants = tmp_path / ".config/systemd/user/default.target.wants" / autostart.UNIT
+    assert wants.resolve() == unit.resolve()
+    assert autostart.remove(tmp_path, "linux") and not unit.exists() and not wants.is_symlink()
+
+
+def test_connect_with_the_login_key_starts_again_at_sign_in_and_disconnect_takes_that_away(machine, monkeypatch):
+    monkeypatch.setattr(agent_connect, "spawn", lambda root, config, environ: {"pid": 4242, "state": "online"})
+    config_file = machine / ".config/superevolve/config.json"
+    config_file.parent.mkdir(parents=True)
+    config_file.write_text(json.dumps({"api": API, "key": KEY}))
+    api = connected(machine)
+    result = se(["agent", "connect", "--json"], home=machine, api=api, env={})
+    assert result.code == 0, result.err
+    assert result.json()["autostart"] is True and autostart.installed(machine)
+    root = machine / ".config/superevolve/agents"
+    launch = (root / "launch.json").read_text()
+    assert KEY not in launch and KEY not in autostart.entry(machine).read_text(errors="replace")
+
+    # At sign-in: the key comes from the config file, never the environment.
+    monkeypatch.setenv("SE_KEY", "sk_from_environment")
+    resumed = presence.resume_config(root)
+    assert resumed is not None and resumed["key"] == KEY and resumed["machine_id"] == json.loads(launch)["machine_id"]
+    assert not presence.running(root)
+
+    gone = se(["agent", "disconnect", "--json"], home=machine, api=api, env={})
+    assert gone.code == 0, gone.err
+    assert not autostart.installed(machine) and not (root / "launch.json").exists() and presence.resume_config(root) is None
+
+    # With the key from the environment there is no file to start again from.
+    from_env = se(["agent", "connect", "--json"], home=machine, api=api)
+    assert from_env.code == 0 and from_env.json()["autostart"] is False and not autostart.installed(machine)
+    assert se(["agent", "connect", "--no-autostart", "--json"], home=machine, api=api, env={}).json()["autostart"] is False
+
+
+def test_skills_lists_your_connected_agents_with_descriptions_and_all_lists_the_workspaces(machine):
+    listing = {"agents": [
+        {"id": "a:claude-code", "kind": "claude-code", "machine": {"id": "a" * 32, "name": "Alex MacBook"}, "user_id": "u1", "mine": True,
+         "connected_at": "2026-12-21T00:00:00Z", "last_seen_at": "2026-12-21T00:00:30Z",
+         "skills": [{"name": "opening-hook", "description": "Writes the first 300 words so the reader wants to go on", "scope": "user"}]},
+        {"id": "b:codex", "kind": "codex", "machine": {"id": "b" * 32, "name": "Sam desk"}, "user_id": "u2", "mine": False,
+         "connected_at": "2026-12-21T00:00:00Z", "last_seen_at": "2026-12-21T00:00:30Z", "skills": [{"name": "outline", "description": "", "scope": "user"}]},
+    ], "heartbeat_seconds": 30, "offline_after_seconds": 90}
+    api = FakeApi({"GET /v1/local-agents": listing})
+    mine = se(["agent", "skills", "--json"], home=machine, api=api, env={"SE_API": API, "SE_KEY": KEY, "SE_SESSION_ID": "ses_1"})
+    assert mine.code == 0, mine.err
+    assert [agent["kind"] for agent in mine.json()["agents"]] == ["claude-code"]
+    assert mine.json()["agents"][0]["skills"][0]["description"].startswith("Writes the first")
+    everyone = se(["agent", "skills", "--all", "--json"], home=machine, api=api)
+    assert [agent["kind"] for agent in everyone.json()["agents"]] == ["claude-code", "codex"]
+    text = se(["agent", "skills"], home=machine, api=api)
+    assert "opening-hook" in text.out and "outline" not in text.out
+    none = se(["agent", "skills", "--json"], home=machine, api=FakeApi({"GET /v1/local-agents": {**listing, "agents": []}}))
+    assert none.code == 0 and none.json() == {"agents": []}

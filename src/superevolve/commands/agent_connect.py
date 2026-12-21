@@ -1,8 +1,10 @@
-"""se agent connect|status|disconnect: this computer's agents (Claude Code, Codex, Cursor, Antigravity,
-Trae) online in the workspace, with the skills each reads, so the web console and the hosted agent see
-them. `connect` reports them once and leaves a process in the background that keeps them online
-(presence.py); `status` reads what that process is doing; `disconnect` stops it and takes them offline.
-Only each skill's name and description leave the computer (local_agents.py)."""
+"""se agent connect|status|disconnect|skills: this computer's agents (Claude Code, Codex, Cursor,
+Antigravity, Trae, WorkBuddy) online in the workspace, with the skills each reads, so the web console
+and the hosted agent see them. `connect` reports them once, leaves a process in the background that
+keeps them online (presence.py) and has it started again at sign-in (autostart.py); `status` reads
+what that process is doing; `disconnect` stops it, takes them offline and the sign-in entry away.
+`skills` lists what is online, with each skill's description, from anywhere the key works, the hosted
+agent's sandbox included. Only each skill's name and description leave the computer (local_agents.py)."""
 
 from __future__ import annotations
 
@@ -17,12 +19,13 @@ import time
 from pathlib import Path
 from typing import Any
 
+from .. import autostart
 from ..context import Context
 from ..errors import AUTH, FAILED, UNAVAILABLE, CliError, usage
 from ..i18n import _, ngettext
 from ..local_agents import LABELS, machine_name, report
 from ..output import Result, Table
-from ..presence import ROUTE, digest, summary
+from ..presence import LAUNCH, ROUTE, digest, summary
 
 # The environment the background process keeps: what finding programs and reaching the service need.
 KEPT_ENVIRONMENT = {"PATH", "HOME", "TMPDIR", "TEMP", "TMP", "SYSTEMROOT", "SSL_CERT_FILE", "SSL_CERT_DIR",
@@ -31,16 +34,22 @@ KEPT_ENVIRONMENT = {"PATH", "HOME", "TMPDIR", "TEMP", "TMP", "SYSTEMROOT", "SSL_
 
 def register(sub: argparse._SubParsersAction, common: argparse.ArgumentParser) -> None:
     connect = sub.add_parser("connect", parents=[common], help=_("connect the agents on this computer to the workspace, with their skills, and keep them online in the background"),
-                             description=_("Finds Claude Code, Codex, Cursor, Antigravity and Trae on this computer and the skills each one reads, reports "
-                                           "them to the workspace and keeps them online in the background, so the web console shows them. Only each "
-                                           "skill's name and description are sent, never its files. Connecting again replaces what runs."))
+                             description=_("Finds Claude Code, Codex, Cursor, Antigravity, Trae and WorkBuddy on this computer and the skills each one reads, "
+                                           "plugins' included, reports them to the workspace and keeps them online in the background, also after a restart, "
+                                           "so the web console shows them. Only each skill's name and description are sent, never its files. Connecting again replaces what runs."))
     connect.add_argument("--project", action="store_true", help=_("also report the skills of the project in the current directory (.claude/skills and so on)"))
     connect.add_argument("--name", help=_("the name the console shows for this computer; defaults to its host name"))
+    connect.add_argument("--no-autostart", action="store_true", help=_("do not start keeping them online again when you sign in to this computer"))
     connect.set_defaults(handler=connect_command)
     status = sub.add_parser("status", parents=[common], help=_("on this computer: whether its agents are connected, and what was last reported"))
     status.set_defaults(handler=status_command)
     disconnect = sub.add_parser("disconnect", parents=[common], help=_("stop keeping this computer's agents online and take them offline now"))
     disconnect.set_defaults(handler=disconnect_command)
+    skills = sub.add_parser("skills", parents=[common], help=_("list the agents connected from your computers and the skills each reads, with their descriptions"),
+                            description=_("Lists what se agent connect keeps online: each agent, the computer it is on and its skills, each with its "
+                                          "description. Works wherever the key works, a hosted session included, so the hosted agent can read them."))
+    skills.add_argument("--all", action="store_true", help=_("also list the agents other members of the workspace connected"))
+    skills.set_defaults(handler=skills_command)
 
 
 def _root(context: Context) -> Path:
@@ -113,7 +122,7 @@ async def connect_command(context: Context, args: argparse.Namespace) -> Result:
     body = report(context.home, environ, name, project)
     if not body["agents"]:
         return Result(data={"agents": []}, exit_code=FAILED, brief="0", lines=[
-            _("No agent found on this computer: se looks for Claude Code, Codex, Cursor, Antigravity and Trae. Install one, then connect again.")])
+            _("No agent found on this computer: se looks for Claude Code, Codex, Cursor, Antigravity, Trae and WorkBuddy. Install one, then connect again.")])
     machine_id = _machine_id(root)
     async with context.client() as client:
         answer = await client.put(ROUTE, path={"machine_id": machine_id}, json=body)
@@ -123,15 +132,36 @@ async def connect_command(context: Context, args: argparse.Namespace) -> Result:
         "api": settings.api, "services": settings.services, "key": settings.key,
     }
     status = await asyncio.to_thread(spawn, root, config, environ)
+    launch = {key: config[key] for key in ("home", "project", "name", "machine_id", "workspace_id", "heartbeat_seconds", "agents")}
+    _write_private(root / LAUNCH, json.dumps(launch, ensure_ascii=False))
+    started_at_sign_in = False
+    note = None
+    if args.no_autostart:
+        autostart.remove(context.home)
+    elif settings.key_from != str(settings.path):
+        autostart.remove(context.home)
+        note = _("It is not started again at sign-in: the key comes from {source}, not from the config file se login writes.").format(source=settings.key_from)
+    else:
+        kept = {key: value for key, value in os.environ.items() if key.upper() in KEPT_ENVIRONMENT}
+        autostart.install(context.home, root, {**kept, **environ})
+        started_at_sign_in = True
     agents = [{"kind": agent["kind"], "skills": agent["skills"]} for agent in body["agents"]]
-    data = {"machine_id": machine_id, "name": name, "workspace_id": answer["workspace_id"], "agents": agents, "pid": status["pid"]}
+    data = {"machine_id": machine_id, "name": name, "workspace_id": answer["workspace_id"], "agents": agents, "pid": status["pid"], "autostart": started_at_sign_in}
     count = len(agents)
-    return Result(data=data, brief=str(count), lines=[
+    return Result(data=data, brief=str(count), lines=[line for line in [
         ngettext("Connected {count} agent of {name} to workspace {workspace}: {agents}", "Connected {count} agents of {name} to workspace {workspace}: {agents}", count)
         .format(count=count, name=name, workspace=answer["workspace_id"], agents=_agents_text(summary(body))),
         _("Only each skill's name and description were sent. se keeps them online in the background and reports a changed skill within seconds; "
           "run se agent disconnect to stop."),
-    ])
+        _("It starts again when you sign in to this computer.") if started_at_sign_in else note,
+    ] if line])
+
+
+def _write_private(path: Path, text: str) -> None:
+    part = path.with_name(path.name + ".tmp")
+    part.write_text(text, encoding="utf-8")
+    os.chmod(part, 0o600)
+    part.replace(path)
 
 
 def spawn(root: Path, config: dict[str, Any], environ: dict[str, str]) -> dict[str, Any]:
@@ -162,6 +192,7 @@ def spawn(root: Path, config: dict[str, Any], environ: dict[str, str]) -> dict[s
 
 async def status_command(context: Context, args: argparse.Namespace) -> Result:
     status = read_status(_root(context))
+    at_sign_in = autostart.installed(context.home)
     if status is None or status.get("state") == "stopped":
         return Result(data={"connected": False, **(status or {})}, lines=[_("This computer's agents are not connected: run se agent connect")], brief="")
     connected = status["state"] in ("online", "reconnecting")
@@ -170,13 +201,16 @@ async def status_command(context: Context, args: argparse.Namespace) -> Result:
     lines = [_("{name} in workspace {workspace}: {state}").format(name=status.get("name", ""), workspace=status.get("workspace_id", ""), state=status["state"])]
     if status.get("error") or status.get("cause"):
         lines.append(_("Reason: {reason}").format(reason=status.get("error") or status.get("cause")))
-    return Result(data={"connected": connected, **status}, lines=lines, brief=status["state"],
+    lines.append(_("Started again at sign-in: yes") if at_sign_in else _("Started again at sign-in: no"))
+    return Result(data={"connected": connected, **status, "autostart": at_sign_in}, lines=lines, brief=status["state"],
                   table=Table(headers=[_("Agent"), _("Skills"), _("Names")], rows=rows, right=frozenset({1})) if rows else None)
 
 
 async def disconnect_command(context: Context, args: argparse.Namespace) -> Result:
     root = _root(context)
     status = await _stop(root)
+    autostart.remove(context.home)
+    (root / LAUNCH).unlink(missing_ok=True)
     if status is None or "machine_id" not in status:
         return Result(data={"disconnected": False}, lines=[_("This computer's agents were not connected; nothing changed")], brief="")
     # The process is stopped first: were the service not to answer now, it would take the agents
@@ -188,3 +222,18 @@ async def disconnect_command(context: Context, args: argparse.Namespace) -> Resu
                   lines=[_("Disconnected {name}: its agents are offline in workspace {workspace}").format(name=status.get("name", ""), workspace=status.get("workspace_id", ""))],
                   brief=status["machine_id"])
 
+
+
+async def skills_command(context: Context, args: argparse.Namespace) -> Result:
+    async with context.client() as client:
+        answer = await client.get("/v1/local-agents")
+    agents = [agent for agent in answer.get("agents", []) if args.all or agent.get("mine")]
+    rows = [[LABELS.get(agent["kind"], agent["kind"]), agent["machine"]["name"], skill["name"], " ".join(skill.get("description", "").split())[:80]]
+            for agent in agents for skill in agent.get("skills", [])]
+    if not agents:
+        lines = [_("No agent of yours is connected: on your own computer, run se agent connect")]
+    else:
+        lines = [ngettext("{count} agent connected, {skills} skills:", "{count} agents connected, {skills} skills:", len(agents))
+                 .format(count=len(agents), skills=sum(len(agent.get("skills", [])) for agent in agents))]
+    return Result(data={"agents": agents}, brief=str(len(agents)), lines=lines,
+                  table=Table(headers=[_("Agent"), _("Computer"), _("Skill"), _("Description")], rows=rows) if rows else None)

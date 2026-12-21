@@ -10,6 +10,9 @@ per-connection state, so any of its instances answers.
 
 What it is doing is in status.json beside it; it stops when the file `stop` appears there. The key
 reaches it once, on its standard input, and never its command line or the environment.
+
+Started at sign-in (autostart.py) it is `--resume <directory>`: what to report comes from launch.json
+there, which holds no key, and the key from the config file `se login` wrote.
 """
 
 from __future__ import annotations
@@ -27,9 +30,12 @@ from typing import Any
 from superevolve_sdk import ApiConnectionError, ApiError, Client
 
 from . import CLIENT
+from .config import resolve
+from .errors import CliError
 from .local_agents import report
 
 ROUTE = "/v1/local-agents/machines/{machine_id}"
+LAUNCH = "launch.json"
 # How often the skills directories are looked at again: a new skill shows in the console within this.
 LOOK_SECONDS = 5.0
 # Waiting to try again after the service did not answer: doubling up to the heartbeat.
@@ -113,5 +119,52 @@ async def worker(config: dict[str, Any]) -> None:
         raise
 
 
-if __name__ == "__main__":
+def running(root: Path) -> bool:
+    """Whether a process already keeps this computer's agents online."""
+    try:
+        status = json.loads((root / "status.json").read_text(encoding="utf-8"))
+        if status.get("state") not in ("online", "reconnecting"):
+            return False
+        os.kill(int(status["pid"]), 0)
+    except PermissionError:
+        return True
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+    return True
+
+
+def resume_config(root: Path) -> dict[str, Any] | None:
+    """What the process started at sign-in runs with: launch.json and the key of the config file
+    (never the environment's). None when there is nothing to resume or no key to resume with."""
+    try:
+        launch = json.loads((root / LAUNCH).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if (root / "stop").exists():
+        return None
+    try:
+        settings = resolve(Path(launch["home"]), {}, None)
+    except (CliError, KeyError, TypeError):
+        return None
+    if settings.key is None:
+        return None
+    return {**launch, "directory": str(root), "key": settings.key, "api": settings.api, "services": settings.services,
+            "digest": "", "agents": launch.get("agents", [])}
+
+
+def main(argv: list[str]) -> int:
+    if argv[:1] == ["--resume"] and len(argv) == 2:
+        root = Path(argv[1])
+        if running(root):
+            return 0
+        config = resume_config(root)
+        if config is None:
+            return 0
+        asyncio.run(worker(config))
+        return 0
     asyncio.run(worker(json.load(sys.stdin)))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

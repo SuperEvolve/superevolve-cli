@@ -18,7 +18,20 @@ Where each agent is told installed and where it reads skills from, by its own do
   `~/.trae-cn/skills`, and `.trae/skills` and `.agents/skills` of a project (docs.trae.ai/ide/skills,
   docs.trae.cn/ide/skills).
 
-WorkBuddy is not looked for: its documentation names no directory it reads skills from.
+- WorkBuddy: `~/.workbuddy` (`~/.workbuddy-ai` for the version outside China) or its app. Skills in
+  `~/.workbuddy/skills` (`~/.workbuddy-ai/skills`), and `.workbuddy/skills` of a project. Its own
+  documentation names no directory; these are what its users' guides agree on (checked 2026-12-21).
+
+Plugins bring skills too, and only enabled ones count:
+
+- Claude Code: `~/.claude/plugins/installed_plugins.json` names each plugin's directory; a plugin is
+  on when `enabledPlugins` of `~/.claude/settings.json` (or of the project's `.claude/settings.json`
+  and `.claude/settings.local.json`, which win) says true. Its skills are in `skills/` and in the
+  directories the `skills` field of its `.claude-plugin/plugin.json` names, and Claude Code calls
+  them `<plugin>:<skill>` (code.claude.com/docs/en/plugins-reference).
+- Codex: `$CODEX_HOME/plugins/cache/<marketplace>/<plugin>/<version>/skills`, the newest version, of a
+  plugin `[plugins."<plugin>@<marketplace>"]` of `$CODEX_HOME/config.toml` turns on
+  (developers.openai.com/codex/plugins).
 
 A skill is a directory holding SKILL.md; a directory without one is looked into once more (Claude
 Code keeps the skills of a claude.ai account in `skills/synced/`, Antigravity versioned skills in
@@ -32,6 +45,7 @@ import json
 import platform
 import re
 import shutil
+import tomllib
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -72,6 +86,7 @@ AGENTS: tuple[Agent, ...] = (
     Agent("antigravity", "Antigravity", (".gemini/antigravity",), ("agy", "antigravity"), ("Antigravity.app",),
           (".gemini/config/skills", ".agents/skills", ".gemini/antigravity/skills"), (".agents/skills", ".agent/skills")),
     Agent("trae", "Trae", (".trae", ".trae-cn"), (), ("Trae.app", "Trae CN.app"), (".trae/skills", ".trae-cn/skills"), (".trae/skills", ".agents/skills")),
+    Agent("workbuddy", "WorkBuddy", (".workbuddy", ".workbuddy-ai"), (), ("WorkBuddy.app",), (".workbuddy/skills", ".workbuddy-ai/skills"), (".workbuddy/skills",)),
 )
 LABELS = {agent.kind: agent.label for agent in AGENTS}
 
@@ -190,16 +205,121 @@ def _folders(directory: Path) -> Iterable[Path]:
             continue
 
 
-def skills_of(agent: Agent, home: Path, project: Path | None = None) -> list[dict[str, str]]:
+def _json(path: Path) -> Any:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def _enabled_claude_plugins(home: Path, project: Path | None) -> dict[str, bool]:
+    """`enabledPlugins` of the settings, the project's over the user's."""
+    enabled: dict[str, bool] = {}
+    files = [home / ".claude/settings.json"]
+    if project is not None:
+        files += [project / ".claude/settings.json", project / ".claude/settings.local.json"]
+    for path in files:
+        data = _json(path)
+        plugins = data.get("enabledPlugins") if isinstance(data, dict) else None
+        if isinstance(plugins, dict):
+            enabled.update({key: value for key, value in plugins.items() if isinstance(key, str) and isinstance(value, bool)})
+    return enabled
+
+
+def _inside(root: Path, path: Path) -> bool:
+    try:
+        return path.resolve().is_relative_to(root.resolve())
+    except OSError:
+        return False
+
+
+def claude_plugin_dirs(home: Path, project: Path | None = None) -> list[tuple[Path, str, str]]:
+    """The skills directories of the Claude Code plugins that are on: (directory, scope, plugin)."""
+    installed_file = _json(home / ".claude/plugins/installed_plugins.json")
+    plugins = installed_file.get("plugins") if isinstance(installed_file, dict) else None
+    if not isinstance(plugins, dict):
+        return []
+    enabled = _enabled_claude_plugins(home, project)
+    found: list[tuple[Path, str, str]] = []
+    for key, installs in plugins.items():
+        if not isinstance(key, str) or not enabled.get(key) or not isinstance(installs, list):
+            continue
+        plugin = key.split("@", 1)[0]
+        for install in installs:
+            if not isinstance(install, dict) or not isinstance(install.get("installPath"), str):
+                continue
+            scope = install.get("scope")
+            if scope in ("project", "local"):
+                if project is None or install.get("projectPath") != str(project):
+                    continue
+                scope = "project"
+            else:
+                scope = "user"
+            root = Path(install["installPath"])
+            dirs = [root / "skills"]
+            manifest = _json(root / ".claude-plugin/plugin.json")
+            named = manifest.get("skills") if isinstance(manifest, dict) else None
+            for entry in [named] if isinstance(named, str) else named if isinstance(named, list) else []:
+                if isinstance(entry, str) and _inside(root, root / entry):
+                    dirs.append(root / entry)
+            found += [(directory, scope, plugin) for directory in dirs]
+            break
+    return found
+
+
+def _version_key(name: str) -> tuple[Any, ...]:
+    return tuple((0, int(part), "") if part.isdigit() else (1, 0, part) for part in re.split(r"[.\-+]", name))
+
+
+def codex_plugin_dirs(home: Path, environ: Mapping[str, str]) -> list[tuple[Path, str, str]]:
+    """The skills directories of the Codex plugins config.toml turns on, the newest version cached."""
+    codex = Path(environ["CODEX_HOME"]) if environ.get("CODEX_HOME") else home / ".codex"
+    try:
+        config = tomllib.loads((codex / "config.toml").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    plugins = config.get("plugins")
+    found: list[tuple[Path, str, str]] = []
+    for key, value in (plugins.items() if isinstance(plugins, dict) else []):
+        if not (isinstance(value, dict) and value.get("enabled") is True and "@" in key):
+            continue
+        plugin, marketplace = key.split("@", 1)
+        base = codex / "plugins/cache" / marketplace / plugin
+        if "/" in plugin or "/" in marketplace or ".." in (plugin, marketplace) or not base.is_dir():
+            continue
+        try:
+            versions = sorted((path for path in base.iterdir() if path.is_dir() and not path.name.startswith(".")), key=lambda path: _version_key(path.name))
+        except OSError:
+            continue
+        if versions:
+            found.append((versions[-1] / "skills", "user", plugin))
+    return found
+
+
+def plugin_dirs(agent: Agent, home: Path, environ: Mapping[str, str], project: Path | None) -> list[tuple[Path, str, str]]:
+    if agent.kind == "claude-code":
+        return claude_plugin_dirs(home, project)
+    if agent.kind == "codex":
+        return codex_plugin_dirs(home, environ)
+    return []
+
+
+def skills_of(agent: Agent, home: Path, project: Path | None = None, environ: Mapping[str, str] | None = None) -> list[dict[str, str]]:
     """The skills an agent reads: the project's first (when one is given), then the home
-    directory's; a name found again is the one found first, as the agents themselves prefer it."""
-    places = [(project / name, "project") for name in agent.project_dirs] if project is not None else []
-    places += [(home / name, "user") for name in agent.user_dirs]
+    directory's, then its plugins' (named `<plugin>:<skill>`); a name found again is the one found
+    first, as the agents themselves prefer it."""
+    places = [(project / name, "project", "") for name in agent.project_dirs] if project is not None else []
+    places += [(home / name, "user", "") for name in agent.user_dirs]
+    places += plugin_dirs(agent, home, environ or {}, project)
     found: dict[str, dict[str, str]] = {}
-    for directory, scope in places:
+    for directory, scope, plugin in places:
         for folder in _folders(directory):
             skill = read_skill(folder)
-            if skill is not None and skill["name"] not in found and len(found) < SKILL_LIMIT:
+            if skill is None:
+                continue
+            if plugin:
+                skill["name"] = f"{plugin}:{skill['name']}"[:NAME_LIMIT]
+            if skill["name"] not in found and len(found) < SKILL_LIMIT:
                 found[skill["name"]] = {**skill, "scope": scope}
     return list(found.values())
 
@@ -213,5 +333,5 @@ def machine_name() -> str:
 def report(home: Path, environ: Mapping[str, str], name: str, project: Path | None = None, **found: Any) -> dict[str, Any]:
     """What `se agent connect` sends: the computer's name and its agents, each with its skills."""
     agents = installed(home, environ, **found)
-    return {"name": name, "agents": [{"kind": agent.kind, "skills": skills_of(agent, home, project)} for agent in agents]}
+    return {"name": name, "agents": [{"kind": agent.kind, "skills": skills_of(agent, home, project, environ)} for agent in agents]}
 
