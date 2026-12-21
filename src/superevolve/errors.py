@@ -5,11 +5,14 @@ Exit codes (stable; README.md lists them):
   1  done, and the result is a failure, printed on stdout: a check with a task that did not pass,
      an upload the service refused, a run or acceptance waited for that ended failed.
   2  the command line or a local file is wrong (`usage`, `invalid_input`), a local directory
-     cannot be written (`tasks_unplaced`), or git is missing or cannot fetch the repository given
-     (`git_unavailable`, `git_failed`).
+     cannot be written (`tasks_unplaced`, `update_unwritable`), git is missing or cannot fetch the
+     repository given (`git_unavailable`, `git_failed`), or what `se update` needs on this computer
+     is missing or in the way (`installer_missing`, `se_not_on_path`, `update_unverified`).
   3  no address or key, a config that cannot be read, or a key the service does not know.
-  4  the service refused the request (its error code says why).
-  5  the service failed or did not answer; the same command may succeed later.
+  4  the request was refused and its code says why: by the service, or by `se` itself where it
+     must not act (`update_in_sandbox`).
+  5  the service failed, did not answer, or cannot say which `se` it runs (`cli_version_unknown`),
+     or an installer `se update` ran failed (`update_failed`); the same command may succeed later.
   6  a download does not match the digest it was served under, or what it holds cannot be used
      (`draft_invalid`).
  70  a fault in se itself.

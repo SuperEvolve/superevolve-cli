@@ -65,6 +65,15 @@ pip install git+https://github.com/SuperEvolve/superevolve-cli
 
 </details>
 
+`se update` keeps it current: the platform says which version of `se` it runs and the commit it was
+built at — the same build its member sandboxes hold — and `se` installs that commit **of this
+repository** the way you installed it. It asks the platform you already use (from `se login`, or
+`SE_API`) and sends no API key, so a key that stopped working is no reason to be turned away.
+Because `se` is on no package index, that answer is the only way an installed `se` learns it is
+behind: once a day, after your command has printed its result, `se` asks and says one line on
+stderr if yours is older. It never asks with `--json` or `-q`, in a member sandbox, or when no
+address is set, and a check that fails says so in one line and changes nothing else.
+
 ## 🚀 Quickstart
 
 You need a SuperEvolve account. Evaluations, authoring and evolution use your workspace's credits.
@@ -119,6 +128,7 @@ on the default runtime, and its grader asks a model judge through SuperEval's ma
 | Goal | Commands |
 | --- | --- |
 | Sign in and check the setup | `se login` · `logout` · `whoami` · `credits` · `doctor` |
+| Keep `se` current | `se update` |
 | Write and version a benchmark | `se benchmark init` · `check` · `push` · `pull` · `import` · `sync` · `versions` · `diff` · `checks` · `rm` |
 | See what you can run | `se benchmark list` · `show` · `tasks` · `se models` · `se environments` · `se runtimes` |
 | Have AutoBench author a benchmark | `se benchmark author start` · `status` · `answer` · `feedback` · `comments` · `publish` |
@@ -164,7 +174,7 @@ listings are plural (`se models`, `se environments`, `se runtimes`, `se credits`
 | `1` | Done, and the result is a failure: a job you waited for failed or was cancelled, `se benchmark check` found problems, or a `se doctor` check failed. |
 | `2` | The command line or a local file is wrong. |
 | `3` | No address or key, the config file cannot be read, or the service does not accept the key. |
-| `4` | The service refused the request; the error code says why. |
+| `4` | The request was refused and the error code says why: by the service, or by `se` where it must not act (`se update` in a member sandbox). |
 | `5` | The service failed or did not answer; the same command may succeed later. |
 | `6` | A download does not match its digest, or cannot be used. |
 | `70` | A bug in `se`. |
@@ -232,6 +242,10 @@ A flag wins over the environment, and the environment wins over the config file.
 set, `se login` signs in to the hosted SuperEvolve. For another installation, pass `--api` (and,
 where its services live elsewhere, the `SE_*_API` variables).
 
+Beside the config file, `se` keeps `~/.config/superevolve/version-note.json`: when it last asked
+the platform which `se` it runs and what the answer was, so it asks once a day and no more (a check
+that failed counts as the day's). Deleting it only means the next command asks again.
+
 **Language.** `se` speaks Chinese when your system is set to Chinese and English otherwise.
 `LC_ALL` or `LC_MESSAGES` decide when set, then on macOS the system language, then `LANG`;
 `LC_ALL=en_US.UTF-8 se …` forces English. Error codes, exit codes and `--json` keys are the same
@@ -244,6 +258,13 @@ may rename or remove commands and flags, and the [changelog](CHANGELOG.md) lists
 **Breaking** with the old and new form; a patch release (0.3.0 → 0.3.1) never breaks a command
 line. Error codes, exit codes and `--json` fields change only in a minor release, and are listed
 the same way.
+
+`se update` installs this repository at the commit the platform names, so your `se` and the one in a
+member sandbox are one build; the answer chooses a commit and nothing else, never a repository
+(though the commit still decides the code, so trust it as far as you trust the platform you set). A
+sandbox's own `se` is never updated from inside it (`update_in_sandbox`): the platform hands out a
+sandbox with the `se` it runs. A platform too old to name its `se` is reported as
+`cli_version_unknown`, not passed over.
 
 ## 🛠 Development
 

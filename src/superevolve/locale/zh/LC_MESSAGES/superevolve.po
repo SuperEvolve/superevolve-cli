@@ -698,6 +698,11 @@ msgid "Installed {count} skill ({names}) from {origin}:"
 msgid_plural "Installed {count} skills ({names}) from {origin}:"
 msgstr[0] "已从 {origin} 装好 {count} 个技能（{names}）："
 
+#: commands/update.py
+#, python-brace-format
+msgid "Installing se {version} from {spec}…"
+msgstr "正在从 {spec} 安装 se {version}…"
+
 #: commands/author.py
 msgid "Job"
 msgstr "作业"
@@ -1141,6 +1146,10 @@ msgstr "这个智能体是用 {built} 做的，平台没有用 {agent} 跑过它
 #: commands/benchmark_versions.py
 msgid "The detailed differences show only some of the tasks."
 msgstr "详细差异仅展示部分题目。"
+
+#: commands/update.py
+msgid "The platform says which version of se it runs and the commit it was built at: the se its member sandboxes hold. se installs that commit of its own repository the way this se was installed (uv tool, pipx, or pip), then checks that the se on your PATH says the new version. It asks the platform se already uses (from se login, or SE_API) and sends no API key, so a key that stopped working is no reason to be turned away."
+msgstr "平台会告诉 se 它当前运行的版本和对应的提交，也就是成员沙盒里那一份 se。se 从自己的仓库取那个提交，按这台电脑原来的安装方式（uv tool、pipx 或 pip）装上，再核对 PATH 上的 se 已经是新版本。它问的是你已经在用的那个平台地址（来自 se login 或 SE_API），不发 API 密钥，所以密钥失效也照样能升级。"
 
 #: commands/author_review.py
 msgid "The report is out of date; review the current draft again"
@@ -2580,6 +2589,21 @@ msgstr "进化项目 {name}（{id}）已经有了，优化目标建的时候就�
 msgid "scoring the starting version on this run's benchmark version"
 msgstr "在这次的评测集版本上给起点打分"
 
+#: versions.py
+#, python-brace-format
+msgid "se cannot read {path}, so it asks the platform again after every command until that is fixed ({error})"
+msgstr "se 读不了 {path}，在修好之前每条命令结束后都会重新问一次平台（{error}）"
+
+#: versions.py
+#, python-brace-format
+msgid "se cannot write {path}, so it checks again on every command until that is fixed ({error})"
+msgstr "se 写不了 {path}，在修好之前每条命令都会重新检查一次（{error}）"
+
+#: versions.py
+#, python-brace-format
+msgid "se could not check which se the platform runs ({code})"
+msgstr "se 没能查到平台当前运行的是哪一版 se（{code}）"
+
 #: commands/accept_install.py
 #, python-brace-format
 msgid "se did not install these, so it will not overwrite them: {paths} (nothing was changed)"
@@ -2590,10 +2614,49 @@ msgstr "这些不是 se 装的，不覆盖：{paths}（哪里都没有改）"
 msgid "se did not install these, so it will not overwrite them: {paths} and more (nothing was changed)"
 msgstr "这些不是 se 装的，不覆盖：{paths} 等（哪里都没有改）"
 
+#: install.py
+#, python-brace-format
+msgid "se is installed in {path}, which this user cannot write to: run se update as the user who installed it"
+msgstr "se 装在 {path}，当前用户没有写权限：用当初安装它的用户运行 se update"
+
+#: commands/update.py
+msgid "se is not on PATH, so se update cannot check which se your next command would run"
+msgstr "PATH 里没有 se，se update 无法核对你下一条命令会运行哪一份 se"
+
+#: install.py
+#, python-brace-format
+msgid "se was installed with pip, but {python} has no pip to install with: install pip there, or install se with uv tool or pipx"
+msgstr "se 是用 pip 装的，但 {python} 里没有 pip 可用：给它装上 pip，或者改用 uv tool、pipx 安装 se"
+
+#: install.py
+#, python-brace-format
+msgid "se was installed with {tool}, which is not on PATH: put it back on PATH and run se update again"
+msgstr "se 是用 {tool} 装的，但 PATH 里找不到 {tool}：把它放回 PATH 再运行 se update"
+
 #: commands/skills.py
 #, python-brace-format
 msgid "se will not overwrite {names} in {directory}, which it did not install: move them away and install again (nothing was changed)"
 msgstr "{directory} 里已有不是 se 装的 {names}，不覆盖；挪走它们再装（哪里都没有改）"
+
+#: versions.py
+#, python-brace-format
+msgid "se {current} is older than the se the platform runs ({platform}): run se update"
+msgstr "se {current} 比平台运行的 se {platform} 旧：运行 se update 升级"
+
+#: commands/update.py
+#, python-brace-format
+msgid "se {version} is newer than the se the platform runs ({platform}): there is nothing to update to"
+msgstr "se {version} 比平台运行的 se（{platform}）还新，没有可以更新的版本"
+
+#: commands/update.py
+#, python-brace-format
+msgid "se {version} is the se the platform runs"
+msgstr "se {version} 已经是平台当前运行的版本"
+
+#: commands/update.py
+#, python-brace-format
+msgid "se {version} was installed, but {path} --version says {running}: that se is not the one that was installed"
+msgstr "se {version} 已装上，但 {path} --version 显示的是 {running}：这份 se 不是刚装的那一份"
 
 #: commands/tools.py
 msgid "search public web pages"
@@ -3156,6 +3219,10 @@ msgstr "自定义 ACP 适配器在起始目录内的相对路径"
 msgid "the plan digest preview gave; if the drafts or the review settings changed since, nothing starts (review_plan_changed): run preview again"
 msgstr "preview 给出的计划指纹；草稿或质检配置变了就不启动（review_plan_changed），重新 preview"
 
+#: versions.py
+msgid "the platform's answer about the se it runs is incomplete"
+msgstr "平台关于它运行的 se 的回答不完整"
+
 #: commands/auth.py
 msgid "the platform's answer to creating this sign-in's API key is incomplete"
 msgstr "平台为这次登录创建 API 密钥的应答不完整"
@@ -3436,9 +3503,19 @@ msgstr "检测到自定义候选包，请提供 --entrypoint"
 msgid "this key has no permission to approve versions, so it cannot {act}. Do it in the console ({where}), or here with an account API key that has version approval turned on."
 msgstr "当前密钥没有版本批准权限，不能{act}。请在控制台操作（{where}），或在本地使用已开启版本批准权限的账户密钥。"
 
+#: versions.py
+#, python-brace-format
+msgid "this platform does not say which se it runs (GET /v1/cli answered 404): it is older than se update. Install se again from git+https://github.com/{source} to get the newest one"
+msgstr "这个平台不会说它运行的是哪一版 se（GET /v1/cli 返回 404）：它比 se update 旧。要装最新的 se，从 git+https://github.com/{source} 重新安装"
+
 #: commands/tools.py
 msgid "this request's id; running the same command again after a dropped connection reuses it"
 msgstr "本次请求编号。断线后重试原命令可自动复用"
+
+#: install.py
+#, python-brace-format
+msgid "this se is the member sandbox's own copy, from {path}: a sandbox is not updated from inside. The platform gives you a sandbox with the se it runs and replaces it when that se changes; update the se on your own computer instead"
+msgstr "这份 se 是成员沙盒自带的，装在 {path}：沙盒不从里面升级。平台给的沙盒里就是它运行的那一版 se，版本变了平台会换一台沙盒；要升级请在自己的电脑上升"
 
 #: commands/evolve.py
 msgid "this step failed and is queued to run again"
@@ -3483,6 +3560,10 @@ msgstr "不认识的参数：{words}"
 #, python-brace-format
 msgid "unknown command \"{word}\" for \"{prog}\""
 msgstr "{prog} 没有 {word} 这个命令"
+
+#: commands/update.py
+msgid "update se to the version the platform runs"
+msgstr "把 se 升级到平台当前运行的版本"
 
 #: commands/skills.py
 msgid "update the installed skills"
@@ -3927,7 +4008,7 @@ msgstr[0] "{path}  {size} 字节"
 msgid "{path} (no console address is set: set SE_CONSOLE to the website's address)"
 msgstr "{path}（没有设置控制台地址：把 SE_CONSOLE 设为网站地址）"
 
-#: commands/doctor.py
+#: commands/doctor.py commands/update.py
 #, python-brace-format
 msgid "{path} --version exited with {code}: {output}"
 msgstr "{path} --version 退出码 {code}：{output}"
@@ -4051,6 +4132,11 @@ msgstr "{path}：{key} 必须是非空文本"
 #, python-brace-format
 msgid "{price} per call, at most {cap} for one call"
 msgstr "每次 {price}  单次上限 {cap}"
+
+#: commands/update.py
+#, python-brace-format
+msgid "{program} exited with {code}: {output}"
+msgstr "{program} 退出码 {code}：{output}"
 
 #: commands/author.py
 #, python-brace-format
@@ -4229,4 +4315,9 @@ msgstr "✓ 已登记评测集 {name}："
 #, python-brace-format
 msgid "✓ Signed in as {email} (account {name}) at {api}"
 msgstr "✓ 已登录为 {email}（账户 {name}），站点 {api}"
+
+#: commands/update.py
+#, python-brace-format
+msgid "✓ Updated se {old} → {new}"
+msgstr "✓ se 已从 {old} 换成平台运行的 {new}"
 

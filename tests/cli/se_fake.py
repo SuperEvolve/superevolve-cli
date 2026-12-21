@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 import re
+import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -12,6 +13,7 @@ from typing import Any
 
 import httpx
 
+from superevolve import cli as se_cli
 from superevolve.cli import main
 from superevolve_sdk import Patience, Retry
 
@@ -111,15 +113,43 @@ class Waits:
         return self.opens
 
 
+class Programs:
+    """The programs `se` ran, in order, and what each printed back: a test gives one answer per
+    program it expects se to run, and se running one the test did not expect fails the test."""
+
+    def __init__(self, *answers: subprocess.CompletedProcess[str]) -> None:
+        self.ran: list[list[str]] = []
+        self._answers = list(answers)
+
+    def __call__(self, command: list[str]) -> subprocess.CompletedProcess[str]:
+        self.ran.append(command)
+        assert self._answers, f"se ran {command}, which the test gave no answer for"
+        return self._answers.pop(0)
+
+
+def printed(stdout: str = "", *, code: int = 0, stderr: str = "") -> subprocess.CompletedProcess[str]:
+    """What a program se ran left behind."""
+    return subprocess.CompletedProcess([], code, stdout, stderr)
+
+
 def se(argv: list[str], *, home: Path, api: FakeApi | None = None, env: dict[str, str] | None = None, cwd: Path | None = None, stdin: str = "",
-       waits: Waits | None = None) -> Ran:
-    """Runs `se` with a home of its own, the fake API, and SE_API/SE_KEY set unless `env` says otherwise."""
+       waits: Waits | None = None, programs: Programs | None = None, checks: bool = False) -> Ran:
+    """Runs `se` with a home of its own, the fake API, and SE_API/SE_KEY set unless `env` says
+    otherwise. The once-a-day check for the se the platform runs is left out unless `checks` asks
+    for it: a command's own calls, and what it prints, are what a test is about."""
     stdout = io.TextIOWrapper(io.BytesIO(), encoding="utf-8")
     stderr = io.StringIO()
     environ = {"SE_API": API, "SE_KEY": KEY} if env is None else env
     waits = waits or Waits()
-    code = main(argv, environ=environ, home=home, cwd=cwd or home, stdin=io.StringIO(stdin), stdout=stdout, stderr=stderr,
-                transport=(api or FakeApi()).transport(), poll=0.001, retry=QUICK_RETRY, patience=QUICK_PATIENCE, browser=waits.browser, sleep=waits.sleep)
+    checking = se_cli.check
+    if not checks:
+        se_cli.check = lambda context, command: None
+    try:
+        code = main(argv, environ=environ, home=home, cwd=cwd or home, stdin=io.StringIO(stdin), stdout=stdout, stderr=stderr,
+                    transport=(api or FakeApi()).transport(), poll=0.001, retry=QUICK_RETRY, patience=QUICK_PATIENCE, browser=waits.browser, sleep=waits.sleep,
+                    runner=programs or Programs())
+    finally:
+        se_cli.check = checking
     stdout.flush()
     raw = stdout.buffer.getvalue()
     return Ran(code, raw.decode("utf-8", errors="replace"), stderr.getvalue(), raw)
