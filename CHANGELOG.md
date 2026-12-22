@@ -5,6 +5,16 @@ rename or remove commands, flags, error codes, exit codes and `--json` fields; e
 listed under **Breaking** with its old and new form. A patch release (0.3.0 → 0.3.1) only fixes and
 adds, and never breaks a command line that worked.
 
+## 0.4.1
+
+### Added
+
+- `se login --site URL` signs in at the site a console page belongs to. The sign-in page opens on that
+  site, and `se` saves every service address the site gives with the key. A key saved from the same
+  site is kept while it works; one saved from another site is never sent there, and it and that
+  site's addresses are replaced. It refuses `--key`, `--api` and the `SE_KEY` and `SE_*API` variables
+  (`usage`, exit 2), which would point `se` elsewhere.
+
 ## 0.4.0
 
 ### Breaking
