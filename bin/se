@@ -1,0 +1,24 @@
+#!/bin/sh
+set -eu
+root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+envdir="$root/.se-venv"
+ready="$envdir/.se-ready"
+python="$envdir/bin/python"
+if [ -f "$root/uv.lock" ] && [ -f "$root/pyproject.toml" ]; then
+    # Keep the plugin independent of both the caller's and the developer's virtualenv.
+    if [ ! -x "$python" ] || [ ! "$ready" -nt "$root/uv.lock" ] || [ ! "$ready" -nt "$root/pyproject.toml" ]; then
+        UV_PROJECT_ENVIRONMENT="$envdir" uv sync --quiet --project "$root" --frozen --no-dev
+        touch "$ready"
+    fi
+else
+    # Portable releases contain one wheel, not the source checkout.
+    for wheel in "$root"/dist/superevolve-*.whl; do
+        test -f "$wheel" || { echo "Missing SuperEvolve wheel" >&2; exit 1; }
+        if [ ! -x "$python" ] || [ ! "$ready" -nt "$wheel" ]; then
+            uv venv --quiet --allow-existing --python '>=3.12' "$envdir"
+            uv pip install --quiet --python "$python" "$wheel"
+            touch "$ready"
+        fi
+    done
+fi
+exec "$python" -I -m superevolve "$@"

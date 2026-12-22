@@ -234,19 +234,22 @@ async def check_command(context: Context, args: argparse.Namespace) -> Result:
 
 
 async def init_command(context: Context, args: argparse.Namespace) -> Result:
-    directory = context.path(args.directory)
+    return init_task(context.path(args.directory), args.directory, args.language, args.environment)
+
+
+def init_task(directory: Path, label: str, language: str | None, environment: str | None = None) -> Result:
     if directory.exists() and (not directory.is_dir() or any(directory.iterdir())):
-        raise invalid_input(_("{path} already exists and is not an empty directory").format(path=args.directory))
-    with task_locale(args.language or spoken()):
+        raise invalid_input(_("{path} already exists and is not an empty directory").format(path=label))
+    with task_locale(language or spoken()):
         files = task_files()
-    if args.environment is not None:
-        files = {**files, ENVIRONMENT_FILE: json.dumps({"ref": args.environment}) + "\n"}
+    if environment is not None:
+        files = {**files, ENVIRONMENT_FILE: json.dumps({"ref": environment}) + "\n"}
     for name, content in files.items():
         target = directory / name
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(content, encoding="utf-8")
         if name.endswith(".sh"):
             target.chmod(0o755)
-    lines = [_("Wrote the task {path}:").format(path=args.directory), *[f"  {name:<20} {description}" for name, description in descriptions().items()],
-             _("This example task passes the check as it is. Make it your own task, then run: se benchmark check {path}").format(path=args.directory)]
+    lines = [_("Wrote the task {path}:").format(path=label), *[f"  {name:<20} {description}" for name, description in descriptions().items()],
+             _("This example task passes the check as it is. Make it your own task, then run: se benchmark check {path}").format(path=label)]
     return Result(data={"directory": str(directory), "files": sorted(files)}, lines=lines, brief=str(directory))

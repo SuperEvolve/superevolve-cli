@@ -15,7 +15,6 @@ import json
 import os
 import secrets
 import subprocess
-import sys
 import tempfile
 import time
 from dataclasses import replace
@@ -29,6 +28,7 @@ from ..i18n import _, ngettext
 from ..local_agents import LABELS, machine_name, report
 from ..output import Result, Table
 from ..presence import LAUNCH, ROUTE, digest, summary
+from ..workers import check_pid, worker_command
 from .auth import login_command
 
 # The environment the background process keeps: what finding programs and reaching the service need.
@@ -106,7 +106,7 @@ def read_status(root: Path) -> dict[str, Any] | None:
         return None
     if status.get("state") not in ("stopped", "failed"):
         try:
-            os.kill(int(status["pid"]), 0)
+            check_pid(int(status["pid"]))
         except (ProcessLookupError, KeyError, ValueError, TypeError):
             status.update(state="failed", error="agent_process_exited")
         except PermissionError:
@@ -223,7 +223,7 @@ def spawn(root: Path, config: dict[str, Any], environ: dict[str, str]) -> dict[s
     (root / "stop").unlink(missing_ok=True)
     (root / "status.json").unlink(missing_ok=True)
     kept = {key: value for key, value in os.environ.items() if key.upper() in KEPT_ENVIRONMENT}
-    proc = subprocess.Popen([sys.executable, "-I", "-m", "superevolve.presence"], env={**kept, **environ},
+    proc = subprocess.Popen(worker_command("presence"), env={**kept, **environ},
                             stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True, cwd=root)
     try:
         assert proc.stdin is not None

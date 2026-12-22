@@ -54,6 +54,8 @@ def in_sandbox() -> bool:
 def where() -> Install:
     """How se was installed, read from the directory it is installed in. A sandbox's copy and an
     install this user cannot write to are refused here, before anything is installed."""
+    if getattr(sys, "frozen", False):
+        raise CliError("update_plugin", _("Update the SE plugin package to upgrade this bundled executable."), REFUSED)
     path = installed_at()
     if in_sandbox():
         raise CliError("update_in_sandbox", _(

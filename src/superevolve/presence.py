@@ -33,6 +33,7 @@ from . import CLIENT
 from .config import resolve
 from .errors import CliError
 from .local_agents import report
+from .workers import check_pid
 
 ROUTE = "/v1/local-agents/machines/{machine_id}"
 LAUNCH = "launch.json"
@@ -127,7 +128,7 @@ def running(root: Path) -> bool:
         status = json.loads((root / "status.json").read_text(encoding="utf-8"))
         if status.get("state") not in ("online", "reconnecting"):
             return False
-        os.kill(int(status["pid"]), 0)
+        check_pid(int(status["pid"]))
     except PermissionError:
         return True
     except (OSError, ValueError, KeyError, TypeError):

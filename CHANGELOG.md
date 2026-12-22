@@ -5,6 +5,14 @@ rename or remove commands, flags, error codes, exit codes and `--json` fields; e
 listed under **Breaking** with its old and new form. A patch release (0.3.0 → 0.3.1) only fixes and
 adds, and never breaks a command line that worked.
 
+## 0.4.3
+
+- Package native SE plugins with a private runtime, sign-in and bridge workers, and a checksum for each archive.
+
+- Install the repository as `se@superevolve` in Codex or Claude Code. The skill and executable ship together and reuse a private environment.
+- `se benchmark author start --dry-run --sample-dir DIR` creates a localized example alongside the preview. This does not submit a job.
+- Material uploads run in groups of four, preserving input order and retry identity.
+
 ## 0.4.2
 
 - `se connect --site URL --workspace ID` signs in when needed, registers the local agents,

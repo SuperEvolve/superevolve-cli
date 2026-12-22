@@ -77,6 +77,7 @@ def register(benchmark: argparse._SubParsersAction, common: argparse.ArgumentPar
 
     start = action("start", start_command, _("hand a new authoring job to AutoBench"), job=False)
     start.add_argument("--dry-run", action="store_true", help=_("preview task language and split policy without creating a job"))
+    start.add_argument("--sample-dir", help=_("initialize a local example in the preview language (requires --dry-run)"))
     language_flag(start)
     purpose_flag(start)
     start.add_argument("--title", required=True)
@@ -236,15 +237,28 @@ async def _send(context: Context, args: argparse.Namespace, text: str, settings:
     attachments: list[dict[str, str]] = []
     intent: list[Any] = [settings, text]
     async with context.client() as client:
-        for path in files:
+        async def upload(path: Path) -> dict[str, Any]:
             material = await client.post("/v1/materials", engine="autobench", query={"filename": path.name},
                                          content=chunks(path), headers={"content-length": str(path.stat().st_size)})
             if not isinstance(material, dict) or not isinstance(material.get("material_id"), str):
                 raise _invalid(_("the material upload has no id"))
             if not isinstance(material.get("sha256"), str) or not _DIGEST.fullmatch(material["sha256"]) or material.get("filename") != path.name:
                 raise _invalid(_("the material receipt's file name or digest is invalid"))
-            attachments.append({"material_id": material["material_id"], "filename": path.name})
-            intent.append({"sha256": material["sha256"], "filename": path.name})
+            return material
+
+        # Keep receipt order stable for idempotent retries. Drain cancelled streams before closing the client.
+        for offset in range(0, len(files), 4):
+            batch = files[offset:offset + 4]
+            uploads = [asyncio.create_task(upload(path)) for path in batch]
+            try:
+                receipts = await asyncio.gather(*uploads)
+            finally:
+                for task in uploads:
+                    task.cancel()
+                await asyncio.gather(*uploads, return_exceptions=True)
+            for path, material in zip(batch, receipts, strict=True):
+                attachments.append({"material_id": material["material_id"], "filename": path.name})
+                intent.append({"sha256": material["sha256"], "filename": path.name})
         with delivery(context, "autobench", [job_id, intent], args.message_id) as message_id:
             try:
                 if job_id is None:
@@ -269,6 +283,8 @@ async def start_command(context: Context, args: argparse.Namespace) -> Result:
         raise usage(_("--base-version needs --name"))
     if args.output is not None and not args.dry_run:
         raise usage(_("--output requires --dry-run"))
+    if args.sample_dir is not None and not args.dry_run:
+        raise usage(_("--sample-dir requires --dry-run"))
     request = _read_requirements(context, args.requirements) if args.requirements else ""
     select_split(args, args.title + " " + request)
     language = task_language(request or args.title, args.language)
@@ -293,6 +309,14 @@ async def start_command(context: Context, args: argparse.Namespace) -> Result:
             raise usage(_("no requirements and no materials: give --requirements or --file"))
         split = settings.get("auto_split", {}).get("ratios")
         preview = {"language": language, "ratios": split}
+        if args.sample_dir is not None:
+            from .check import init_task
+            sample = context.path(args.sample_dir)
+            if args.output is not None:
+                output = context.path(args.output)
+                if output.exists() or output.is_symlink() or not output.parent.is_dir() or output.resolve().is_relative_to(sample.resolve()):
+                    raise invalid_input(_("Choose a new preview file outside the sample directory."))
+            init_task(sample, args.sample_dir, language)
         if args.output is not None:
             dest = context.path(args.output)
             if args.requirements and args.requirements.startswith("@") and dest.resolve() == context.path(args.requirements[1:]).resolve():

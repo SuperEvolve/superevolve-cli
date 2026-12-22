@@ -323,3 +323,53 @@ def test_preview_file_flags_do_not_start_a_job_or_overwrite_input(tmp_path):
     assert se([*argv, "--output", str(out)], home=tmp_path, api=api, env=ENV).code != 0
     assert se([*argv, "--dry-run", "-o", str(src)], home=tmp_path, api=api, env=ENV).code != 0
     assert src.read_text().startswith("Run a comparison") and not api.sent
+
+
+def test_preview_and_sample_do_not_upload_or_replace_files(tmp_path):
+    api = FakeApi({})
+    args = [*START, "--sample-dir", "sample", "--output", "preview.json", "--json"]
+    def run(*flags):
+        return se([*args, *flags], home=tmp_path, cwd=tmp_path, api=api, env=ENV)
+
+    assert run().error()["code"] == "usage"
+    assert not (tmp_path / "sample").exists()
+    result = run("--dry-run").json()
+    assert result["language"] == "zh"
+    assert json.loads((tmp_path / "preview.json").read_text()) == result
+    sample = tmp_path / "sample/instruction.md"
+    assert "整数" in sample.read_text()
+    sample.write_text("preserve")
+    assert run("--dry-run").error()["code"] == "invalid_input"
+    (tmp_path / "preview.json").unlink()
+    assert run("--dry-run").error()["code"] == "invalid_input"
+    assert sample.read_text() == "preserve"
+    assert not api.sent
+
+
+def test_uploads_overlap_and_retain_input_order(tmp_path):
+    import asyncio
+
+    seen = []
+    class Parallel(FakeApi):
+        def transport(self):
+            ready = asyncio.Event()
+            async def respond(request):
+                if request.url.path.endswith("/materials"):
+                    name = request.url.params["filename"]
+                    if name == "a":
+                        await asyncio.wait_for(ready.wait(), 2)
+                    if name == "b":
+                        ready.set()
+                    seen.append(name)
+                    return upload(request)
+                return self.handle(request)
+            return httpx.MockTransport(respond)
+
+    api = Parallel({"POST /v1/jobs": job_view()})
+    args = START.copy()
+    for name in "abcde":
+        (tmp_path / name).write_text(name)
+        args.extend(["--file", str(tmp_path / name)])
+    se([*args, "--json"], home=tmp_path, api=api, env=ENV).json()
+    assert seen.index("b") < seen.index("a") < seen.index("e")
+    assert [item["filename"] for item in json.loads(api.sent[0].content)["materials"]] == list("abcde")
