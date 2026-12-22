@@ -384,3 +384,16 @@ def test_repository_input_cannot_run_commands_or_reach_other_files(tmp_path: Pat
         if subpath in ("linked", ".git/refs") or (repo / ".GIT").is_dir():
             assert "links out of it or into .git" in r.error()["message"], subpath
     assert len(service.begins()) == before
+
+
+def test_acceptance_cannot_enter_via_import_or_sync(tmp_path: Path) -> None:
+    env = _git_env(tmp_path)
+    repo, _ = _github_repo(tmp_path, {"bench/benchmark.toml": TOML, **_task("task-001")})
+    service = Eval()
+    args = ["benchmark", "import", "acme/sql-bench", "--subpath", "bench"]
+    assert se(args, home=tmp_path, api=service.api, env=env).code == 0
+    _commit(repo, tmp_path, {".se-acceptance": "local only"}, "acceptance")
+    for action in (args, ["benchmark", "sync", "sql-opt"]):
+        result = se(action, home=tmp_path, api=service.api, env=env)
+        assert result.code != 0 and "Internal acceptance" in result.err
+    assert len(service.begins()) == 1

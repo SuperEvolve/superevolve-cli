@@ -753,7 +753,7 @@ msgstr[0] "已从 {origin} 装好 {count} 个技能（{names}）："
 msgid "Installing se {version} from {spec}…"
 msgstr "正在从 {spec} 安装 se {version}…"
 
-#: commands/check.py commands/datasets.py
+#: commands/benchmark_policy.py
 msgid "Internal acceptance data cannot be registered as a benchmark. Run the acceptance checks locally."
 msgstr "内部验收数据不能注册为评测集，请在本地运行验收。"
 
