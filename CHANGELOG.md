@@ -7,6 +7,8 @@ adds, and never breaks a command line that worked.
 
 ## 0.4.3
 
+- Package native SE plugins with a private runtime, sign-in and bridge workers, and a checksum for each archive.
+
 - Install the repository as `se@superevolve` in Codex or Claude Code. The skill and executable ship together and reuse a private environment.
 - `se benchmark author start --dry-run --sample-dir DIR` creates a localized example alongside the preview. This does not submit a job.
 - Material uploads run in groups of four, preserving input order and retry identity.

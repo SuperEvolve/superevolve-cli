@@ -49,7 +49,39 @@ drive all of it yourself, or let your coding agent drive it for you.
 
 ## 📦 Install
 
-### Install the plugin in Codex or Claude Code
+### Prebuilt plugin (recommended)
+
+Choose the archive for your OS and CPU and the matching .sha256 file. Verify the checksum and unpack to a permanent location. Replace the path below with the extracted folder containing plugin.json. Choose one host.
+
+**Codex**
+
+```bash
+codex plugin marketplace add /path/to/unpacked-se
+codex plugin add se@superevolve
+```
+
+**Claude Code**
+
+```bash
+claude plugin marketplace add /path/to/unpacked-se
+claude plugin install se@superevolve
+```
+
+Keep the whole package together. It includes bin/se (bin/se.exe on Windows) and its runtime. No system Python or uv is needed. Start a new session to use the se-cli skill. Sign-in is separate. Before replacing the plugin, use the old binary to run se agent disconnect, then reconnect from the new version to refresh the sign-in entry.
+
+<details>
+<summary>Build for the current platform</summary>
+
+```bash
+uv sync --frozen --no-dev
+uv pip install pyinstaller==6.22.3
+uv run --no-sync python scripts/build_binary.py dist/native
+uv run --no-sync python scripts/verify_binary.py dist/native
+```
+
+</details>
+
+### Install the source plugin from Git
 
 Choose one host. The `se@superevolve` plugin includes both the `se-cli` skill and `bin/se`. Its first run needs uv, a writable plugin directory and access to dependencies. Later calls reuse the private environment.
 

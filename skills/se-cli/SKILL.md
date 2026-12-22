@@ -2,7 +2,7 @@
 name: se-cli
 description: 使用 SuperEvolve 命令行查询智能体技能、预览评测需求、生成样题、复用评测集并评估执行效率。
 ---
-按用户的语言回答。用户指定 se 路径时使用指定路径。在 Codex 中使用本技能文件向上两层的插件根目录下的 bin/se，Claude Code 使用 "${CLAUDE_PLUGIN_ROOT}/bin/se"。下文 se 和脚本的 --cli 都使用该路径。插件已包含 CLI，无需全局安装。首次运行由 uv 准备依赖。独立安装的技能使用系统 se。
+按用户的语言回答。用户指定 se 路径时使用指定路径。在 Codex 中使用本技能文件向上两层的插件根目录下的 bin/se，Claude Code 使用 "${CLAUDE_PLUGIN_ROOT}/bin/se"。下文 se 和脚本的 --cli 都使用该路径。插件已包含 CLI，无需全局安装。二进制包直接执行（Windows 使用 bin/se.exe），不要安装 Python 或 uv。只有源码安装和 wheel 包首次运行由启动器准备依赖。独立安装的技能使用系统 se。
 - 本人技能用 se agent skills --output FILE，按需加 --kind KIND。空列表有效。不要重复请求或擅自扩大到工作区。
 - 需求预览和样题只运行一次 se benchmark author start --requirements @REQUEST_FILE --title TITLE --driver DRIVER --dry-run --output OUTPUT_JSON --sample-dir SAMPLE_DIR --json。按请求填写参数，自动判断语言和分组。回执已含语言和分组，无需重读。样题是本地格式示例，未创建云端作业。
 - 仅修改被测程序或提示词时重跑已有版本。上传前 se benchmark push DIR --dry-run --json，检查同题和切分冲突，避免重复建集。

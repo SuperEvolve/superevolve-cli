@@ -22,13 +22,15 @@ import sys
 from collections.abc import Mapping
 from pathlib import Path
 
+from .workers import worker_command
+
 LABEL = "ai.superevolve.agent-connect"
 UNIT = "superevolve-agent-connect.service"
 WINDOWS_FILE = "superevolve-agent-connect.cmd"
 
 
 def _command(python: str, root: Path) -> list[str]:
-    return [python, "-I", "-m", "superevolve.presence", "--resume", str(root)]
+    return [*worker_command("presence", python), "--resume", str(root)]
 
 
 def entry(home: Path, system: str | None = None) -> Path:
@@ -62,7 +64,7 @@ def install(home: Path, root: Path, environment: Mapping[str, str], python: str 
         path.write_bytes(content)
     elif system.startswith("win"):
         pythonw = Path(python).with_name("pythonw.exe")
-        runner = str(pythonw) if pythonw.exists() else python
+        runner = str(pythonw) if not getattr(sys, "frozen", False) and pythonw.exists() else python
         quoted = " ".join(f'"{part}"' for part in [runner, *command[1:]])
         path.write_text(f'@echo off\r\nstart "" /b {quoted}\r\n', encoding="utf-8")
     else:

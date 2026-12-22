@@ -8,7 +8,6 @@ import json
 import os
 import re
 import subprocess
-import sys
 import tarfile
 import time
 from pathlib import Path
@@ -18,6 +17,7 @@ from ..context import Context
 from ..errors import AUTH, REFUSED, UNAVAILABLE, CliError, invalid_input, usage
 from ..i18n import _
 from ..output import Result, Table
+from ..workers import check_pid, worker_command
 from . import positive
 
 
@@ -86,7 +86,7 @@ def _status(root: Path) -> dict | None:
         return None
     if status["state"] not in ("stopped", "failed"):
         try:
-            os.kill(status["pid"], 0)
+            check_pid(status["pid"])
         except ProcessLookupError:
             status.update(state="failed", error="bridge_process_exited")
     return status
@@ -159,7 +159,7 @@ def _start(root: Path, config: dict) -> Result:
         "PATH", "HOME", "TMPDIR", "TEMP", "TMP", "SYSTEMROOT", "SSL_CERT_FILE", "SSL_CERT_DIR",
         "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY",
     }}
-    proc = subprocess.Popen([sys.executable, "-I", "-m", "superevolve.bridge"], env=environment,
+    proc = subprocess.Popen(worker_command("bridge"), env=environment,
                             stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                             start_new_session=True, cwd=root)
     try:

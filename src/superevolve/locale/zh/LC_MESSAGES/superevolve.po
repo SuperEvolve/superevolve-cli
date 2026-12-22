@@ -1457,6 +1457,10 @@ msgstr "试跑均分：目标 {target}分 · 强模型 {strong}分 · 弱模型 
 msgid "Type"
 msgstr "类型"
 
+#: install.py
+msgid "Update the SE plugin package to upgrade this bundled executable."
+msgstr "请更新 SE 插件包以升级内置命令行。"
+
 #: commands/runs.py
 #, python-brace-format
 msgid "Uploaded candidate {candidate} ({count} file)"

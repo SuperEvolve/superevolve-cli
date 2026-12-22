@@ -43,7 +43,39 @@ SuperEvolve 去找更好的配置；新版本和在用版本比过分，再由�
 
 ## 📦 安装
 
-### 插件安装（Codex 或 Claude Code）
+### 二进制插件（推荐）
+
+取当前平台的 `se-版本-系统-架构` 压缩包和同名 `.sha256` 文件。核对校验和，解压到长期保留的位置，下面的目录换成含 `plugin.json` 的解压目录。按使用的宿主选一组命令。
+
+**Codex**
+
+```bash
+codex plugin marketplace add /path/to/unpacked-se
+codex plugin add se@superevolve
+```
+
+**Claude Code**
+
+```bash
+claude plugin marketplace add /path/to/unpacked-se
+claude plugin install se@superevolve
+```
+
+插件内置 `bin/se`（Windows 为 `bin/se.exe`）和配套运行库，无需另装 Python 或 uv。保留完整目录。新开会话后即可使用 se-cli 技能。登录授权单独进行。更新时先用旧版执行 `se agent disconnect`，再更新插件并用新版重新连接，确保自启指向新版。
+
+<details>
+<summary>从源码构建当前平台的插件</summary>
+
+```bash
+uv sync --frozen --no-dev
+uv pip install pyinstaller==6.22.3
+uv run --no-sync python scripts/build_binary.py dist/native
+uv run --no-sync python scripts/verify_binary.py dist/native
+```
+
+</details>
+
+### 从 Git 安装源码版插件
 
 选择一种方式安装 `se@superevolve`。插件同时提供 `se-cli` 技能与 `bin/se` 命令。首次运行需要 uv、可写的插件目录和依赖下载权限。之后复用插件独立的 Python 环境。
 
