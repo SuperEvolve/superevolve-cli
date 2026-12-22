@@ -278,8 +278,9 @@ there: on a computer without it on `PATH`, those formats stop with `trajectory_c
 | Workspace | `--workspace` | `SE_WORKSPACE_ID` | no; the account's default workspace is used |
 
 A flag wins over the environment, and the environment wins over the config file. With no address
-set, `se login` signs in to the hosted SuperEvolve. For another installation, pass `--api` (and,
-where its services live elsewhere, the `SE_*_API` variables).
+set, `se login` signs in to the hosted SuperEvolve. For another site, `se login --site <the address of
+its console>` signs in there and saves every address that site gives. Without a console to sign in
+at, pass `--api` (and, where the services live elsewhere, the `SE_*_API` variables).
 
 Beside the config file, `se` keeps `~/.config/superevolve/version-note.json`: when it last asked
 the platform which `se` it runs and what the answer was, so it asks once a day and no more (a check

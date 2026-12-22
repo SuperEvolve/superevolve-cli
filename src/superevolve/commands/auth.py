@@ -6,7 +6,9 @@ one it saved before); with none, or a saved one the service no longer accepts, i
 browser: the OAuth device authorization grant (RFC 8628) of the platform's sign-in service
 (POST /api/auth/device/code, then /api/auth/device/token, client se-cli). The short-lived sign-in it
 grants creates one personal API key (POST /v1/accounts/personal/api-keys), which is saved like a key
-given by hand. `se logout` has the saved key revoke itself at the saved address, then removes it from
+given by hand. `se login --site` signs in at the site a console page belongs to: the page opens there,
+where the person is already signed in, and every address saved is the one that site gives with the key,
+so nothing of another site saved before stays. `se logout` has the saved key revoke itself at the saved address, then removes it from
 the config file; a key in SE_KEY is not se's to revoke."""
 
 from __future__ import annotations
@@ -17,6 +19,7 @@ import sys
 import webbrowser
 from dataclasses import replace
 from typing import Any
+from urllib.parse import urlsplit
 
 from superevolve_sdk import ApiError, Client, models
 
@@ -25,6 +28,7 @@ from ..config import (
     HOSTED_API,
     HOSTED_CONSOLE,
     HOSTED_SERVICES,
+    SERVICE_ENV,
     SERVICE_NAMES,
     Settings,
     flag_address,
@@ -51,6 +55,7 @@ def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentP
         "The address and the key are saved in ~/.config/superevolve/config.json (readable only by you). "
         "With no address set (--api, SE_API or the saved config), se signs in to the hosted SuperEvolve."))
     login.add_argument("--key", metavar="KEY", help=_("the API key; write - to read it from stdin, so it stays out of your shell history"))
+    login.add_argument("--site", metavar="URL", help=_("sign in at this SuperEvolve website, the address of its console such as https://www.superevolve.ai, and use its services from now on"))
     # For setting up a site of one's own (each service's address, the console's): hidden from --help.
     login.add_argument("--service", metavar="NAME=URL", action="append", default=[], help=argparse.SUPPRESS)
     login.add_argument("--console", metavar="URL", help=argparse.SUPPRESS)
@@ -163,9 +168,17 @@ async def _access_token(context: Context, client: Client, code: dict[str, Any]) 
     raise CliError("login_expired", _("the sign-in code expired before it was approved; run se login again for a new one"), AUTH)
 
 
-async def _device_login(context: Context, chosen: Settings) -> tuple[str, str, dict[str, Any]]:
-    """A new personal key from a sign-in in the browser, the email of the person who approved it, and
-    what the person was shown."""
+def _on_site(site: str, page: str) -> str:
+    """The sign-in page on the site itself: one site may answer at several hosts, and the person is
+    signed in at the one they named."""
+    parts = urlsplit(page)
+    return f"{site}{parts.path}" + (f"?{parts.query}" if parts.query else "")
+
+
+async def _device_login(context: Context, chosen: Settings, site: str | None = None) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The platform's answer to creating a personal key after a sign-in in the browser (the key, and
+    the email of the person who approved it), and what the person was shown. At a `site`, its console
+    passes the requests on to the platform."""
     async with context.client(chosen, signed=False) as client:
         try:
             answer = await client.post("/api/auth/device/code", engine="platform", json={"client_id": CLIENT_ID})
@@ -175,6 +188,8 @@ async def _device_login(context: Context, chosen: Settings) -> tuple[str, str, d
                 raise
             raise _refused(error, grant) from error
         code = _device_code(answer)
+        if site is not None:
+            code = {**code, **{name: _on_site(site, code[name]) for name in ("verification_uri", "verification_uri_complete")}}
         browser = _browser(context, code["verification_uri_complete"])
         shown = {"verification_uri": code["verification_uri"], "verification_uri_complete": code["verification_uri_complete"],
                  "user_code": code["user_code"], "expires_in": code["expires_in"], "browser": browser}
@@ -185,17 +200,61 @@ async def _device_login(context: Context, chosen: Settings) -> tuple[str, str, d
         access = await _access_token(context, client, code)
     context.out.secrets.append(access)
     async with context.client(replace(chosen, key=access)) as client:
-        created = await client.post("/v1/accounts/personal/api-keys", json={"name": f"se · {socket.gethostname()}"[:KEY_NAME_LIMIT]})
+        created = await client.post(f"{'/api/platform' if site is not None else ''}/v1/accounts/personal/api-keys", engine="platform", json={"name": f"se · {socket.gethostname()}"[:KEY_NAME_LIMIT]})
     user = created.get("user") if isinstance(created, dict) else None
     if (not isinstance(created, dict) or not isinstance(created.get("key"), str) or not created["key"]
             or not isinstance(user, dict) or not isinstance(user.get("email"), str) or not user["email"]):
         raise CliError("invalid_response", _("the platform's answer to creating this sign-in's API key is incomplete"), UNAVAILABLE,
                        extra={"fields": ["key", "user.email"]})
     context.out.secrets.append(created["key"])
-    return created["key"], user["email"], shown
+    return created, shown
+
+
+def _site(value: str) -> str:
+    site = flag_address(value, "--site")
+    parts = urlsplit(site)
+    if site != f"{parts.scheme}://{parts.netloc}" or "@" in parts.netloc:
+        raise usage(_("--site {value}: give the website's address alone, such as https://www.superevolve.ai").format(value=value))
+    return site
+
+
+def _site_settings(current: Settings, site: str, created: dict[str, Any]) -> Settings:
+    """Where the site's services answer, as it says with the key it creates, and that key."""
+    given = created.get("cli_env")
+    names = {"SE_API": "api", **{SERVICE_ENV[service]: service for service in ("eval", "autobench", "molt")}}
+    if not isinstance(given, dict) or any(not isinstance(given.get(name), str) or not given[name].startswith(("https://", "http://")) for name in names):
+        raise CliError("invalid_response", _("the site did not say where its services answer"), UNAVAILABLE, extra={"fields": sorted(names)})
+    found = {field: given[name].rstrip("/") for name, field in names.items()}
+    return replace(current, api=found.pop("api"), api_from="se login", key=created["key"], key_from="se login",
+                   services={**found, "sessions": f"{site}/api/flame"}, console=site)
+
+
+async def _site_login(context: Context, args: argparse.Namespace) -> Result:
+    """Signs in at the site --site names. A key saved from that same site is kept while it works; a
+    key from any other site is never sent there."""
+    site, current = _site(args.site), context.settings
+    if args.key is not None or context.api_flag or args.service or args.console:
+        raise usage(_("--site finds the addresses and the key itself: leave out --key, --api, --service and --console"))
+    # These win over the config file, so after the sign-in se would still use them.
+    overriding = [name for name in ("SE_KEY", "SE_API", *SERVICE_ENV.values()) if context.environ.get(name)]
+    if overriding:
+        raise usage(_("unset {names} first: se uses the environment before what --site saves").format(names=", ".join(overriding)))
+    rejected = False
+    if current.console == site and current.api is not None and current.key is not None:
+        try:
+            return _signed_in(current, await _account(context, current))
+        except ApiError as error:
+            if error.status != 401:
+                raise
+            rejected = True
+    created, device = await _device_login(context, replace(current, api=site, key=None, services={}, console=site), site)
+    chosen = _site_settings(current, site, created)
+    return _signed_in(chosen, await _account(context, chosen), device=device, email=created["user"]["email"], rejected=rejected)
 
 
 async def login_command(context: Context, args: argparse.Namespace) -> Result:
+    if args.site is not None:
+        return await _site_login(context, args)
     current = context.settings
     key = _given_key(context, args)
     from_env = key is None and current.key_from == "SE_KEY"
@@ -224,25 +283,33 @@ async def login_command(context: Context, args: argparse.Namespace) -> Result:
             rejected = True
     if account is None:
         if key is None:
-            key, email, device = await _device_login(context, chosen)
+            created, device = await _device_login(context, chosen)
+            key, email = created["key"], created["user"]["email"]
         context.out.secrets.append(key)
         chosen = replace(chosen, key=key, key_from="se login" if device is not None else "--key")
         account = await _account(context, chosen)
-    saved = {**current.file, "api": chosen.api, "key": chosen.key}
+    key_from = "--key" if device is None and key is not None else "SE_KEY" if from_env else "config"
+    return _signed_in(chosen, account, device=device, email=email, rejected=rejected, key_from=key_from)
+
+
+def _signed_in(chosen: Settings, account: models.Account, *, device: dict[str, Any] | None = None, email: str | None = None,
+               rejected: bool = False, key_from: str = "config") -> Result:
+    """Saves the settings signed in with, and says as whom and where."""
+    saved = {**chosen.file, "api": chosen.api, "key": chosen.key}
     if chosen.services:
         saved["services"] = chosen.services
     if chosen.console:
         saved["console"] = chosen.console
-    write_config(current.path, saved)
-    key_from = "device" if device is not None else "--key" if key is not None else "SE_KEY" if from_env else "config"
-    data = {"account": account.to_dict(), "api": chosen.api, "services": chosen.services, "console": chosen.console, "config": str(current.path),
-            "key_from": key_from, "saved_key_rejected": rejected, **({"device": device, "user": {"email": email}} if device is not None else {})}
+    write_config(chosen.path, saved)
+    data = {"account": account.to_dict(), "api": chosen.api, "services": chosen.services, "console": chosen.console, "config": str(chosen.path),
+            "key_from": "device" if device is not None else key_from, "saved_key_rejected": rejected,
+            **({"device": device, "user": {"email": email}} if device is not None else {})}
     lines = [_("The saved key was no longer accepted; signed in again with a new key")] if rejected else []
     # After a sign-in in the browser, who approved it comes first: someone whose code another person
     # approved sees an email that is not theirs.
     lines += [_("✓ Signed in as {email} (account {name}) at {api}").format(email=email, name=account.name, api=chosen.api) if device is not None
               else _("✓ Logged in to {api} as {name}").format(api=chosen.api, name=account.name),
-              _("  Saved in {path} (readable only by you)").format(path=current.path)]
+              _("  Saved in {path} (readable only by you)").format(path=chosen.path)]
     return Result(data=data, lines=lines, brief=account.name)
 
 

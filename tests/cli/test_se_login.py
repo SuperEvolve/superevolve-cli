@@ -330,3 +330,68 @@ def test_auth_whoami_preserves_identity_and_refusal(tmp_path):
         alias = invoke(["auth"])
         assert (alias.code, alias.out, alias.err) == (primary.code, primary.out, primary.err)
         assert alias.code == (0 if isinstance(payload, dict) else 3)
+
+
+SITE = "https://test.example.com"
+SITE_ENV = {"SE_API": "https://test-platform.example.com", "SE_EVAL_API": "https://test-eval.example.com",
+            "SE_AUTOBENCH_API": f"{SITE}/autobench", "SE_MOLT_API": f"{SITE}/molt"}
+SITE_SERVICES = {"eval": SITE_ENV["SE_EVAL_API"], "autobench": SITE_ENV["SE_AUTOBENCH_API"], "molt": SITE_ENV["SE_MOLT_API"], "sessions": f"{SITE}/api/flame"}
+
+
+def site_api() -> FakeApi:
+    return FakeApi({
+        "POST /api/auth/device/code": CODE,
+        "POST /api/auth/device/token": {"access_token": ACCESS, "token_type": "Bearer", "expires_in": 600},
+        "POST /api/platform/v1/accounts/personal/api-keys": httpx.Response(201, json={**CREATED, "cli_env": SITE_ENV}),
+        "GET /v1/accounts/current": account(),
+    })
+
+
+def test_login_at_a_site_replaces_every_address_of_the_site_saved_before(tmp_path):
+    config = config_of(tmp_path)
+    config.parent.mkdir(parents=True)
+    config.write_text(json.dumps({"api": API, "key": KEY, "services": {"eval": "https://eval.other"}, "console": "https://www.other"}))
+    api, waits = site_api(), Waits()
+    ran = se(["login", "--site", f"{SITE}/"], home=tmp_path, api=api, env=SCREEN, waits=waits)
+    assert ran.code == 0, ran.err
+    # The page opens on the site itself, where the person is signed in.
+    assert waits.opened == [f"{SITE}/device?user_code=WDJB-MJHT"]
+    assert [request.url.host for request in api.sent] == ["test.example.com"] * 3 + ["test-platform.example.com"]
+    # The other site's key goes nowhere.
+    assert all(KEY not in request.headers.get("authorization", "") for request in api.sent)
+    assert json.loads(config.read_text()) == {"api": SITE_ENV["SE_API"], "key": NEW_KEY, "services": SITE_SERVICES, "console": SITE}
+
+
+def test_login_again_at_the_same_site_keeps_a_key_that_works_and_replaces_one_that_does_not(tmp_path):
+    config = config_of(tmp_path)
+    config.parent.mkdir(parents=True)
+    saved = {"api": SITE_ENV["SE_API"], "key": KEY, "services": SITE_SERVICES, "console": SITE}
+    config.write_text(json.dumps(saved))
+    api, waits = site_api(), Waits()
+    ran = se(["login", "--site", SITE], home=tmp_path, api=api, env=SCREEN, waits=waits)
+    assert ran.code == 0, ran.err
+    assert (waits.opened, len(api.sent), json.loads(config.read_text())) == ([], 1, saved)
+    api = site_api()
+    api.routes["GET /v1/accounts/current"] = [error(401, "invalid_api_key"), account()]
+    ran = se(["login", "--site", SITE], home=tmp_path, api=api, env=SCREEN)
+    assert ran.code == 0, ran.err
+    assert ran.out.startswith("The saved key was no longer accepted")
+    assert json.loads(config.read_text()) == {**saved, "key": NEW_KEY}
+
+
+def test_login_at_a_site_refuses_what_would_point_se_elsewhere(tmp_path):
+    for args, env in ((["--key", KEY], {}), (["--api", API], {}), ([], {"SE_KEY": KEY}), ([], {"SE_API": API}), ([], {"SE_EVAL_API": API})):
+        api = site_api()
+        ran = se(["login", "--json", "--site", SITE, *args], home=tmp_path, api=api, env={**SCREEN, **env})
+        assert (ran.code, ran.error()["code"], api.sent) == (2, "usage", []), ran.err
+    ran = se(["login", "--json", "--site", f"{SITE}/console"], home=tmp_path, api=site_api(), env=SCREEN)
+    assert (ran.code, ran.error()["code"]) == (2, "usage")
+
+
+def test_a_site_that_does_not_say_its_addresses_saves_nothing(tmp_path):
+    for env in (None, {"SE_API": SITE_ENV["SE_API"]}, {**SITE_ENV, "SE_EVAL_API": "file:///x"}):
+        api = site_api()
+        api.routes["POST /api/platform/v1/accounts/personal/api-keys"] = httpx.Response(201, json={**CREATED, "cli_env": env})
+        ran = se(["login", "--json", "--site", SITE], home=tmp_path, api=api, env=SCREEN)
+        assert (ran.code, ran.error()["code"]) == (5, "invalid_response"), ran.err
+        assert not config_of(tmp_path).exists() and NEW_KEY not in ran.out + ran.err

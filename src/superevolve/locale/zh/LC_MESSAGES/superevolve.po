@@ -340,6 +340,15 @@ msgstr "--sha256 只和 --from 一起用"
 msgid "--sha256 is only for a tar.gz bundle; a directory has no digest"
 msgstr "--sha256 只用于 tar.gz 技能包，目录没有校验值"
 
+#: commands/auth.py
+msgid "--site finds the addresses and the key itself: leave out --key, --api, --service and --console"
+msgstr "--site 会自己取得地址和密钥：去掉 --key、--api、--service 和 --console"
+
+#: commands/auth.py
+#, python-brace-format
+msgid "--site {value}: give the website's address alone, such as https://www.superevolve.ai"
+msgstr "--site {value}：只写网站地址，例如 https://www.superevolve.ai"
+
 #: commands/datasets.py
 msgid "--stratify and --seed go with --auto-split"
 msgstr "--stratify 和 --seed 要和 --auto-split 一起用"
@@ -3034,6 +3043,10 @@ msgid "show where each task of a published version stands on the four quality ch
 msgstr "查看已发布版本每道题的四关质检状态（格式规范/环境可跑/模型试跑/AI审题）"
 
 #: commands/auth.py
+msgid "sign in at this SuperEvolve website, the address of its console such as https://www.superevolve.ai, and use its services from now on"
+msgstr "在这个 SuperEvolve 网站登录，之后都用它的服务；写控制台的网址，例如 https://www.superevolve.ai"
+
+#: commands/auth.py
 msgid "sign in: in the browser, or with an API key; the key is checked and saved"
 msgstr "登录：在浏览器里登录，或用 API 密钥；密钥核对后保存"
 
@@ -3669,6 +3682,10 @@ msgstr "登录服务返回的设备码信息不完整"
 msgid "the sign-in was denied in the browser; run se login again to start over"
 msgstr "登录在浏览器里被拒绝；重新运行 se login 从头开始"
 
+#: commands/auth.py
+msgid "the site did not say where its services answer"
+msgstr "网站没有给出各项服务的地址"
+
 #: commands/runs.py
 msgid "the split: train, dev, test, ...; required when the benchmark has more than one split"
 msgstr "切分：train、dev、test……评测集有多份切分时必须写"
@@ -3860,6 +3877,11 @@ msgstr "不认识的参数：{words}"
 #, python-brace-format
 msgid "unknown command \"{word}\" for \"{prog}\""
 msgstr "{prog} 没有 {word} 这个命令"
+
+#: commands/auth.py
+#, python-brace-format
+msgid "unset {names} first: se uses the environment before what --site saves"
+msgstr "先取消环境变量 {names}：它们优先于 --site 保存的设置"
 
 #: commands/update.py
 msgid "update se to the version the platform runs"
