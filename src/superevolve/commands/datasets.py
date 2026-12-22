@@ -30,6 +30,7 @@ from ..errors import (
 )
 from ..i18n import _, ngettext
 from ..output import Result, Table
+from .benchmark_policy import purpose_flag, select_split
 from .check import Checked, advice, await_check, package_tasks, run_check
 from .dataset_git import (
     benchmark_dir,
@@ -38,6 +39,7 @@ from .dataset_git import (
     read_benchmark_toml,
     shallow_checkout,
 )
+from .reuse import preview
 
 # BeginDatasetUploadRequest.name in the contract.
 DATASET_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{1,62}$")
@@ -53,9 +55,11 @@ def register(actions: argparse._SubParsersAction, common: argparse.ArgumentParse
     """se benchmark push, pull, import, sync and rm."""
     push = actions.add_parser("push", parents=[common], help=_("upload a benchmark directory as a new version (run it again to resume); a pulled directory registers only while the version it came from is still the latest, and changed tasks are checked in the cloud first"))
     push.add_argument("directory", help=_("the benchmark directory: one subdirectory per task, optionally with splits.json"))
+    push.add_argument("--dry-run", action="store_true", help=_("compare task IDs and splits in this workspace without uploading"))
     push.add_argument("--name", help=_("the benchmark's name; defaults to the directory's name (lowercase letters, digits, hyphens), or for a pulled directory the benchmark it came from"))
     push.add_argument("--description", help=_("a one-line description"))
     push.add_argument("--runtime", help=_("the sandbox runtime this benchmark's tasks use by default (see se runtimes)"))
+    purpose_flag(push)
     _split_flags(push, _("without splits.json, split by these ratios, e.g. train=0.6,dev=0.2,test=0.2 (train=1 keeps every task in train)"))
     _version_flags(push)
     push.set_defaults(handler=push_command)
@@ -71,6 +75,7 @@ def register(actions: argparse._SubParsersAction, common: argparse.ArgumentParse
     imp.add_argument("--name", help=_("the benchmark's name; defaults to the id in benchmark.toml, else the directory's or repository's name"))
     imp.add_argument("--description", help=_("a one-line description; defaults to the one in benchmark.toml"))
     imp.add_argument("--runtime", help=_("the sandbox runtime this benchmark's tasks use by default (see se runtimes)"))
+    purpose_flag(imp)
     _split_flags(imp, _("without splits.json, split by these ratios, e.g. train=0.6,dev=0.2,test=0.2 (train=1 keeps every task in train)"))
     _version_flags(imp)
     imp.set_defaults(handler=import_command)
@@ -179,6 +184,8 @@ def _write_base(directory: Path, name: str, version: int, workspace_id: str) -> 
 
 async def push_command(context: Context, args: argparse.Namespace) -> Result:
     directory = context.path(args.directory)
+    if any((parent / ".se-acceptance").is_file() for parent in (directory, *directory.parents)):
+        raise invalid_input(_("Internal acceptance data cannot be registered as a benchmark. Run the acceptance checks locally."))
     if not directory.is_dir():
         raise invalid_input(_("{directory} is not a directory").format(directory=args.directory))
     base = _base(directory)
@@ -188,7 +195,24 @@ async def push_command(context: Context, args: argparse.Namespace) -> Result:
     name = args.name or _field(base, "name") or directory.name
     if not DATASET_NAME.match(name):
         raise invalid_input(_("{name} cannot be a benchmark name: use 2 to 63 lowercase letters, digits and hyphens, and choose another with --name").format(name=name))
+    if base is None:
+        select_split(args, args.description or "", directory)
     options = _options(args) | _version_options(args)
+    display, manifest_description, _manifest_id = read_benchmark_toml(directory)
+    if display is not None:
+        options["display_metadata"] = display.to_dict()
+    if base is None and manifest_description and not args.description:
+        options["description"] = manifest_description
+    implicit = base is None and not args.name and args.purpose in ("comparison", "regression")
+    if args.dry_run or implicit:
+        async with context.client(workspace_id=_field(base, "workspace_id")) as client:
+            plan = await preview(client, directory, name, args.auto_split)
+        if args.dry_run:
+            return plan
+        matches = plan.data["matches"]
+        if not any(m["name"] == name for m in matches) and any(m["same_ids"] for m in matches):
+            names = ", ".join(m["name"] for m in matches if m["same_ids"])
+            raise invalid_input(_("Same task IDs in {names}. No upload. Check --dry-run, then select the intended benchmark with --name.").format(names=names))
     if base is None:
         _default_split_notice(context, directory, args)
     started = time.monotonic()
@@ -287,13 +311,14 @@ def _version_options(args: argparse.Namespace) -> dict[str, Any]:
 
 async def import_command(context: Context, args: argparse.Namespace) -> Result:
     source = import_source(args.source, cwd=context.cwd, ref_override=args.ref, subpath_override=args.subpath)
-    options = _options(args) | _version_options(args)
     with tempfile.TemporaryDirectory(prefix="se-git-import-") as tmp:
         checkout = Path(tmp) / "repo"
         context.out.progress(_("fetching {source}…").format(source=source.label))
         commit, ref = shallow_checkout(source, checkout, context.environ)
         target = benchmark_dir(checkout, source.subpath, _("the repository has no directory {subpath}: name the benchmark's directory with --subpath").format(subpath=source.subpath))
         display, manifest_desc, manifest_id = read_benchmark_toml(target)
+        select_split(args, args.description or manifest_desc or "", target)
+        options = _options(args) | _version_options(args)
         _default_split_notice(context, target, args)
         name = args.name or manifest_id or source.default_name
         if not DATASET_NAME.match(name):

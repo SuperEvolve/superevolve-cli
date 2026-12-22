@@ -196,6 +196,8 @@ def main(
             browser=browser, sleep=sleep, runner=runner,
         )
         result = asyncio.run(args.handler(context, args))
+        from .side_panel import link_result
+        link_result(context, result)
     except CliError as error:
         return _report(out, error)
     except (ApiError, ApiConnectionError) as error:

@@ -298,6 +298,10 @@ msgstr "--objectives 接受 1 到 6 个不同指标，名称由字母开头，�
 msgid "--offset must be 0 or more"
 msgstr "起始位置须为非负整数"
 
+#: commands/author.py
+msgid "--output requires --dry-run"
+msgstr "--output 仅用于 --dry-run"
+
 #: commands/author_review.py
 msgid "--request-id takes 1 to 128 letters, digits, underscores or hyphens"
 msgstr "--request-id 可用 1 至 128 个字母、数字、下划线或连字符"
@@ -493,9 +497,18 @@ msgid "Candidate {candidate} ({count} file, sha256 {sha256}…), mounted at {pat
 msgid_plural "Candidate {candidate} ({count} files, sha256 {sha256}…), mounted at {path} at run time"
 msgstr[0] "候选包 {candidate}（{count} 个文件，sha256 {sha256}…），运行时挂在 {path}"
 
+#: commands/agent_connect.py
+#, python-brace-format
+msgid "Cannot write {path}: {error}"
+msgstr "无法写入 {path}：{error}"
+
 #: commands/plaza.py
 msgid "Categories"
 msgstr "分类"
+
+#: commands/coverage.py
+msgid "Categories alone cannot establish business coverage. Use --plan to check missing capabilities."
+msgstr "题目分类不能代表业务覆盖，使用 --plan 检查缺失能力。"
 
 #: commands/skills.py
 msgid "Channel"
@@ -523,6 +536,10 @@ msgstr "校验"
 #, python-brace-format
 msgid "Checks: {gates}"
 msgstr "四关汇总：{gates}"
+
+#: commands/author.py
+msgid "Choose an output different from the requirements file."
+msgstr "输出路径不能覆盖需求文件。"
 
 #: commands/plaza.py
 #, python-brace-format
@@ -683,9 +700,18 @@ msgstr "查进度：se eval status {run} --watch"
 msgid "Format"
 msgstr "格式规范"
 
+#: commands/coverage.py
+#, python-brace-format
+msgid "Graded {graded} distinct tasks, selected {selected}, available {available}."
+msgstr "本组共 {available} 题，选中 {selected} 题，已有 {graded} 题出分。"
+
 #: commands/evolve.py
 msgid "Guidance"
 msgstr "指导"
+
+#: templates.py
+msgid "I added the integers in /app/input.txt, one per line, with awk: 3 + 5 + 7 = 15."
+msgstr "用 awk 逐行累加 /app/input.txt 中的整数，3 + 5 + 7 = 15。"
 
 #: commands/agent.py
 #, python-brace-format
@@ -696,6 +722,10 @@ msgstr "已导入 {name}@v{version}  来源: {source}  驱动: {agent}"
 #, python-brace-format
 msgid "Imported {path}: {status} ({source}{steps})"
 msgstr "已导入 {path}：{status}（{source}{steps}）"
+
+#: commands/efficiency.py
+msgid "Incomplete command telemetry. No aggregate score."
+msgstr "命令记录不完整，无法计算总分。"
 
 #: commands/skills.py
 msgid "Installed"
@@ -723,6 +753,18 @@ msgstr[0] "已从 {origin} 装好 {count} 个技能（{names}）："
 msgid "Installing se {version} from {spec}…"
 msgstr "正在从 {spec} 安装 se {version}…"
 
+#: commands/check.py commands/datasets.py
+msgid "Internal acceptance data cannot be registered as a benchmark. Run the acceptance checks locally."
+msgstr "内部验收数据不能注册为评测集，请在本地运行验收。"
+
+#: commands/agent_connect.py
+msgid "Invalid agent list. No output was written."
+msgstr "智能体列表格式异常，未写入文件。"
+
+#: commands/reuse.py
+msgid "Invalid splits.json"
+msgstr "splits.json 格式错误"
+
 #: commands/agent_connect.py
 #, python-brace-format
 msgid "It is not started again at sign-in: the key comes from {source}, not from the config file se login writes."
@@ -731,6 +773,10 @@ msgstr "开机登录后不会自动重连：密钥来自 {source}，不是 se lo
 #: commands/agent_connect.py
 msgid "It starts again when you sign in to this computer."
 msgstr "开机登录这台电脑后会自动重连。"
+
+#: commands/files.py
+msgid "JSON file mapping capabilities to expected task IDs"
+msgstr "列明每项能力和预期题目编号的 JSON 文件"
 
 #: commands/author.py
 msgid "Job"
@@ -845,6 +891,11 @@ msgstr "进化项目 {scenario} 还没有提交过指导"
 msgid "No matching tools."
 msgstr "没有匹配的工具。"
 
+#: commands/agent_connect.py
+#, python-brace-format
+msgid "No matching {agent} is connected"
+msgstr "没有符合条件的在线 {agent}"
+
 #: commands/runs.py
 msgid "No runs yet"
 msgstr "还没有提交过任务"
@@ -857,6 +908,14 @@ msgstr "还没有进化项目：se evolve start --benchmark <评测集> --name <
 #, python-brace-format
 msgid "No splits.json and no --auto-split: the service splits the tasks 60/20/20 into train, dev and test, and holds test out (it gives scores only). A task keeps its split once it is pushed. To keep every task in train, add --auto-split train=1; to choose each task's split, write splits.json as {\"splits\": {\"train\": [...], \"dev\": [...]}, \"holdout\": [...]}"
 msgstr "没有 splits.json，也没有 --auto-split：服务会按 60/20/20 把题目切分为 train、dev 和 test，并留出 test（只给分数）。题目推送后切分固定不变。要全部放进 train，加 --auto-split train=1；要逐题指定切分，写 splits.json，格式为 {\"splits\": {\"train\": [...], \"dev\": [...]}, \"holdout\": [...]}"
+
+#: commands/coverage.py
+msgid "No tasks defined"
+msgstr "尚未设计题目"
+
+#: commands/reuse.py
+msgid "No tasks with task.toml found."
+msgstr "找不到含 task.toml 的题目。"
 
 #: commands/agent.py
 #, python-brace-format
@@ -907,6 +966,14 @@ msgstr "只发送了每个技能的名字和描述。se 在后台保持它们在
 msgid "Only the key that started this bridge can use it"
 msgstr "当前连接仅供同一 CLI 身份使用"
 
+#: side_panel.py
+msgid "Open evaluation in the sidebar"
+msgstr "在侧边栏查看评测进度和结果"
+
+#: side_panel.py
+msgid "Open evolution in the sidebar"
+msgstr "在侧边栏查看进化进度和结果"
+
 #: cli.py
 msgid "Options"
 msgstr "选项"
@@ -934,6 +1001,10 @@ msgstr "每次"
 #: commands/catalog.py
 msgid "Platform"
 msgstr "平台"
+
+#: commands/reuse.py
+msgid "Preview only. No uploads. Compare task content before reusing a name."
+msgstr "仅预览，未上传。复用名称前请核对题目内容。"
 
 #: commands/completion.py
 msgid "Prints the code your shell runs to complete se's commands, options and choices as you type. bash: add eval \"$(se completion bash)\" to ~/.bashrc. zsh: add eval \"$(se completion zsh)\" to ~/.zshrc. fish: se completion fish > ~/.config/fish/completions/se.fish"
@@ -1038,6 +1109,16 @@ msgstr "本机仍设置着 SE_KEY，取消之前 se 会继续使用这把密钥"
 #, python-brace-format
 msgid "SE_WORKSPACE_ID or --workspace names {id}, which is not a workspace of this account (se workspace list)"
 msgstr "SE_WORKSPACE_ID 或 --workspace 指定的 {id} 不是这个账户的工作区（se workspace list）"
+
+#: commands/datasets.py
+#, python-brace-format
+msgid "Same task IDs in {names}. No upload. Check --dry-run, then select the intended benchmark with --name."
+msgstr "已有相同题目的评测集 {names}。未上传。请用 --dry-run 核对分组，再用 --name 指定评测集。"
+
+#: commands/agent_connect.py
+#, python-brace-format
+msgid "Saved {count} agents to {path}"
+msgstr "已将 {count} 个智能体保存到 {path}"
 
 #: commands/agent.py
 #, python-brace-format
@@ -1177,6 +1258,15 @@ msgstr "已同步新版本 {name}@v{version}  上游: {source}"
 #: commands/check.py commands/runs.py
 msgid "Task"
 msgstr "题目"
+
+#: commands/coverage.py
+msgid "Task coverage is unavailable for hidden selections."
+msgstr "隐藏选题无法查看逐题覆盖。"
+
+#: commands/author.py
+#, python-brace-format
+msgid "Task language: {language}; split: {split}"
+msgstr "题目语言：{language}；切分：{split}"
 
 #: commands/benchmark_versions.py commands/datasets.py
 msgid "Tasks"
@@ -1334,6 +1424,14 @@ msgstr "用量已超出余额；下次充值会先抵扣这部分"
 msgid "Usage: "
 msgstr "用法："
 
+#: commands/coverage.py
+msgid "Use a JSON object mapping capability names to task ID arrays."
+msgstr "请用 JSON 对象列出各项能力和对应的题目编号数组。"
+
+#: commands/efficiency.py
+msgid "Use a positive time target in seconds."
+msgstr "目标秒数必须为正数。"
+
 #: commands/datasets.py
 #, python-brace-format
 msgid "Used {size}"
@@ -1379,6 +1477,10 @@ msgstr "不带密钥时，se 打印登录链接和验证码，有屏幕时在浏
 #: commands/bridge.py commands/workspace.py
 msgid "Workspace"
 msgstr "工作区"
+
+#: commands/author.py
+msgid "Write task titles, instructions, descriptions and reference answers in English. Preserve commands and field names."
+msgstr "题目标题、题干、说明和参考答案请使用中文，保留命令和字段名。"
 
 #: commands/check.py
 msgid "Writes a task that sums the numbers in an input file and has a model judge its one-sentence explanation. It needs no image of its own: its input files are put in /app on the default runtime. With --environment, the task names a prepared environment instead (se environments lists the ones this workspace can use)."
@@ -1800,6 +1902,10 @@ msgstr "{path} 不能写：它是目录，或它所在的目录不存在"
 msgid "channel {channel}"
 msgstr "渠道 {channel}"
 
+#: commands/files.py
+msgid "check distinct tasks and capability gaps"
+msgstr "核对已测题目与未覆盖的能力"
+
 #: commands/check.py
 msgid "check tasks in the cloud: NOP must score 0, and Oracle (the reference solution) must reach the passing score"
 msgstr "在云端验证题目：NOP 必须 0 分，Oracle（标准解）过合格线"
@@ -1851,6 +1957,10 @@ msgstr "把广场上的智能体克隆到工作区，成为可评测、可进化
 msgid "comment on the whole draft or on one task (se benchmark author comments lists them)"
 msgstr "评论整套草稿或指定一道题（se benchmark author comments 列出评论）"
 
+#: commands/datasets.py
+msgid "compare task IDs and splits in this workspace without uploading"
+msgstr "只对比当前工作区的题目标识与分组，不上传"
+
 #: commands/benchmark_versions.py
 msgid "compare two versions: tasks added, removed and changed, and how their files differ"
 msgstr "对比两个版本之间的题目增删改与文件差异"
@@ -1862,6 +1972,10 @@ msgstr "请在你自己电脑的终端里连接智能体，不要在托管会话
 #: commands/agent_connect.py
 msgid "connect the agents on this computer to the workspace, with their skills, and keep them online in the background"
 msgstr "把本机的智能体连同技能连接到工作区，并在后台保持在线"
+
+#: commands/agent.py
+msgid "connected skills: se agent skills --json (your devices only); connect devices and manage workspace agent versions"
+msgstr "查询本人已连接的技能用 se agent skills --json；连接设备、管理工作区智能体版本"
 
 #: commands/tools.py
 msgid "continue from the next_offset the previous page returned"
@@ -2173,6 +2287,10 @@ msgstr "持续刷新直到评测结束；评测失败或版本被拒时退出码
 msgid "keep refreshing until the job needs you or ends; exits 1 when it fails or is cancelled"
 msgstr "持续刷新直到作业需要你或结束；失败或取消时退出码为 1"
 
+#: commands/benchmark_policy.py
+msgid "language for task instructions; defaults to the request language, then the system language"
+msgstr "题目语言，默认跟随用户需求，无法判断时跟随系统"
+
 #: commands/evolve.py
 msgid "latest"
 msgstr "最新"
@@ -2449,6 +2567,11 @@ msgstr "未评分"
 msgid "nothing in {agent} shows which driver it is for; name one with --driver"
 msgstr "{agent} 里没有能认出驱动的文件，请用 --driver 指定"
 
+#: commands/evolve.py
+#, python-brace-format
+msgid "objectives in priority order, e.g. score,duration_sec. Use metrics.<key> only for custom metric.py output. the built-in metrics are {metrics}"
+msgstr "按优先级排列目标，例如 score,duration_sec。只有自定义 metric.py 的输出才写 metrics.<key>。内置指标有 {metrics}"
+
 #: commands/bridge.py
 msgid "on this computer: stop a bridge started here"
 msgstr "本机：停止在这里启动的连接"
@@ -2485,6 +2608,10 @@ msgstr "按领域/分类过滤"
 #: commands/trajectories.py
 msgid "only one of --choices and --words can read stdin"
 msgstr "--choices 和 --words 只能有一个从标准输入读"
+
+#: commands/agent_connect.py
+msgid "only show connected agents of this kind"
+msgstr "只显示指定类型的已连接智能体"
 
 #: commands/author.py
 msgid "only the comments not yet resolved"
@@ -2558,6 +2685,10 @@ msgstr "选中建议并提交改题评论"
 msgid "preview one task's text"
 msgstr "预览单题文本"
 
+#: commands/author.py
+msgid "preview task language and split policy without creating a job"
+msgstr "预览出题语言与切分规则，不创建作业"
+
 #: cli.py
 msgid "print no progress; print the result as a single value (an id)"
 msgstr "不输出进度，结果只输出一个值（编号）"
@@ -2599,6 +2730,10 @@ msgstr "在有效期内重读同一调用的结果"
 msgid "read a public web page"
 msgstr "读取公开网页"
 
+#: commands/author.py
+msgid "read requirements from a file"
+msgstr "从文件读取需求"
+
 #: commands/tools.py
 msgid "recover the receipt of a call lost to a dropped connection, by tool name and request id; makes no new call"
 msgstr "按工具名称和请求编号找回断线前的回执，不发起新调用"
@@ -2606,6 +2741,10 @@ msgstr "按工具名称和请求编号找回断线前的回执，不发起新调
 #: commands/trajectories.py
 msgid "redact a trajectory and store it in ~/files/trajectories: a known format becomes ATIF, anything else is kept as redacted text"
 msgstr "脱敏后存进 ~/files/trajectories：认得的格式转成 ATIF，其余存脱敏后的原文"
+
+#: commands/benchmark_policy.py
+msgid "regression and comparison use all tasks; evolution keeps a held-out test set"
+msgstr "回归和对比用全量题目，进化保留独立测试集"
 
 #: commands/accept.py
 msgid "reject, or withdraw one still evaluating"
@@ -2672,6 +2811,14 @@ msgstr "运行中"
 msgid "same content as version {version}, already registered; no new version:"
 msgstr "内容和第 {version} 版相同，已经登记过，没有新版本："
 
+#: commands/agent_connect.py
+msgid "save the agents and skills as JSON and report the count"
+msgstr "保存智能体和技能为 JSON，并报告数量"
+
+#: commands/author.py
+msgid "save the dry-run JSON preview to a file"
+msgstr "将预览 JSON 保存到文件"
+
 #: commands/accept.py
 #, python-brace-format
 msgid "saved as version {version}"
@@ -2686,6 +2833,10 @@ msgstr "请说明删除什么：--version <版本> 删除一个版本，或 --al
 #, python-brace-format
 msgid "scenario {name} ({id}) already exists, and its objectives were set when it was created: drop --objectives to start on it, or use another --name"
 msgstr "进化项目 {name}（{id}）已经有了，优化目标建的时候就定了：去掉 --objectives 在它上面开始，或换一个 --name"
+
+#: commands/files.py
+msgid "score one-query CLI trials with verifier command logs"
+msgstr "根据判分器记录的命令给单次查询任务计算效率分"
 
 #: commands/evolve.py
 msgid "scoring the starting version on this run's benchmark version"
@@ -3329,11 +3480,6 @@ msgid "the new version was turned down"
 msgstr "已驳回"
 
 #: commands/evolve.py
-#, python-brace-format
-msgid "the objectives of a new scenario, comma-separated, the first one primary: a reward key or metrics.<key>; the built-in metrics are {metrics}"
-msgstr "新建项目时的多目标进化指标（逗号分隔，首项为主指标，可用 reward 键或 metrics.<键>，内置指标有 {metrics}）"
-
-#: commands/evolve.py
 msgid "the path of a custom ACP adapter, relative to the starting directory"
 msgstr "自定义 ACP 适配器在起始目录内的相对路径"
 
@@ -3589,10 +3735,6 @@ msgstr "本次请求操作的工作区，省略时使用 SE_WORKSPACE_ID 或账�
 #: cli.py
 msgid "the workspace id is empty"
 msgstr "工作区编号不能为空"
-
-#: commands/agent.py
-msgid "the workspace's agents: their versions, pulling, pushing, importing from Git, one-off candidates; and connecting the agents on this computer"
-msgstr "工作区的智能体：各版本、拉取、推送、从 Git 导入、一次性试跑包；以及连接本机的智能体"
 
 #: commands/accept_install.py
 #, python-brace-format
@@ -4125,6 +4267,11 @@ msgstr "评测集 {name} 没有登记：{error}（{code}）"
 msgid "{name} {count} task"
 msgid_plural "{name} {count} tasks"
 msgstr[0] "{name} {count} 道"
+
+#: commands/reuse.py
+#, python-brace-format
+msgid "{name}: {shared} shared IDs, {conflicts} split conflicts"
+msgstr "{name} 有 {shared} 道题标识相同，{conflicts} 道题分组冲突"
 
 #: cli.py
 #, python-brace-format

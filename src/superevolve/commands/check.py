@@ -17,9 +17,10 @@ from superevolve_sdk import ApiConnectionError, ApiError, Client, models
 from .. import text
 from ..context import Context, chunks, pack
 from ..errors import FAILED, invalid_input, unanswered, while_waiting
-from ..i18n import _, ngettext
+from ..i18n import _, ngettext, spoken, task_locale
 from ..output import Result, Table, plain_table
 from ..templates import ENVIRONMENT_FILE, descriptions, task_files
+from .benchmark_policy import language_flag
 from .delegate import delivery
 from .runs import watch
 
@@ -54,6 +55,7 @@ def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentP
         "its input files are put in /app on the default runtime. With --environment, the task names a prepared environment instead "
         "(se environments lists the ones this workspace can use)."))
     init.add_argument("directory")
+    language_flag(init)
     init.add_argument("--environment", metavar="REF", type=environment_ref, help=_(
         "a prepared environment, such as python-312@v1, written to environment/se-environment.json; se environments lists them"))
     init.set_defaults(handler=init_command)
@@ -206,6 +208,8 @@ async def run_check(context: Context, client: Client, package: Path, count: int,
 
 async def check_command(context: Context, args: argparse.Namespace) -> Result:
     directory = context.path(args.directory)
+    if any((parent / ".se-acceptance").is_file() for parent in (directory, *directory.parents)):
+        raise invalid_input(_("Internal acceptance data cannot be registered as a benchmark. Run the acceptance checks locally."))
     if not directory.is_dir():
         raise invalid_input(_("{path} is not a directory").format(path=args.directory))
     tasks, problems = inspect(directory)
@@ -234,7 +238,8 @@ async def init_command(context: Context, args: argparse.Namespace) -> Result:
     directory = context.path(args.directory)
     if directory.exists() and (not directory.is_dir() or any(directory.iterdir())):
         raise invalid_input(_("{path} already exists and is not an empty directory").format(path=args.directory))
-    files = task_files()
+    with task_locale(args.language or spoken()):
+        files = task_files()
     if args.environment is not None:
         files = {**files, ENVIRONMENT_FILE: json.dumps({"ref": args.environment}) + "\n"}
     for name, content in files.items():

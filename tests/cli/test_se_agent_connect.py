@@ -354,9 +354,25 @@ def test_skills_lists_your_connected_agents_with_descriptions_and_all_lists_the_
     assert mine.code == 0, mine.err
     assert [agent["kind"] for agent in mine.json()["agents"]] == ["claude-code"]
     assert mine.json()["agents"][0]["skills"][0]["description"].startswith("Writes the first")
+    saved = se(["agent", "skills", "--kind", "claude-code", "-o", "out.json", "--json"], home=machine, api=api)
+    assert saved.json()["count"] == 1
+    assert json.loads((machine / "out.json").read_text()) == mine.json()
+    filtered = se(["agent", "skills", "--kind", "codex", "--json"], home=machine, api=api)
+    assert filtered.json() == {"agents": []}
+    shared = se(["agent", "skills", "--all", "--kind", "codex", "--json"], home=machine, api=api)
+    assert shared.json() == {"agents": [listing["agents"][1]]}
+    invalid = se(["agent", "skills", "--kind", "unknown"], home=machine, api=api)
+    assert invalid.code != 0
     everyone = se(["agent", "skills", "--all", "--json"], home=machine, api=api)
     assert [agent["kind"] for agent in everyone.json()["agents"]] == ["claude-code", "codex"]
     text = se(["agent", "skills"], home=machine, api=api)
     assert "opening-hook" in text.out and "outline" not in text.out
     none = se(["agent", "skills", "--json"], home=machine, api=FakeApi({"GET /v1/local-agents": {**listing, "agents": []}}))
     assert none.code == 0 and none.json() == {"agents": []}
+
+
+def test_missing_agent_list_does_not_replace_previous_output(machine):
+    target = machine / "previous.json"
+    target.write_text("previous")
+    result = se(["agent", "skills", "-o", str(target), "--json"], home=machine, api=FakeApi({"GET /v1/local-agents": {}}))
+    assert result.code != 0 and target.read_text() == "previous"
