@@ -54,7 +54,7 @@ workdir = "/app"
 set -euo pipefail
 
 awk '{ sum += $1 } END { print sum }' /app/input.txt > /app/output.txt
-echo "I added the integers in /app/input.txt, one per line, with awk: 3 + 5 + 7 = 15." > /app/explanation.txt
+echo """ + '"' + _("I added the integers in /app/input.txt, one per line, with awk: 3 + 5 + 7 = 15.") + '"' + """ > /app/explanation.txt
 """,
         "tests/test.sh": """#!/usr/bin/env bash
 # The sum is checked exactly: a wrong sum scores 0 and no model is asked. A right sum scores 0.5,

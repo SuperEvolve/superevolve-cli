@@ -55,6 +55,7 @@ def _version_body(num: int, tag: str) -> dict:
 @pytest.mark.parametrize("existing_repo", [False, True])
 def test_benchmark_push_preserves_local_history(tmp_path: Path, existing_repo: bool) -> None:
     bench_dir = _make_task_dir(tmp_path / "smoke-bench")
+    (bench_dir / "benchmark.toml").write_text('title_zh = "客服能正确处理退款吗？"\n')
     if existing_repo:
         (bench_dir / ".git").mkdir()
         (bench_dir / ".git" / "HEAD").write_text("ref: refs/heads/private")
@@ -75,6 +76,7 @@ def test_benchmark_push_preserves_local_history(tmp_path: Path, existing_repo: b
     )
     assert ran.code == 0, ran.err
     begin = api.bodies("POST", "/v1/datasets/uploads")[0]
+    assert begin["display_metadata"]["title_zh"] == "客服能正确处理退款吗？"
     assert begin["version_tag"] == "v0.1"
     assert begin["commit_message"] == "smoke v0.1"
     assert "skip_sandbox_check" not in begin
@@ -145,3 +147,11 @@ def test_benchmark_versions_diff_and_checks_render_human_friendly_labels(tmp_pat
     assert r_chk.code == 0
     for label in ("Format", "Runs in sandbox", "Model trials", "AI review", "reused"):
         assert label in r_chk.out
+
+def test_internal_acceptance_stays_local(tmp_path):
+    root = _make_task_dir(tmp_path / "acceptance")
+    (root / ".se-acceptance").touch()
+    for path in (root, root / "smoke-1"):
+        for action in ("push", "check"):
+            result = se(["benchmark", action, str(path), "--json"], home=tmp_path, api=FakeApi({}))
+            assert result.code != 0 and "Internal acceptance" in result.err

@@ -15,6 +15,7 @@ import os
 import secrets
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 from typing import Any
@@ -48,6 +49,8 @@ def register(sub: argparse._SubParsersAction, common: argparse.ArgumentParser) -
     skills = sub.add_parser("skills", parents=[common], help=_("list the agents connected from your computers and the skills each reads, with their descriptions"),
                             description=_("Lists what se agent connect keeps online: each agent, the computer it is on and its skills, each with its "
                                           "description. Works wherever the key works, a hosted session included, so the hosted agent can read them."))
+    skills.add_argument("-o", "--output", help=_("save the agents and skills as JSON and report the count"))
+    skills.add_argument("--kind", choices=sorted(LABELS), help=_("only show connected agents of this kind"))
     skills.add_argument("--all", action="store_true", help=_("also list the agents other members of the workspace connected"))
     skills.set_defaults(handler=skills_command)
 
@@ -227,10 +230,28 @@ async def disconnect_command(context: Context, args: argparse.Namespace) -> Resu
 async def skills_command(context: Context, args: argparse.Namespace) -> Result:
     async with context.client() as client:
         answer = await client.get("/v1/local-agents")
-    agents = [agent for agent in answer.get("agents", []) if args.all or agent.get("mine")]
+    rows = answer.get("agents") if isinstance(answer, dict) else None
+    if not isinstance(rows, list) or any(not isinstance(row, dict) or not isinstance(row.get("kind"), str)
+                                         or not isinstance(row.get("skills"), list) for row in rows):
+        raise CliError("invalid_response", _("Invalid agent list. No output was written."), UNAVAILABLE)
+    agents = [agent for agent in rows if (args.all or agent.get("mine") is True) and (not args.kind or agent["kind"] == args.kind)]
+    if args.output:
+        dest = context.path(args.output)
+        try:
+            with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
+                staged = Path(tmp) / "skills.json"
+                staged.write_text(json.dumps({"agents": agents}, ensure_ascii=False) + "\n", encoding="utf-8")
+                staged.chmod(0o600)
+                staged.replace(dest)
+        except OSError as error:
+            raise CliError("write_failed", _("Cannot write {path}: {error}").format(path=dest, error=error), FAILED) from error
+        return Result(data={"count": len(agents), "path": args.output}, brief=str(len(agents)),
+                      lines=[_("Saved {count} agents to {path}").format(count=len(agents), path=args.output)])
     rows = [[LABELS.get(agent["kind"], agent["kind"]), agent["machine"]["name"], skill["name"], " ".join(skill.get("description", "").split())[:80]]
             for agent in agents for skill in agent.get("skills", [])]
-    if not agents:
+    if not agents and args.kind:
+        lines = [_("No matching {agent} is connected").format(agent=LABELS[args.kind])]
+    elif not agents:
         lines = [_("No agent of yours is connected: on your own computer, run se agent connect")]
     else:
         lines = [ngettext("{count} agent connected, {skills} skills:", "{count} agents connected, {skills} skills:", len(agents))

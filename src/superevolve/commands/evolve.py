@@ -22,6 +22,7 @@ from ..context import Context
 from ..errors import FAILED, REFUSED, CliError, invalid_input, usage, while_waiting
 from ..i18n import _, ngettext
 from ..output import Result, Table
+from ..side_panel import progress_link
 from . import positive
 from .accept import key_refused
 from .accept import register as register_acceptance
@@ -74,7 +75,7 @@ def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentP
     start.add_argument("--name", help=_("the scenario's name; when a scenario of this name on this benchmark exists, the run starts on it"))
     start.add_argument("--prompt-file", help=_("the agent's starting prompt for a new scenario (prompts/main.md)"))
     start.add_argument("--objectives", help=_(
-        "the objectives of a new scenario, comma-separated, the first one primary: a reward key or metrics.<key>; "
+        "objectives in priority order, e.g. score,duration_sec. Use metrics.<key> only for custom metric.py output. "
         "the built-in metrics are {metrics}").format(metrics=", ".join(OBJECTIVE_METRICS)))
     start.add_argument("--scenario", help=_("the id of an existing scenario, in place of --benchmark and --name"))
     start.add_argument("--effort", required=True, choices=EFFORTS, help=_(
@@ -391,6 +392,7 @@ async def _read_run(client: Client, run_id: str) -> models.EvolutionRun:
 
 async def _watch(context: Context, client: Client, run: models.EvolutionRun) -> models.EvolutionRun:
     """Reads the run until it ends, printing its lines whenever they change."""
+    progress_link(context, "evolve_run", run.to_dict())
     if run.status not in GOING_ON:
         return run
     last: list[str] = []

@@ -35,7 +35,7 @@ REF = "NAME[@vN]"
 
 
 def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentParser) -> None:
-    parser = subcommands.add_parser("agent", parents=[common], help=_("the workspace's agents: their versions, pulling, pushing, importing from Git, one-off candidates; and connecting the agents on this computer"))
+    parser = subcommands.add_parser("agent", parents=[common], help=_("connected skills: se agent skills --json (your devices only); connect devices and manage workspace agent versions"))
     sub = parser.add_subparsers(dest="action", metavar=_("<action>"), required=True)
     listing = sub.add_parser("list", parents=[common], help=_("list the agents and their latest versions"))
     listing.set_defaults(handler=list_command)

@@ -109,6 +109,16 @@ se benchmark author start --title "Support triage" --driver codex --count 8 --re
 se evolve start --name first-try --benchmark my-benchmark --agent my-agent@v1 --effort fast
 ```
 
+Rerun the same version for a new prompt or agent. Version changed tasks under the same name. Preview IDs and split conflicts with `se benchmark push my-bench --purpose regression --dry-run --json`. Explicit regression/comparison without a name stops before creating a duplicate with identical IDs. Check content before specifying `--name`.
+
+For single-query trials use `se eval efficiency RUN_ID --target-seconds 20 --json`. Each verifier/commands.json entry needs exit, query and explore. A correct answer and a successful query unlock 60 points plus 20 for speed, 10 for success rate and 10 for avoiding exploration and repeats. Incomplete telemetry suppresses the aggregate. Summed trial seconds differ from batch wall time.
+
+For new benchmarks, author start infers intent from the title and requirements. Push and import use the description. Regression and comparison use one train split. Evolution reserves dev and test (60/20/20). Existing assignments and explicit ratios take priority. Unknown intent keeps the service default. Set `--purpose regression|comparison|evolution` to choose explicitly.
+
+Task language follows the system for init and the request for author start. Override with `--language zh` or `--language en`. Preview without starting a job with `se benchmark author start --driver claude --title QA --requirements "Order regression" --dry-run --json`.
+
+Use `se agent skills --kind codex --output skills.json` to export your connected Codex skills, or omit `--kind` for all your agents.
+
 Replace `my-benchmark` and `my-agent` with names from your workspace.
 
 `se login` never asks for anything in the terminal. An agent or a CI job gives it a key instead:
@@ -322,3 +332,9 @@ console. The maintainers sync these files; do not edit them by hand.
 <p align="center">
   <sub>Made with 🔥 by the SuperEvolve team · <a href="https://superevolve.ai">superevolve.ai</a></sub>
 </p>
+
+Set `title`, `title_zh` and `description` in a local benchmark's `benchmark.toml` to describe the user task while keeping the stable identifier. Internal acceptance generators should create an empty `.se-acceptance` at the root and run locally. Cloud checks and pushes refuse this directory and its children.
+
+### Plugin and runtime
+
+Build the plugin with `python3 scripts/build_se_plugin.py /tmp/se`. Optionally pass `--shared-skills /path/to/agent-packages/skills`. In Codex, set `SE_CLIENT=codex` or inherit `CODEX_THREAD_ID` for website detail links and an `open_in=codex_browser` hint. The host handles the browser. The [static sandbox helper](runtime/README.md) builds independently of Python.

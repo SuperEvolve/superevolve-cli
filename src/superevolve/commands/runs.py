@@ -24,6 +24,7 @@ from ..context import Context, packed
 from ..errors import FAILED, REFUSED, CliError, invalid_input, usage, while_waiting
 from ..i18n import _, ngettext
 from ..output import Result, Table
+from ..side_panel import progress_link
 from . import files, positive
 
 ENDED_BADLY = ("failed", "cancelled")
@@ -327,6 +328,7 @@ async def run_command(context: Context, args: argparse.Namespace) -> Result:
             follow = _("Follow its progress: se eval status {run} --watch").format(run=run.eval_run_id)
             return Result(data={"eval_run": run.to_dict()}, lines=[submitted, follow], brief=run.eval_run_id)
         context.out.progress(submitted)
+        progress_link(context, "eval_run", run.to_dict())
         if run.type_ == "agent":
             context.out.progress(_("Driver {driver}, model {model}").format(driver=run.agent, model=run.model))
         with watching(run.eval_run_id):
@@ -337,6 +339,7 @@ async def status_command(context: Context, args: argparse.Namespace) -> Result:
     async with context.client() as client:
         run = await client.get("/v1/eval-runs/{run_id}", path={"run_id": args.run_id}, model=models.EvalRun)
         if args.watch and not run.settled:
+            progress_link(context, "eval_run", run.to_dict())
             with watching(run.eval_run_id):
                 run = await watch(context, client, run.eval_run_id)
     result = ended(run, waited=args.watch)

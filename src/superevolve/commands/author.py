@@ -34,9 +34,10 @@ from ..errors import (
     usage,
     while_waiting,
 )
-from ..i18n import _, ngettext
+from ..i18n import _, ngettext, task_locale
 from ..output import Result, Table
 from . import author_review, positive
+from .benchmark_policy import language_flag, purpose_flag, select_split, task_language
 from .datasets import _options, _pushed, _unpack
 from .delegate import delivery
 
@@ -75,10 +76,17 @@ def register(benchmark: argparse._SubParsersAction, common: argparse.ArgumentPar
         return parser
 
     start = action("start", start_command, _("hand a new authoring job to AutoBench"), job=False)
+    start.add_argument("--dry-run", action="store_true", help=_("preview task language and split policy without creating a job"))
+    language_flag(start)
+    purpose_flag(start)
     start.add_argument("--title", required=True)
     start.add_argument("--driver", required=True, help=_("the ACP driver that writes the tasks, as declared in the sandbox"))
     start.add_argument("--model", help=_("the model that writes the tasks; defaults to the default model in the platform's model catalog"))
-    start.add_argument("--requirements", help=_("the requirements, as text or @<file path>; may be left out when you give only materials"))
+    start.add_argument("-o", "--output", help=_("save the dry-run JSON preview to a file"))
+    source = start.add_mutually_exclusive_group()
+    source.add_argument("--requirements-file", dest="requirements", type=lambda path: "@" + path,
+                        help=_("read requirements from a file"))
+    source.add_argument("--requirements", help=_("the requirements, as text or @<file path>; may be left out when you give only materials"))
     start.add_argument("--name", help=_("the name of the benchmark to publish; defaults to the job id"))
     start.add_argument("--base-version", type=positive, help=_("the version of an existing benchmark to build on; needs --name"))
     start.add_argument("--count", type=positive, default=8)
@@ -259,6 +267,15 @@ async def _send(context: Context, args: argparse.Namespace, text: str, settings:
 async def start_command(context: Context, args: argparse.Namespace) -> Result:
     if args.base_version and not args.name:
         raise usage(_("--base-version needs --name"))
+    if args.output is not None and not args.dry_run:
+        raise usage(_("--output requires --dry-run"))
+    request = _read_requirements(context, args.requirements) if args.requirements else ""
+    select_split(args, args.title + " " + request)
+    language = task_language(request or args.title, args.language)
+    if request or args.files:
+        with task_locale(language):
+            note = _("Write task titles, instructions, descriptions and reference answers in English. Preserve commands and field names.")
+        request = (request + "\n\n" + note).strip()
     settings = {"title": args.title, "driver": args.driver, "total_count": args.count,
                 "auto_verify_sandbox": not args.no_verify, **_options(args)}
     for key, value in (("model", args.model), ("dataset_name", args.name), ("base_version", args.base_version),
@@ -271,7 +288,22 @@ async def start_command(context: Context, args: argparse.Namespace) -> Result:
         settings["target"] = {"agent": args.target_driver, "model": args.target_model}
         if args.target_agent:
             settings["target"]["harness"] = args.target_agent
-    return await _send(context, args, _read_requirements(context, args.requirements) if args.requirements else "", settings, None)
+    if args.dry_run:
+        if not request:
+            raise usage(_("no requirements and no materials: give --requirements or --file"))
+        split = settings.get("auto_split", {}).get("ratios")
+        preview = {"language": language, "ratios": split}
+        if args.output is not None:
+            dest = context.path(args.output)
+            if args.requirements and args.requirements.startswith("@") and dest.resolve() == context.path(args.requirements[1:]).resolve():
+                raise usage(_("Choose an output different from the requirements file."))
+            try:
+                write_whole(dest, json.dumps(preview) + "\n")
+            except OSError as error:
+                raise invalid_input(str(error)) from error
+        return Result(data=preview,
+                      lines=[_("Task language: {language}; split: {split}").format(language=language, split=split or "default")])
+    return await _send(context, args, request, settings, None)
 
 
 async def message_command(context: Context, args: argparse.Namespace) -> Result:

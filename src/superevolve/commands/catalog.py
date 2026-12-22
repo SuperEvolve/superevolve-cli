@@ -12,7 +12,7 @@ from superevolve_sdk import models
 from .. import text
 from ..context import Context
 from ..errors import REFUSED, UNAVAILABLE, CliError, usage
-from ..i18n import _
+from ..i18n import _, spoken
 from ..output import Result, Table
 
 SPLIT_ORDER = ("train", "dev", "test")
@@ -72,7 +72,12 @@ def bench_table(benchmarks: list[dict[str, Any]]) -> Table:
             info = counts.get(split)
             count = "-" if info is None else str(info.get("count", 0) if isinstance(info, dict) else info)
             cells.append(count + ("*" if split in holdout and info is not None else " " if split in marked else ""))
-        rows.append([str(benchmark.get("name", "")), f"v{benchmark.get('version')}", *cells, benchmark.get("description") or ""])
+        metadata = benchmark.get("display_metadata") or {}
+        keys = ("title_zh", "title") if spoken() == "zh" else ("title", "title_zh")
+        title = metadata.get(keys[0]) or metadata.get(keys[1])
+        name = str(benchmark.get("name", ""))
+        display = f"{title} ({name})" if title and title != name else name
+        rows.append([display, f"v{benchmark.get('version')}", *cells, benchmark.get("description") or ""])
     return Table(headers=[_("Benchmark"), _("Version"), *splits, _("Description")], rows=rows, right=frozenset(range(2, 2 + len(splits))),
                  notes=[_("* {note}").format(note=text.held_out_note())] if marked else [])
 

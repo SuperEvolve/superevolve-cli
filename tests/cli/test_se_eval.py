@@ -6,7 +6,7 @@ import subprocess
 import tarfile
 import threading
 import tomllib
-from typing import Any
+from typing import Any, ClassVar
 
 import httpx
 import pytest
@@ -449,7 +449,7 @@ class _Judge(http.server.BaseHTTPRequestHandler):
     """A model gateway that answers every chat completion with the class's `answer`."""
 
     answer = "YES"
-    seen: list[dict[str, Any]] = []
+    seen: ClassVar[list[dict[str, Any]]] = []
 
     def do_POST(self) -> None:
         body = json.loads(self.rfile.read(int(self.headers["content-length"])))
@@ -578,3 +578,11 @@ def test_unanswered_check_reuses_the_same_key_and_repacked_bytes_until_the_verdi
     assert first.content == retry.content
     assert first.headers["idempotency-key"] == retry.headers["idempotency-key"] == key
     assert fresh.headers["idempotency-key"] != key
+
+
+def test_init_can_select_task_language_independently_of_terminal(tmp_path):
+    for language, instruction, answer in [("zh", "整数", "逐行累加"), ("en", "integers", "I added")]:
+        result = se(["benchmark", "init", language, "--language", language], home=tmp_path)
+        assert result.code == 0, result.err
+        assert instruction in (tmp_path / language / "instruction.md").read_text()
+        assert answer in (tmp_path / language / "solution/solve.sh").read_text()

@@ -13,6 +13,7 @@ import ctypes
 import gettext
 import sys
 from collections.abc import Mapping
+from contextlib import contextmanager
 from pathlib import Path
 
 LOCALE_DIR = Path(__file__).parent / "locale"
@@ -84,3 +85,13 @@ def _(message: str) -> str:
 
 def ngettext(singular: str, plural: str, count: int) -> str:
     return _active.ngettext(singular, plural, count)
+
+
+@contextmanager
+def task_locale(language: str):
+    previous = spoken()
+    try:
+        activate(language)
+        yield
+    finally:
+        activate(previous)

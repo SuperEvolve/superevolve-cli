@@ -277,3 +277,49 @@ def test_a_watch_that_loses_the_service_says_how_to_watch_again(tmp_path):
     api = FakeApi({f"GET /v1/jobs/{JOB}": [job_view("authoring"), dropped]})
     lost = se(["benchmark", "author", "status", JOB, "--watch", "--json"], home=tmp_path, api=api, env=ENV)
     assert (lost.code, lost.error()["code"], lost.error()["resume"]) == (5, "connection_failed", [f"se benchmark author status {JOB} --watch"])
+
+
+def test_author_business_split_and_language(tmp_path):
+    for title, request, flags, expected, phrase in [
+        ("CLI", "全量回归测试", [], {"train": 1}, "使用中文"),
+        ("Prose", "Comparison of two agents", [], {"train": 1}, "in English"),
+        ("创作", "用英文出题，做智能体进化", [], {"train": .6, "dev": .2, "test": .2}, "in English"),
+        ("回归", "跑一次回归", ["--auto-split", "train=0.8,test=0.2", "--language", "en"], {"train": .8, "test": .2}, "in English"),
+        ("CSV", "Check CSV sums", ["--purpose", "comparison", "--language", "zh"], {"train": 1}, "使用中文"),
+        ("CLI", "Check CLI behavior", [], None, "in English"),
+    ]:
+        api = FakeApi({"POST /v1/jobs": job_view()})
+        ran = se(["benchmark", "author", "start", "--title", title, "--requirements", request, "--driver", "codex", *flags, "--json"],
+                 api=api, home=tmp_path, env=ENV)
+        assert ran.code == 0, ran.err
+        [body] = api.bodies("POST", "/v1/jobs")
+        assert body.get("auto_split", {}).get("ratios") == expected
+        assert phrase in body["requirements"] and request in body["requirements"]
+
+
+def test_split_preview_cannot_start_a_job(tmp_path):
+    api = FakeApi({})
+    for prompt, language, ratios in [
+        ("回归测试订单导出", "zh", {"train": 1}),
+        ("客服回归，不需要验收集", "zh", {"train": 1}),
+        ("Search regression without a holdout", "en", {"train": 1}),
+        ("Evaluate evolution with a holdout", "en", {"train": .6, "dev": .2, "test": .2}),
+        ("Write in Chinese for a full regression", "zh", {"train": 1}),
+    ]:
+        result = se([*START[:-1], prompt, "--dry-run", "--json"], home=tmp_path, api=api, env=ENV)
+        assert result.json() == {"language": language, "ratios": ratios}
+    assert not api.sent
+
+
+def test_preview_file_flags_do_not_start_a_job_or_overwrite_input(tmp_path):
+    api = FakeApi({})
+    src = tmp_path / "request.txt"
+    src.write_text("Run a comparison of two invoice agents on every case.")
+    out = tmp_path / "answer.json"
+    argv = [*START[:-2], "--requirements-file", str(src), "--json"]
+    result = se([*argv, "--dry-run", "--output", str(out)], home=tmp_path, api=api, env=ENV)
+    assert result.code == 0, result.err
+    assert json.loads(out.read_text()) == result.json() == {"language": "en", "ratios": {"train": 1}}
+    assert se([*argv, "--output", str(out)], home=tmp_path, api=api, env=ENV).code != 0
+    assert se([*argv, "--dry-run", "-o", str(src)], home=tmp_path, api=api, env=ENV).code != 0
+    assert src.read_text().startswith("Run a comparison") and not api.sent

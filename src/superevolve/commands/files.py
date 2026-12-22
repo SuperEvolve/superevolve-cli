@@ -18,6 +18,17 @@ _ARTIFACT = "/v1/eval-runs/{run_id}/trials/{trial_id}/artifacts/{path}"
 
 
 def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentParser) -> None:
+    from .coverage import coverage_command
+    from .efficiency import efficiency_command
+    coverage = subcommands.add_parser("coverage", parents=[common], help=_("check distinct tasks and capability gaps"))
+    coverage.add_argument("run_id")
+    coverage.add_argument("--plan", help=_("JSON file mapping capabilities to expected task IDs"))
+    coverage.set_defaults(handler=coverage_command)
+    efficiency = subcommands.add_parser("efficiency", parents=[common], help=_("score one-query CLI trials with verifier command logs"))
+    efficiency.add_argument("run_id")
+    efficiency.add_argument("--workflow", choices=["lookup", "preview-init"], default="lookup")
+    efficiency.add_argument("--target-seconds", type=float, required=True)
+    efficiency.set_defaults(handler=efficiency_command)
     artifacts = subcommands.add_parser("artifacts", parents=[common], help=_("list the files a trial left; with a path, print that file's content"))
     artifacts.add_argument("run_id")
     artifacts.add_argument("trial", help=_("a trial id, a trial name, or a task id (when the task ran only once)"))

@@ -97,6 +97,16 @@ se benchmark author start --title "客服分流" --driver codex --count 8 --requ
 se evolve start --name first-try --benchmark my-benchmark --agent my-agent@v1 --effort fast
 ```
 
+同一个业务目标复用一套评测集。只改提示词或被测程序就重跑原版本，改题或判分器用同名新版本。上传前用 `se benchmark push my-bench --purpose regression --dry-run --json` 核对已有题目标识和切分。显式指定 regression 或 comparison 且未写 `--name` 时，若将新建一套同题评测集，命令会停止上传。题目标识相同不保证内容相同，分组冲突时不要改写留出题。
+
+单次查询回归用 `se eval efficiency RUN_ID --target-seconds 20 --json` 复算。判分器提供 `verifier/commands.json` 数组，每次调用记录 exit、query、explore。正确交付且有效查询才给分，基础 60 分、逐题速度 20 分、命令成功率 10 分、少探索和少重复 10 分。缺记录不出总分。seconds 为逐题耗时之和，并发整批耗时另计。
+
+回归、横向对比和进化使用不同切分。新建时，`benchmark author start` 从标题和需求判断，`benchmark push` 与 `import` 从说明判断。全量回归和对比只用一组 train，进化保留 train/dev/test（60/20/20）。已有分组和手动比例优先，未识别用途沿用服务默认值。可用 `--purpose regression|comparison|evolution` 明确用途。
+
+`benchmark init` 默认跟随系统语言，`benchmark author start` 先看用户需求。两者均可用 `--language zh` 或 `--language en` 指定题目语言。出题前用 `se benchmark author start --driver claude --title QA --requirements "客服全量回归测试" --dry-run --json` 预览，不启动作业。
+
+`se agent skills --kind codex --output skills.json` 直接把本人连接的 Codex 技能写成 JSON，省略 `--kind` 查询本人全部智能体。
+
 把 `my-benchmark` 和 `my-agent` 换成你工作区里的名字。
 
 `se login` 从不在终端里提问。智能体或 CI 改为直接给密钥：环境变量 `SE_KEY`、`--key 密钥`，或用 `--key -` 从标准输入读。账户 API 密钥在控制台的[设置 → 密钥与权限](https://www.superevolve.ai/console/settings?tab=keys)新建。`se logout` 作废保存的密钥，并把它从配置文件删除。
@@ -234,3 +244,13 @@ uv build --wheel
 <p align="center">
   <sub>由 SuperEvolve 团队用 🔥 打造 · <a href="https://superevolve.ai">superevolve.ai</a></sub>
 </p>
+
+评测和进化提交后，打开输出里的侧边栏链接即可查看指定运行。JSON 使用 `console_url` 和 `console_path`。未配置控制台地址时只有相对路径，使用 `SE_CONSOLE` 指定站点。
+
+`se eval coverage RUN --plan plan.json` 对比选题、已出分的不同题目和预期业务范围。例如 `{"查询":["query-1"],"断线恢复":[]}` 将标出还没设计的断线恢复测试。出分包括零分，不代表做对。未给计划时只按当前可见分组的题目元数据统计，不能据此断言业务全面。预览需求再生成样题用 `se eval efficiency RUN --workflow preview-init --target-seconds 20`，两步必需操作都不计探索。
+
+本地目录的 `benchmark.toml` 可以设置 `title_zh`、`title` 和 `description`。标题说明要验证的用户任务，编号仍供命令和历史链接使用。内部验收的生成器应在根目录创建空文件 `.se-acceptance`，只在本机运行。当前命令行拒绝对该目录及其子目录执行云端检查和推送。
+
+### 在 Codex 里查看结果
+
+运行 `python3 scripts/build_se_plugin.py /tmp/se` 打包本仓库的 CLI 和技能。可选 `--shared-skills /path/to/agent-packages/skills` 同时加入共享技能。插件的 `bin/se` 使用 uv 运行包含的 wheel，首次使用需要解析依赖。Codex 中用 `SE_CLIENT=codex` 或由宿主传入 `CODEX_THREAD_ID`。评测和进化返回 `open_in=codex_browser` 和网站详情链接，交给 Codex 的内置浏览器打开。没有浏览器工具时显示可点击链接，命令行本身不会启动桌面浏览器。
