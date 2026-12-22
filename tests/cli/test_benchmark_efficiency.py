@@ -72,3 +72,12 @@ def test_codex_links_to_site_details_instead_of_chat(tmp_path):
         data = se([kind, "status", rid, "--json"], home=tmp_path, api=api, env=env).json()
         assert data["console_url"] == "https://console.test/console/" + path + "workspace_id=ws_test"
         assert data["open_in"] == "codex_browser"
+
+
+def test_list_prefers_localized_task_title_without_losing_reference(monkeypatch):
+    from superevolve.commands import catalog
+    sample = {"name": "support-id", "version": 2, "display_metadata": {"title": "Can support issue refunds?", "title_zh": "客服能正确退款吗？"}}
+    for lang, title in (("zh", "客服能正确退款吗？"), ("en", "Can support issue refunds?")):
+        monkeypatch.setattr(catalog, "spoken", lambda: lang)
+        assert catalog.bench_table([sample]).rows[0][0] == title + " (support-id)"
+        assert catalog.bench_table([{**sample, "display_metadata": None}]).rows[0][0] == "support-id"
