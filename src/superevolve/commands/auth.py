@@ -57,8 +57,12 @@ def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentP
     login.set_defaults(handler=login_command)
     logout = subcommands.add_parser("logout", parents=[common], help=_("sign out: the saved key revokes itself, then se removes it from the config file"))
     logout.set_defaults(handler=logout_command)
-    whoami = subcommands.add_parser("whoami", parents=[common], help=_("show the account, the address, and where the key comes from (never the key)"))
+    identity_help = _("show the account, the address, and where the key comes from (never the key)")
+    whoami = subcommands.add_parser("whoami", parents=[common], help=identity_help)
     whoami.set_defaults(handler=whoami_command)
+    auth = subcommands.add_parser("auth", parents=[common], help=identity_help)
+    identity = auth.add_subparsers(required=True).add_parser("whoami", parents=[common], help="se whoami")
+    identity.set_defaults(handler=whoami_command)
     credits = subcommands.add_parser("credits", parents=[common], help=_("show the account's credit balance"))
     credits.set_defaults(handler=credits_command)
 

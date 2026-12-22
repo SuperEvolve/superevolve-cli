@@ -319,3 +319,14 @@ def test_credits_shows_the_balance_and_says_when_usage_ran_past_it(tmp_path):
     assert se(["credits"], home=tmp_path, api=api).out == "Available: -0.25 credits\nUsage ran past the balance; the next top-up pays it back first\n"
     as_json = se(["credits", "--json"], home=tmp_path, api=FakeApi({"GET /v1/credits/balance": {"account_id": "acct_1", "available_micro_credits": 7}}))
     assert as_json.json() == {"account_id": "acct_1", "available_micro_credits": 7}
+
+
+def test_auth_whoami_preserves_identity_and_refusal(tmp_path):
+    for payload in (account(), httpx.Response(401, json={"error": "unauthorized"})):
+        def invoke(prefix):
+            return se([*prefix, "whoami", "--json"], home=tmp_path,
+                      api=FakeApi({"GET /v1/accounts/current": payload}), env={"SE_KEY": KEY, "SE_API": API})
+        primary = invoke([])
+        alias = invoke(["auth"])
+        assert (alias.code, alias.out, alias.err) == (primary.code, primary.out, primary.err)
+        assert alias.code == (0 if isinstance(payload, dict) else 3)
