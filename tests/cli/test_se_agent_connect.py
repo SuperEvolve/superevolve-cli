@@ -105,6 +105,26 @@ def test_each_agent_reads_its_own_directories_project_first_and_superevolves_ski
     assert BODY_TEXT not in json.dumps(sent) and "private" not in json.dumps(sent)
 
 
+def test_a_skill_names_the_github_repository_it_was_installed_from_and_no_other_origin(machine):
+    for name in ("lark-doc", "local-one", "odd-one", "my-own"):
+        skill(machine / ".agents/skills", name)
+    (machine / ".claude/skills").mkdir(parents=True)
+    (machine / ".claude/skills/lark-doc").symlink_to(machine / ".agents/skills/lark-doc")
+    lock = machine / ".agents/.skill-lock.json"
+    lock.write_text(json.dumps({"version": 3, "skills": {
+        "lark-doc": {"source": "larksuite/cli", "sourceType": "github"},
+        "local-one": {"source": str(machine / "private-skills"), "sourceType": "local"},
+        "odd-one": {"source": "https://token@github.com/a/b", "sourceType": "github"},
+    }}))
+    claude, codex = (next(a for a in local_agents.AGENTS if a.kind == kind) for kind in ("claude-code", "codex"))
+    repository = {"type": "repository", "name": "larksuite/cli"}
+    assert {s["name"]: s.get("source") for s in skills_of(codex, machine)} == {"lark-doc": repository, "local-one": None, "odd-one": None, "my-own": None}
+    assert [s["source"] for s in skills_of(claude, machine)] == [repository]
+    for broken in ("not json", "[]", '{"skills": []}', '{"skills": {"lark-doc": 1}}'):
+        lock.write_text(broken)
+        assert all("source" not in s for s in skills_of(codex, machine))
+
+
 def connected(machine: Path):
     (machine / ".claude").mkdir()
     skill(machine / ".claude/skills", "xhs-topics")
@@ -281,7 +301,7 @@ def test_claude_code_reads_the_skills_of_its_enabled_plugins_named_plugin_colon_
     names = [s["name"] for s in skills_of(claude, machine)]
     assert names == ["superpowers:brainstorming", "writer:hooks"]
     with_project = skills_of(claude, machine, project)
-    assert {"name": "team:house-style", "description": "house-style does one thing", "scope": "project"} in with_project
+    assert {"name": "team:house-style", "description": "house-style does one thing", "scope": "project", "source": {"type": "plugin", "name": "team"}} in with_project
     assert BODY_TEXT not in json.dumps(with_project)
 
 

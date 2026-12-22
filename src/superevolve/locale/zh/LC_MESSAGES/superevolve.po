@@ -702,8 +702,8 @@ msgid "Failed: {checks}"
 msgstr "未通过：{checks}"
 
 #: commands/agent_connect.py
-msgid "Finds Claude Code, Codex, Cursor, Antigravity, Trae and WorkBuddy on this computer and the skills each one reads, plugins' included, reports them to the workspace and keeps them online in the background, also after a restart, so the web console shows them. Only each skill's name and description are sent, never its files. Connecting again replaces what runs."
-msgstr "找出这台电脑上的 Claude Code、Codex、Cursor、Antigravity、Trae 和 WorkBuddy，以及各自读取的技能（含插件里的技能），上报到工作区，并在后台保持在线，重启后也会自动重连，网页控制台就能看到它们。只发送每个技能的名字和描述，不发送任何文件。再次连接会替换正在运行的那个。"
+msgid "Finds Claude Code, Codex, Cursor, Antigravity, Trae and WorkBuddy on this computer and the skills each one reads, plugins' included, reports them to the workspace and keeps them online in the background, also after a restart, so the web console shows them. Only each skill's name, description and source (its plugin or GitHub repository) are sent, never its files. Connecting again replaces what runs."
+msgstr "找出这台电脑上的 Claude Code、Codex、Cursor、Antigravity、Trae 和 WorkBuddy，以及各自读取的技能（含插件里的技能），上报到工作区，并在后台保持在线，重启后也会自动重连，网页控制台就能看到它们。只发送每个技能的名字、描述和来源（所属插件或 GitHub 仓库），不发送任何文件。再次连接会替换正在运行的那个。"
 
 #: commands/runs.py
 msgid "Finished"
@@ -981,8 +981,8 @@ msgid "Online in the workspace (-m)"
 msgstr "工作区在线（-m）"
 
 #: commands/agent_connect.py
-msgid "Only each skill's name and description were sent. se keeps them online in the background and reports a changed skill within seconds; run se agent disconnect to stop."
-msgstr "只发送了每个技能的名字和描述。se 在后台保持它们在线，技能有变化几秒内就会更新；运行 se agent disconnect 停止。"
+msgid "Only each skill's name, description and source (its plugin or GitHub repository) were sent. se keeps them online in the background and reports a changed skill within seconds; run se agent disconnect to stop."
+msgstr "只发送了每个技能的名字、描述和来源（所属插件或 GitHub 仓库）。se 在后台保持它们在线，技能有变化几秒内就会更新；运行 se agent disconnect 停止。"
 
 #: commands/bridge.py
 msgid "Only the key that started this bridge can use it"

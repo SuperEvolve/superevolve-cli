@@ -4,7 +4,7 @@ and the hosted agent see them. `connect` reports them once, leaves a process in 
 keeps them online (presence.py) and has it started again at sign-in (autostart.py); `status` reads
 what that process is doing; `disconnect` stops it, takes them offline and the sign-in entry away.
 `skills` lists what is online, with each skill's description, from anywhere the key works, the hosted
-agent's sandbox included. Only each skill's name and description leave the computer (local_agents.py)."""
+agent's sandbox included. Only each skill's name, description and source leave the computer (local_agents.py)."""
 
 from __future__ import annotations
 
@@ -37,7 +37,7 @@ def register(sub: argparse._SubParsersAction, common: argparse.ArgumentParser) -
     connect = sub.add_parser("connect", parents=[common], help=_("connect the agents on this computer to the workspace, with their skills, and keep them online in the background"),
                              description=_("Finds Claude Code, Codex, Cursor, Antigravity, Trae and WorkBuddy on this computer and the skills each one reads, "
                                            "plugins' included, reports them to the workspace and keeps them online in the background, also after a restart, "
-                                           "so the web console shows them. Only each skill's name and description are sent, never its files. Connecting again replaces what runs."))
+                                           "so the web console shows them. Only each skill's name, description and source (its plugin or GitHub repository) are sent, never its files. Connecting again replaces what runs."))
     connect.add_argument("--project", action="store_true", help=_("also report the skills of the project in the current directory (.claude/skills and so on)"))
     connect.add_argument("--name", help=_("the name the console shows for this computer; defaults to its host name"))
     connect.add_argument("--no-autostart", action="store_true", help=_("do not start keeping them online again when you sign in to this computer"))
@@ -154,7 +154,7 @@ async def connect_command(context: Context, args: argparse.Namespace) -> Result:
     return Result(data=data, brief=str(count), lines=[line for line in [
         ngettext("Connected {count} agent of {name} to workspace {workspace}: {agents}", "Connected {count} agents of {name} to workspace {workspace}: {agents}", count)
         .format(count=count, name=name, workspace=answer["workspace_id"], agents=_agents_text(summary(body))),
-        _("Only each skill's name and description were sent. se keeps them online in the background and reports a changed skill within seconds; "
+        _("Only each skill's name, description and source (its plugin or GitHub repository) were sent. se keeps them online in the background and reports a changed skill within seconds; "
           "run se agent disconnect to stop."),
         _("It starts again when you sign in to this computer.") if started_at_sign_in else note,
     ] if line])

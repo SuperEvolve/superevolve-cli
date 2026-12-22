@@ -5,6 +5,15 @@ rename or remove commands, flags, error codes, exit codes and `--json` fields; e
 listed under **Breaking** with its old and new form. A patch release (0.3.0 → 0.3.1) only fixes and
 adds, and never breaks a command line that worked.
 
+## 0.4.2
+
+### Added
+
+- `se agent connect` also reports where each skill was installed from: the plugin that brings it, or
+  the GitHub repository (`owner/repo`) the skills command line recorded in
+  `~/.agents/.skill-lock.json`. The web console groups skills by it. Any other origin, such as a path
+  on this computer, is not sent. `se agent skills --json` lists it as `source`.
+
 ## 0.4.1
 
 ### Added
