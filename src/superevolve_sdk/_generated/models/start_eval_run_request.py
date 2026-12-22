@@ -12,9 +12,6 @@ if TYPE_CHECKING:
     from ..models.start_eval_run_request_agent import StartEvalRunRequestAgent
     from ..models.start_eval_run_request_benchmark import StartEvalRunRequestBenchmark
     from ..models.start_eval_run_request_sandbox import StartEvalRunRequestSandbox
-    from ..models.start_eval_run_request_verifier_env import (
-        StartEvalRunRequestVerifierEnv,
-    )
 
 
 T = TypeVar("T", bound="StartEvalRunRequest")
@@ -37,7 +34,9 @@ class StartEvalRunRequest:
         harness (None | str | Unset): A candidate's id, NAME (its latest version) or NAME@vN, resolved when the run is
             admitted; the run records the candidate's id or NAME@vN (`invalid_harness_ref` when malformed).
         sandbox (StartEvalRunRequestSandbox | Unset):
-        verifier_env (StartEvalRunRequestVerifierEnv | Unset):
+        judge_model (str | Unset): A priced provider/model id from GET /v1/models for managed grading. Omit to use the
+            platform default. Explicit selection on an independent run without a managed grader, or supplying verifier
+            environment overrides, returns invalid_run.
     """
 
     type_: StartEvalRunRequestType
@@ -49,7 +48,7 @@ class StartEvalRunRequest:
     agent: StartEvalRunRequestAgent | Unset = UNSET
     harness: None | str | Unset = UNSET
     sandbox: StartEvalRunRequestSandbox | Unset = UNSET
-    verifier_env: StartEvalRunRequestVerifierEnv | Unset = UNSET
+    judge_model: str | Unset = UNSET
 
     def to_dict(self) -> dict[str, Any]:
         type_ = self.type_.value
@@ -89,9 +88,7 @@ class StartEvalRunRequest:
         if not isinstance(self.sandbox, Unset):
             sandbox = self.sandbox.to_dict()
 
-        verifier_env: dict[str, Any] | Unset = UNSET
-        if not isinstance(self.verifier_env, Unset):
-            verifier_env = self.verifier_env.to_dict()
+        judge_model = self.judge_model
 
         field_dict: dict[str, Any] = {}
 
@@ -115,8 +112,8 @@ class StartEvalRunRequest:
             field_dict["harness"] = harness
         if sandbox is not UNSET:
             field_dict["sandbox"] = sandbox
-        if verifier_env is not UNSET:
-            field_dict["verifier_env"] = verifier_env
+        if judge_model is not UNSET:
+            field_dict["judge_model"] = judge_model
 
         return field_dict
 
@@ -127,9 +124,6 @@ class StartEvalRunRequest:
             StartEvalRunRequestBenchmark,
         )
         from ..models.start_eval_run_request_sandbox import StartEvalRunRequestSandbox
-        from ..models.start_eval_run_request_verifier_env import (
-            StartEvalRunRequestVerifierEnv,
-        )
 
         d = dict(src_dict)
         type_ = StartEvalRunRequestType(d.pop("type"))
@@ -189,12 +183,7 @@ class StartEvalRunRequest:
         else:
             sandbox = StartEvalRunRequestSandbox.from_dict(_sandbox)
 
-        _verifier_env = d.pop("verifier_env", UNSET)
-        verifier_env: StartEvalRunRequestVerifierEnv | Unset
-        if isinstance(_verifier_env, Unset):
-            verifier_env = UNSET
-        else:
-            verifier_env = StartEvalRunRequestVerifierEnv.from_dict(_verifier_env)
+        judge_model = d.pop("judge_model", UNSET)
 
         start_eval_run_request = cls(
             type_=type_,
@@ -206,7 +195,7 @@ class StartEvalRunRequest:
             agent=agent,
             harness=harness,
             sandbox=sandbox,
-            verifier_env=verifier_env,
+            judge_model=judge_model,
         )
 
         return start_eval_run_request

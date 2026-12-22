@@ -41,6 +41,11 @@ def model_charge(total: float | None, agent: float | None, verifier: float | Non
     return _("models charged {total} ({parts})").format(total=credits(total), parts=parts)
 
 
+def judge_lines(model: object) -> list[str]:
+    """A frozen grading configuration, even when no model call was needed."""
+    return [_("  Selected judge model: {model}").format(model=model)] if isinstance(model, str) else []
+
+
 def delta(value: float | None) -> str:
     return "-" if value is None else f"{value:+.3f}"
 

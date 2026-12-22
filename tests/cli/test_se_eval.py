@@ -19,6 +19,7 @@ from se_fake import (
     check_view,
     error,
     eval_run,
+    manifest,
     se,
     trial,
     version,
@@ -215,16 +216,53 @@ def test_bench_exposes_all_fields_metadata_task_detail_and_jsonl_without_droppin
 
 def test_run_sends_the_request_the_flags_say_and_waits_until_settled(tmp_path):
     readings = [eval_run(), eval_run(finished=1, mean=0.0), eval_run(state="finished", settled=True, finished=2, mean=0.5)]
-    api = FakeApi({"POST /v1/eval-runs": httpx.Response(202, json=eval_run(state="queued", run_type="agent", model="ark/m")), "GET /v1/eval-runs/evr_1": readings})
+    for reading in readings:
+        reading["manifest"]["judge_model_snapshot"] = "acme/grade"
+    api = FakeApi({"POST /v1/eval-runs": httpx.Response(202, json=eval_run(state="queued", run_type="agent", model="ark/m", manifest={**manifest(), "judge_model_snapshot": "acme/grade"})), "GET /v1/eval-runs/evr_1": readings})
     ran = se(["eval", "run", "bench@2", "-s", "train", "-t", "agent", "-m", "ark/m", "--ak", "deadline_sec=600", "--tasks", "a", "b*",
-              "-l", "2", "-n", "5", "-k", "2", "--runtime", "dsh-1", "--verifier-env", "JUDGE=x"], home=tmp_path, api=api)
+              "-l", "2", "-n", "5", "-k", "2", "--runtime", "dsh-1", "--judge-model", "acme/grade"], home=tmp_path, api=api)
     assert ran.code == 0, ran.err
     assert api.bodies("POST", "/v1/eval-runs") == [{
         "type": "agent", "benchmark": {"name": "bench", "version": 2, "split": "train"}, "concurrency": 5, "attempts": 2, "tasks": ["a", "b*"], "limit": 2,
-        "sandbox": {"runtime": "dsh-1"}, "verifier_env": {"JUDGE": "x"}, "agent": {"name": "dsh", "model": "ark/m", "kwargs": {"deadline_sec": 600}}}]
+        "sandbox": {"runtime": "dsh-1"}, "judge_model": "acme/grade", "agent": {"name": "dsh", "model": "ark/m", "kwargs": {"deadline_sec": 600}}}]
     assert "idempotency-key" in api.sent[0].headers
     assert "Submitted run evr_1 (concurrency 5, 2 attempts per task)" in ran.err and "finished 1/2" in ran.err and "mean score 0.500 (2 tasks)" in ran.out
     assert "se eval trials evr_1" in ran.out
+    assert "Selected judge model: acme/grade" in ran.out
+
+
+def test_grade_overrides_are_refused_before_upload_or_dry_run(tmp_path):
+    api = FakeApi()
+    for opts in ([], ["--dry-run"]):
+        for pair in ("JUDGE_MODEL=ark/model", "GRADE_CAPTURED=1"):
+            ran = se(["eval", "run", "bench", "-s", "dev", "--agent", "./local", "--verifier-env", pair, *opts, "--json"], home=tmp_path, api=api)
+            assert ran.code == 2 and ran.error()["code"] == "usage" and "--judge-model" in ran.error()["message"]
+    assert not api.sent
+
+
+def test_accepted_run_with_a_different_judge_identifies_the_run_instead_of_reporting_success(tmp_path):
+    queued = eval_run(state="queued", manifest={**manifest(), "judge_model_snapshot": "ark/unexpected"})
+    api = FakeApi({"POST /v1/eval-runs": httpx.Response(202, json=queued)})
+    ran = se(["eval", "run", "bench", "--judge-model", "ark/chosen", "--no-wait", "--json"], home=tmp_path, api=api)
+    assert ran.code == 4
+    issue = ran.error()
+    assert (issue["code"], issue["eval_run_id"], issue["judge_model_snapshot"]) == ("judge_model_mismatch", "evr_1", "ark/unexpected")
+
+
+def test_judge_dry_run_checks_the_platform_catalog_and_does_not_select_an_agent(tmp_path):
+    api = FakeApi({
+        "GET /v1/models": {"defaults": {"runtime": "default", "dsh_runtime": "dsh-1"},
+                           "models": [{"id": "ark/judge", "provider": "ark", "model": "judge", "wires": ["chat"], "is_default": True}]},
+        "GET /v1/benchmarks/bench/tasks": {"benchmark": "bench", "version": 3, "split": "train", "count": 1, "tasks": ["t"]},
+    })
+    argv = ["eval", "run", "bench", "-t", "oracle", "-s", "train", "--dry-run", "--json", "--judge-model"]
+    ran = se([*argv, "ark/judge"], home=tmp_path, api=api)
+    assert ran.code == 0, ran.err
+    assert ran.json()["request"] == {"type": "oracle", "benchmark": {"name": "bench", "split": "train"},
+                                    "concurrency": 3, "attempts": 1, "judge_model": "ark/judge"}
+    for model in ["bridge/judge", "missing", ""]:
+        assert se([*argv, model], home=tmp_path, api=api).error()["code"] == "model_unavailable"
+    assert all(req.method == "GET" for req in api.sent)
 
 
 def test_an_agent_option_alone_makes_an_agent_run_and_with_t_nop_or_oracle_is_a_usage_error(tmp_path):

@@ -1,6 +1,6 @@
 [project]
 name = "superevolve"
-version = "0.3.1"
+version = "0.4.0"
 description = "SuperEvolve CLI (se): author and verify benchmarks, run evaluations, evolve agents, import redacted trajectories, and install skills."
 readme = "README.md"
 license = "Apache-2.0"

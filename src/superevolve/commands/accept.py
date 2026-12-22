@@ -90,6 +90,7 @@ def lines_of(acceptance: models.Acceptance) -> list[str]:
              _("  New version     {snapshot}  {score}").format(snapshot=acceptance.candidate.snapshot_id, score=text.score(acceptance.candidate.score)),
              _("  Active version  {snapshot}  {score}").format(snapshot=acceptance.current.snapshot_id, score=text.score(acceptance.current.score)),
              _("  Delta           {delta}").format(delta=text.delta(acceptance.delta))]
+    lines.extend(text.judge_lines(acceptance.judge_model))
     if isinstance(acceptance.error, str):
         lines.append(_("  Why it failed: {error}").format(error=acceptance.error))
     if isinstance(acceptance.decided_by, str):

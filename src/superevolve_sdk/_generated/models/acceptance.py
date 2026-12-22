@@ -7,6 +7,8 @@ from typing import TYPE_CHECKING, Any, Self, TypeVar, cast
 from attrs import define as _attrs_define
 from attrs import field as _attrs_field
 
+from ..types import UNSET, Unset
+
 if TYPE_CHECKING:
     from ..models.acceptance_harness_save_type_1 import AcceptanceHarnessSaveType1
     from ..models.acceptance_version import AcceptanceVersion
@@ -51,6 +53,7 @@ class Acceptance:
             note (None | str):
             session_id (None | str): The hosted session it was submitted from (X-Session-Id); null when it was submitted
                 from none
+            judge_model (None | str | Unset): The platform judge fixed for both versions in this comparison.
     """
 
     acceptance_id: str
@@ -72,6 +75,7 @@ class Acceptance:
     decided_at: datetime.datetime | None
     note: None | str
     session_id: None | str
+    judge_model: None | str | Unset = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -128,6 +132,12 @@ class Acceptance:
         session_id: None | str
         session_id = self.session_id
 
+        judge_model: None | str | Unset
+        if isinstance(self.judge_model, Unset):
+            judge_model = UNSET
+        else:
+            judge_model = self.judge_model
+
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
         field_dict.update(
@@ -153,6 +163,8 @@ class Acceptance:
                 "session_id": session_id,
             }
         )
+        if judge_model is not UNSET:
+            field_dict["judge_model"] = judge_model
 
         return field_dict
 
@@ -251,6 +263,15 @@ class Acceptance:
 
         session_id = _parse_session_id(d.pop("session_id"))
 
+        def _parse_judge_model(data: object) -> None | str | Unset:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            return cast(None | str | Unset, data)
+
+        judge_model = _parse_judge_model(d.pop("judge_model", UNSET))
+
         acceptance = cls(
             acceptance_id=acceptance_id,
             scenario_id=scenario_id,
@@ -271,6 +292,7 @@ class Acceptance:
             decided_at=decided_at,
             note=note,
             session_id=session_id,
+            judge_model=judge_model,
         )
 
         acceptance.additional_properties = d

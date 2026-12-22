@@ -27,7 +27,7 @@ from . import positive
 from .accept import key_refused
 from .accept import register as register_acceptance
 from .delegate import post_once
-from .runs import DRIVERS, driver_help, local_harness
+from .runs import DRIVERS, check_judge, driver_help, local_harness
 
 # The splits an evolution needs, and the one it must hold out (StartEvolutionRunRequest).
 EVOLVE_SPLITS = ("train", "dev", "test")
@@ -68,6 +68,7 @@ def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentP
     start.add_argument("--benchmark", help=_("the benchmark: one with train/dev/test, or one with train only"))
     start.add_argument("--driver", choices=DRIVERS, help=_("the driver of a new scenario; by default it is read from the agent itself (dsh when only a prompt is given). {drivers}").format(drivers=driver_help()))
     start.add_argument("--model", help=_("the starting model, or for an existing scenario, which of its allowed models this run starts from"))
+    start.add_argument("--judge-model", metavar="PROVIDER/MODEL", help=_("platform model from se models, fixed for the new scenario including acceptance"))
     start.add_argument("--runtime", help=_("the runtime; defaults to the benchmark's or the platform catalog's"))
     start.add_argument("--allowed-models", help=_("model ids to optimize across, comma-separated; must include the starting model"))
     start.add_argument("--agent-dir", help=_("start from the UTF-8 agent files and scripts in this directory"))
@@ -269,14 +270,14 @@ async def _scenario(context: Context, client: Any, args: argparse.Namespace) -> 
     else one created now. Options only a creation takes, or other objectives, on one that exists
     are refused with the --scenario command that starts on it."""
     objectives = _parse_objectives(args.objectives)
-    creation_options = (args.driver, args.runtime, args.entrypoint, args.allowed_models, args.agent_dir, args.prompt_file, args.agent)
+    creation_options = (args.judge_model, args.driver, args.runtime, args.entrypoint, args.allowed_models, args.agent_dir, args.prompt_file, args.agent)
     if sum(value is not None for value in (args.agent, args.agent_dir, args.prompt_file)) > 1:
         raise usage(_("use only one of --agent, --prompt-file and --agent-dir"))
     if args.agent is not None and local_harness(args.agent):
         raise usage(_("--agent {value} is a path: here --agent names an agent saved in the workspace; start from a directory with --agent-dir {value}").format(value=args.agent))
     if args.scenario is not None:
         if args.benchmark is not None or args.name is not None or any(v is not None for v in creation_options) or objectives is not None:
-            raise usage(_("--scenario cannot be used with --benchmark, --name, --prompt-file or --objectives"))
+            raise usage(_("--scenario cannot be used with --benchmark, --name, --judge-model, --prompt-file or --objectives"))
         return await client.get("/v1/scenarios/{scenario_id}", engine="molt", path={"scenario_id": args.scenario}, model=models.Scenario), False
     if args.benchmark is None or args.name is None:
         raise usage(_("give --benchmark and --name (or --scenario for an existing scenario)"))
@@ -329,6 +330,9 @@ async def _scenario(context: Context, client: Any, args: argparse.Namespace) -> 
     # Without one named here or by the benchmark, molt takes the driver's default runtime.
     runtime = args.runtime or (benchmark.runtime if isinstance(benchmark.runtime, str) else None)
     body: dict[str, Any] = {"name": args.name, "benchmark": benchmark.name, "model": model, "activation_rule": {"mode": "manual_review"}}
+    if args.judge_model is not None:
+        check_judge(gateway, args.judge_model)
+        body["judge_model"] = args.judge_model
     if agent is not None:
         body["agent"] = agent
     if runtime is not None:
@@ -359,6 +363,12 @@ async def start_command(context: Context, args: argparse.Namespace) -> Result:
         context.out.progress(_("Keep the bridge connected. Answers from your own model use no platform credits; sandboxes, platform grading and the evolution analysis are billed by usage."))
     async with context.client() as client:
         scenario, created = await _scenario(context, client, args)
+        if args.judge_model is not None and scenario.judge_model != args.judge_model:
+            raise CliError("judge_model_mismatch", _(
+                "Scenario {scenario} did not confirm judge {judge}. No evolution run was started."
+            ).format(scenario=scenario.id, judge=args.judge_model), REFUSED,
+                extra={"scenario_id": scenario.id, "requested_judge_model": args.judge_model,
+                       "judge_model": scenario.judge_model if isinstance(scenario.judge_model, str) else None})
         body: dict[str, Any] = {"scenario_id": scenario.id, "effort": args.effort}
         preset_props, preset_trials = EFFORT_BUDGETS[args.effort]
         if args.max_proposals is not None or args.max_trials is not None:
@@ -378,6 +388,7 @@ async def start_command(context: Context, args: argparse.Namespace) -> Result:
              _("Started evolve run {run} ({effort} · proposal limit {proposals}, train trial limit {trials}): {note}").format(
                  run=run.id, effort=effort_labels()[args.effort], proposals=run.budget.max_proposals, trials=run.budget.max_trials, note=split_note),
              _("Progress: se evolve status {run}; versions: se evolve versions {scenario}").format(run=run.id, scenario=scenario.id)]
+    lines.extend(text.judge_lines(scenario.judge_model))
     if scenario.model.startswith("bridge/"):
         lines.append(_("Your own model {model} answers the tasks and cannot be used for a formal acceptance; a platform model does the evolution analysis.").format(model=scenario.model))
     if args.wait:
@@ -419,7 +430,7 @@ async def status_command(context: Context, args: argparse.Namespace) -> Result:
         run = await _read_run(client, args.run_id)
         if args.watch:
             run = await _watch(context, client, run)
-    return Result(data={"evolve_run": run.to_dict()}, lines=[*run_lines(run), _("  Scenario {scenario}, started {when}").format(scenario=run.scenario_id, when=text.when(run.created_at))],
+    return Result(data={"evolve_run": run.to_dict()}, lines=[*run_lines(run), *text.judge_lines(run.judge_model), _("  Scenario {scenario}, started {when}").format(scenario=run.scenario_id, when=text.when(run.created_at))],
                   brief=run.status, exit_code=_ended_badly(run) if args.watch else 0)
 
 

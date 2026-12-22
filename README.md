@@ -133,6 +133,12 @@ on the default runtime, and its grader asks a model judge through SuperEval's ma
 `--environment REF` the task names a prepared environment instead, written to
 `environment/se-environment.json`; `se environments` lists the refs your workspace can use.
 
+For tasks that use model grading, pass `--judge-model PROVIDER/MODEL` to `se eval run` or to
+`se evolve start` when creating a scenario. Use a platform ID from `se models`. Omit the flag for the
+platform default or a run graded entirely by rules. A scenario keeps its judge through acceptance.
+The selected model in `eval_run.manifest.judge_model_snapshot` records the configuration. Some tasks
+can finish without calling it. The task script must read `JUDGE_MODEL` from its managed environment.
+
 ## 🧭 Commands at a glance
 
 | Goal | Commands |
