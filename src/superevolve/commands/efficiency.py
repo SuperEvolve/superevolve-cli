@@ -34,13 +34,14 @@ def score(row: dict, events: list, target: float, workflow: str = "lookup") -> d
                 if {"-h", "--help", "--version"}.intersection(args):
                     steps.append(None)
                 elif args[:3] == ["benchmark", "author", "start"] and "--dry-run" in args:
-                    steps.append("preview")
+                    steps.append("both" if any(a == "--sample-dir" or a.startswith("--sample-dir=") for a in args) else "preview")
                 elif args[:2] == ["benchmark", "init"]:
                     steps.append("init")
                 else:
                     steps.append(None)
             explore = steps.count(None)
             done = [step for step, event in zip(steps, events, strict=True) if step and event["exit"] == 0]
+            done = [action for step in done for action in (("preview", "init") if step == "both" else (step,))]
             repeats = len(done) - len(set(done))
             queries = int("preview" in done and "init" in done and done.index("preview") < done.index("init"))
         passed = (not row.get("error_type") and row.get("has_valid_reward", True)

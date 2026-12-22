@@ -49,6 +49,28 @@ drive all of it yourself, or let your coding agent drive it for you.
 
 ## 📦 Install
 
+### Install the plugin in Codex or Claude Code
+
+Choose one host. The `se@superevolve` plugin includes both the `se-cli` skill and `bin/se`. Its first run needs uv, a writable plugin directory and access to dependencies. Later calls reuse the private environment.
+
+**Codex**
+
+```bash
+codex plugin marketplace add SuperEvolve/superevolve-cli
+codex plugin add se@superevolve
+```
+
+**Claude Code**
+
+```bash
+claude plugin marketplace add SuperEvolve/superevolve-cli
+claude plugin install se@superevolve
+```
+
+Start a new session and ask the agent to preview a request with SE. Installation leaves authentication and the global executable unchanged.
+
+### Standalone CLI
+
 Python 3.12 or newer is required.
 
 ```bash

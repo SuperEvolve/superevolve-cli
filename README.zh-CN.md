@@ -43,6 +43,28 @@ SuperEvolve 去找更好的配置；新版本和在用版本比过分，再由�
 
 ## 📦 安装
 
+### 插件安装（Codex 或 Claude Code）
+
+选择一种方式安装 `se@superevolve`。插件同时提供 `se-cli` 技能与 `bin/se` 命令。首次运行需要 uv、可写的插件目录和依赖下载权限。之后复用插件独立的 Python 环境。
+
+**Codex**
+
+```bash
+codex plugin marketplace add SuperEvolve/superevolve-cli
+codex plugin add se@superevolve
+```
+
+**Claude Code**
+
+```bash
+claude plugin marketplace add SuperEvolve/superevolve-cli
+claude plugin install se@superevolve
+```
+
+安装后新开会话，请智能体用 SE 预览需求。插件不会自动授权，也不会替换系统命令。
+
+### 单独安装命令行
+
 需要 Python 3.12 或更新版本。
 
 ```bash

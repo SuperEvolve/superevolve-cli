@@ -1,0 +1,14 @@
+{
+  "name": "superevolve",
+  "owner": {
+    "name": "SuperEvolve"
+  },
+  "plugins": [
+    {
+      "name": "se",
+      "source": "./",
+      "description": "SuperEvolve 命令行、出题、评测与进化"
+    }
+  ],
+  "description": "SuperEvolve skills and command-line tools"
+}

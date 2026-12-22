@@ -78,6 +78,14 @@ def test_list_prefers_localized_task_title_without_losing_reference(monkeypatch)
     from superevolve.commands import catalog
     sample = {"name": "support-id", "version": 2, "display_metadata": {"title": "Can support issue refunds?", "title_zh": "客服能正确退款吗？"}}
     for lang, title in (("zh", "客服能正确退款吗？"), ("en", "Can support issue refunds?")):
-        monkeypatch.setattr(catalog, "spoken", lambda: lang)
+        monkeypatch.setattr(catalog, "spoken", lambda lang=lang: lang)
         assert catalog.bench_table([sample]).rows[0][0] == title + " (support-id)"
         assert catalog.bench_table([{**sample, "display_metadata": None}]).rows[0][0] == "support-id"
+
+
+def test_combined_preview_is_one_successful_call():
+    row = {"task": "x", "rewards": {"reward": 1}, "started_at": "2026-01-01T00:00:00Z", "finished_at": "2026-01-01T00:00:10Z"}
+    call = {"args": ["benchmark", "author", "start", "--dry-run", "--sample-dir", "demo"], "exit": 0, "query": False, "explore": False}
+    assert score(row, [call], 20, "preview-init")["score"] == 100
+    assert score(row, [call, call], 20, "preview-init")["repeats"] == 2
+    assert score(row, [{**call, "exit": 1}], 20, "preview-init")["score"] == 0
