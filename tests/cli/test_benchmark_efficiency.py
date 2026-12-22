@@ -10,7 +10,7 @@ def test_preview_prefers_same_ids_and_assignment_without_upload(tmp_path):
             {"task_id": "task-1", "split": split}, {"task_id": "task-2", "split": "train"}]}
     api = FakeApi({"GET /v1/benchmarks": {"benchmarks": [benchmark("old"), benchmark("live")]},
                    "GET /v1/benchmarks/old/tasks": tasks("test"), "GET /v1/benchmarks/live/tasks": tasks("train")})
-    result = se(["benchmark", "push", str(source), "--dry-run", "--purpose", "regression", "--json"], home=tmp_path, api=api)
+    result = se(["benchmark", "push", str(source), "--version", "0.1.0", "--dry-run", "--purpose", "regression", "--json"], home=tmp_path, api=api)
     assert result.code == 0, result.err
     assert result.json()["suggested_name"] == "live"
     assert result.json()["matches"][0]["split_conflicts"] == ["task-1"]
@@ -32,7 +32,7 @@ def test_regression_does_not_publish_a_copy_under_a_directory_name(tmp_path):
     source = benchmark_dir(tmp_path / "copy")
     api = FakeApi({"GET /v1/benchmarks": {"benchmarks": [benchmark("live")]},
                    "GET /v1/benchmarks/live/tasks": {"tasks": ["task-1", "task-2"]}})
-    result = se(["benchmark", "push", str(source), "--purpose", "regression"], home=tmp_path, api=api)
+    result = se(["benchmark", "push", str(source), "--version", "0.1.0", "--purpose", "regression"], home=tmp_path, api=api)
     assert result.code != 0 and "--name" in result.err
     assert all(req.method == "GET" for req in api.sent)
 

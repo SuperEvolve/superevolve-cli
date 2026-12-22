@@ -25,12 +25,15 @@ def upload(request):
     })
 
 
-def job_view(status: str = "ready"):
+def job_view(status: str = "ready", **extra):
     view = {
         "id": JOB, "workspace_id": "ws_test", "title": "CSV", "status": status, "revision": 1,
-        "session_id": None, "updated_at": "2026-12-16T00:00:00Z", "error_code": None, "edit_failure": None,
+        "session_id": None, "updated_at": "2026-12-16T00:00:00Z", "error_code": None,
         "ready_count": 8, "target_count": 8, "passed_count": 8, "failed_count": 0,
+        "passed_tasks": ["csv-1", "csv-2"], "reworking_tasks": [], "first_pass_stats": None,
+        "shortfall_count": 0, "estimated_remaining_sec": None,
         "coverage_report": None, "quality": [], "lead_feedback": None,
+        **extra,
     }
     if status == "input_required":
         view["lead_feedback"] = {"summary": "CSV", "questions": ["a+b?"], "blocked_reasons": []}
@@ -67,8 +70,8 @@ def test_delegate_with_material_then_answer_and_comment_on_the_same_task(tmp_pat
     assert api.sent[0].url.params["filename"] == "orders.csv"
     status = run("benchmark", "author", "status", JOB)
     assert status["job"]["lead_feedback"]["questions"] == ["a+b?"]
-    run("benchmark", "author", "answer", JOB, "yes", "--message-id", "reply-1")
-    run("benchmark", "author", "feedback", JOB, "fix", "--task", "csv-5", "--immediate")
+    run("benchmark", "author", "send", JOB, "yes", "--message-id", "reply-1")
+    run("benchmark", "author", "send", JOB, "fix", "--task", "csv-5", "--immediate")
     assert run("benchmark", "author", "cancel", JOB)["job"]["state"] == "cancelled"
     assert [(r.method, r.url.path) for r in api.sent[1:]] == [
         ("POST", "/v1/jobs"),
@@ -136,19 +139,12 @@ def test_idempotency_conflict_is_reported_as_refusal(tmp_path):
     assert (ran.code, ran.error()["code"]) == (4, "idempotency_conflict")
 
 
-def test_publish_uses_the_authoritative_draft_and_follows_its_upload(tmp_path):
-    version = {"workspace_id": "ws_test", "name": "csv-add", "version": 2, "sha256": "a" * 64, "size": 10, "tasks": 8,
-               "splits": {"train": 8}, "holdout": [], "description": None, "runtime": None,
-               "created_at": "2026-12-06T10:00:00Z", "stored": True, "split_source": "auto"}
-    api = FakeApi({"GET /v1/drafts/{job_id}": {"name": "csv-add"},
-                   "POST /v1/drafts/{job_id}/publish": {"state": "processing", "upload_id": "up_1"},
-                   "GET /v1/datasets/uploads/{id}": {"state": "ready", "upload_id": "up_1", "result": version}})
-    ran = se(["benchmark", "author", "publish", JOB, "--json"], home=tmp_path, api=api, env=ENV)
-    assert ran.code == 0, ran.err
-    assert ran.json()["upload"]["result"]["version"] == 2
-    assert all(r.url.host == "eval.test" for r in api.sent)
-    api.routes["POST /v1/drafts/{job_id}/publish"] = error(409, "dataset_conflict")
-    assert se(["benchmark", "author", "publish", JOB, "--json"], home=tmp_path, api=api, env=ENV).error()["code"] == "dataset_conflict"
+def test_removed_legacy_author_subcommands_are_rejected(tmp_path):
+    api = FakeApi({})
+    for removed in ("answer", "feedback", "push", "restore", "publish", "review"):
+        ran = se(["benchmark", "author", removed, JOB], home=tmp_path, api=api, env=ENV)
+        assert ran.code == 2, f"expected argparse error for removed subcommand {removed}"
+    assert not api.sent
 
 
 def archive(content=b"\xff\x00", filename="data.bin"):
@@ -161,19 +157,19 @@ def archive(content=b"\xff\x00", filename="data.bin"):
     return output.getvalue()
 
 
-def draft_api(blob, *, actual=None):
+def draft_api(blob, *, actual=None, passed_tasks=None):
     sha = hashlib.sha256(blob).hexdigest()
     tasks = [{"task_id": f"csv-{n}", "sha256": sha, "size": len(blob)} for n in range(1, 9)]
     return FakeApi({
+        f"GET /v1/jobs/{JOB}": job_view("ready", passed_tasks=passed_tasks or ["csv-1", "csv-5"]),
         "GET /v1/jobs/{id}/drafts": {"job_id": JOB, "name": "csv-add", "base_version": 1, "tasks": tasks},
         "GET /v1/jobs/{id}/drafts/{task}": lambda _: httpx.Response(200, content=blob if actual is None else actual, headers={"etag": f'"{sha}"'}),
-        "PUT /v1/jobs/{id}/drafts/{task}": [{"task_id": "csv-5", "sha256": "d" * 64, "size": 100}, error(412, "draft_conflict")],
     })
 
 
-def test_single_draft_round_trip_preserves_bytes_and_only_advances_the_receipted_revision(tmp_path):
+def test_author_pull_exports_clean_harbor_dirs_without_receipts_and_supports_passed_filter(tmp_path):
     blob = archive()
-    api = draft_api(blob)
+    api = draft_api(blob, passed_tasks=["csv-2", "csv-5"])
     def run(*args):
         return se(["benchmark", "author", *args, "--json"], home=tmp_path, api=api, env=ENV)
     pulled = run("pull", JOB, "--task", "csv-5")
@@ -181,19 +177,14 @@ def test_single_draft_round_trip_preserves_bytes_and_only_advances_the_receipted
     assert pulled.json()["tasks"] == ["csv-5"] and len(api.sent) == 2
     task = tmp_path / JOB / "csv-5"
     assert (task / "data.bin").read_bytes() == b"\xff\x00"
-    (task / "data.bin").write_bytes(b"\x01\xff")
+    assert not (tmp_path / JOB / ".csv-5.se-draft.json").exists()
     assert run("pull", JOB, "--task", "csv-5").error()["code"] == "tasks_exist"
-    assert run("push", str(task)).code == 0
-    request = api.sent[-1]
-    assert request.headers["if-match"] == f'"{hashlib.sha256(blob).hexdigest()}"'
-    assert request.url.path == f"/v1/jobs/{JOB}/drafts/csv-5"
-    with tarfile.open(fileobj=io.BytesIO(request.content), mode="r:gz") as sent:
-        assert sorted(sent.getnames()) == ["data.bin", "task.toml"]
-        assert sent.extractfile("data.bin").read() == b"\x01\xff"
-    refused = run("push", str(task))
-    assert refused.error()["code"] == "draft_conflict"
-    assert api.sent[-1].headers["if-match"] == '"' + "d" * 64 + '"'
-    assert json.loads((task.parent / ".csv-5.se-draft.json").read_text())["sha256"] == "d" * 64
+
+    passed_dir = tmp_path / "passed-only"
+    passed_pull = run("pull", JOB, "--passed", "-o", str(passed_dir))
+    assert passed_pull.code == 0, passed_pull.err
+    assert sorted(passed_pull.json()["tasks"]) == ["csv-2", "csv-5"]
+    assert sorted(p.name for p in passed_dir.iterdir()) == ["csv-2", "csv-5"]
 
 
 def test_download_rejects_corrupt_or_unsafe_bytes_before_any_task_is_placed(tmp_path):
@@ -204,7 +195,7 @@ def test_download_rejects_corrupt_or_unsafe_bytes_before_any_task_is_placed(tmp_
         assert not (tmp_path / JOB).exists()
 
 
-def test_a_failed_move_rolls_back_all_tasks_and_receipts(tmp_path, monkeypatch):
+def test_a_failed_move_rolls_back_all_tasks(tmp_path, monkeypatch):
     from pathlib import Path
     into = tmp_path / "mine"
     into.mkdir()
@@ -217,40 +208,6 @@ def test_a_failed_move_rolls_back_all_tasks_and_receipts(tmp_path, monkeypatch):
     ran = se(["benchmark", "author", "pull", JOB, "-o", "mine", "--json"], home=tmp_path, api=draft_api(archive()), env=ENV)
     assert ran.error()["code"] == "tasks_unplaced"
     assert list(into.iterdir()) == []
-
-
-def test_restore_submits_only_the_verified_historical_task_with_current_draft_etag(tmp_path):
-    blob = archive()
-    old = hashlib.sha256(blob).hexdigest()
-    current = "b" * 64
-    source_id = "bnv_" + "1" * 32
-    now = "2026-12-12T00:00:00Z"
-    source = {"name": "csv-add", "workspace_id": "ws_" + "1" * 32, "task_id": "csv-5", "version": 1, "version_id": source_id,
-              "digest": "d" * 64, "sha256": old, "size": len(blob), "split": "train"}
-    target = {**source, "version": 2, "version_id": "bnv_" + "2" * 32, "digest": "e" * 64, "sha256": current, "size": 12}
-    manifest = {"workspace_id": "ws_" + "1" * 32, "name": "csv-add", "base_version": 2, "job_id": JOB, "description": "",
-                "metric_script_sha256": None, "runtime": None, "auto_split": None, "created_by": "user:x", "created_at": now,
-                "updated_at": now, "published": None, "tasks": [{"task_id": "csv-5", "sha256": current, "size": 12, "updated_at": now}]}
-    api = FakeApi({
-        "GET /v1/drafts/{job_id}": manifest,
-        "GET /v1/benchmarks/csv-add/tasks/csv-5/diff": {"from": source, "to": target, "files": []},
-        f"GET /v1/benchmarks/{source_id}/tasks/csv-5/download": [httpx.Response(200, content=blob), httpx.Response(200, content=b"bad")],
-        "PUT /v1/jobs/{job_id}/drafts/csv-5": {"task_id": "csv-5", "sha256": old, "size": len(blob)},
-    })
-
-    def restore():
-        return se(["benchmark", "author", "restore", JOB, "--task", "csv-5", "--from-version", "1", "--json"], home=tmp_path, api=api, env=ENV)
-
-    done = restore()
-    assert done.code == 0, done.err
-    assert (done.json()["from_version"], done.json()["sha256"]) == (1, old)
-    assert dict(api.sent[1].url.params) == {"version": "2", "from": "1"}
-    assert (api.sent[-1].headers["if-match"], api.sent[-1].content) == (f'"{current}"', blob)
-    refused = restore()
-    assert refused.code != 0 and api.sent[-1].method == "GET"
-    manifest["tasks"][0]["sha256"] = "c" * 64
-    assert restore().error()["code"] == "draft_conflict"
-    assert len([r for r in api.sent if r.method == "PUT"]) == 1
 
 
 def test_start_with_wait_returns_when_the_job_needs_an_answer_and_status_watch_fails_on_a_failed_job(tmp_path):

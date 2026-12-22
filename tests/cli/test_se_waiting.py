@@ -64,7 +64,7 @@ def test_push_waits_through_a_drop_while_the_service_checks_and_says_to_run_it_a
     directory = benchmark_dir(tmp_path / "my-bench")
     begun = {"POST /v1/datasets/uploads": {"upload_id": "up_1", "state": "processing"}}
     api = FakeApi({**begun, "GET /v1/datasets/uploads/up_1": [*OUTAGE, {"upload_id": "up_1", "state": "ready", "result": version()}]})
-    ran = se(["benchmark", "push", str(directory), "--json"], home=tmp_path, api=api)
+    ran = se(["benchmark", "push", str(directory), "--version", "0.1.0", "--json"], home=tmp_path, api=api)
     assert (ran.code, ran.json()["upload"]["state"]) == (0, "ready"), ran.err
-    gave_up = se(["benchmark", "push", str(directory)], home=tmp_path, api=FakeApi({**begun, "GET /v1/datasets/uploads/up_1": dropped}))
+    gave_up = se(["benchmark", "push", str(directory), "--version", "0.1.0"], home=tmp_path, api=FakeApi({**begun, "GET /v1/datasets/uploads/up_1": dropped}))
     assert gave_up.code == 5 and "run the same se benchmark push again to go on" in gave_up.err

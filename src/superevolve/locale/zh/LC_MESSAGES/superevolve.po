@@ -128,10 +128,6 @@ msgstr "  暂无扣费记录"
 msgid "  request id {request_id}"
 msgstr "  请求编号 {request_id}"
 
-#: commands/author_review.py
-msgid "  reused"
-msgstr "  已复用"
-
 #: commands/files.py
 #, python-brace-format
 msgid "  skipped {trial} ({task}): {reason}"
@@ -141,12 +137,6 @@ msgstr "  没有下载 {trial}（{task}）：{reason}"
 #, python-brace-format
 msgid "  task images {ready}/{total} ready"
 msgstr "  题目镜像 {ready}/{total} 就绪"
-
-#: commands/datasets.py
-#, python-brace-format
-msgid "  v{version}  {tasks} task ({splits})  {size}  {when}"
-msgid_plural "  v{version}  {tasks} tasks ({splits})  {size}  {when}"
-msgstr[0] "  第 {version} 版  {tasks} 道题（{splits}）  {size}  {when}"
 
 #: trajectories.py
 #, python-brace-format
@@ -158,6 +148,12 @@ msgstr[0] "  --words 里 {count} 个 .env 的值太短，没有单独当词（�
 #, python-brace-format
 msgid "  {type}, benchmark {benchmark}@{version} split {split}"
 msgstr "  {type}，评测集 {benchmark}@{version} 切分 {split}"
+
+#: commands/datasets.py
+#, python-brace-format
+msgid "  {version}  {tasks} task ({splits})  {size}  {when}"
+msgid_plural "  {version}  {tasks} tasks ({splits})  {size}  {when}"
+msgstr[0] "  {version}  {tasks} 道题（{splits}）  {size}  {when}"
 
 #: commands/runs.py
 msgid " (held out)"
@@ -311,10 +307,6 @@ msgstr "起始位置须为非负整数"
 msgid "--output requires --dry-run"
 msgstr "--output 仅用于 --dry-run"
 
-#: commands/author_review.py
-msgid "--request-id takes 1 to 128 letters, digits, underscores or hyphens"
-msgstr "--request-id 可用 1 至 128 个字母、数字、下划线或连字符"
-
 #: commands/author.py
 msgid "--requirements is empty"
 msgstr "--requirements 不能为空"
@@ -380,8 +372,8 @@ msgid "; removed {names}, which the bundle no longer has"
 msgstr "，删掉了不再有的 {names}"
 
 #: commands/accept.py commands/agent.py commands/author.py
-#: commands/author_review.py commands/benchmark.py commands/bridge.py
-#: commands/evolve.py commands/plaza.py commands/runs.py commands/skills.py
+#: commands/benchmark.py commands/bridge.py commands/evolve.py
+#: commands/plaza.py commands/runs.py commands/skills.py
 #: commands/trajectories.py commands/workspace.py
 msgid "<action>"
 msgstr "<动作>"
@@ -448,11 +440,6 @@ msgstr "全部通过，可以交给云端正式评测。"
 #: commands/evolve.py
 msgid "Anchor"
 msgstr "锚点"
-
-#: commands/author.py
-#, python-brace-format
-msgid "Answer with se benchmark author answer {job} <content>"
-msgstr "回答请用 se benchmark author answer {job} <内容>"
 
 #: cli.py
 msgid "Arguments"
@@ -1051,9 +1038,9 @@ msgstr "看进度：se evolve status {run}；看各版：se evolve versions {sce
 
 #: commands/author.py
 #, python-brace-format
-msgid "Pulled {count} draft task to {path}; after editing, push it back with se benchmark author push <task directory>"
-msgid_plural "Pulled {count} draft tasks to {path}; after editing, push each back with se benchmark author push <task directory>"
-msgstr[0] "已拉取 {count} 道草稿至 {path}，修改后用 se benchmark author push <单题目录> 推回"
+msgid "Pulled {count} task to {path}; publish with: se benchmark push {path} --name <name> --version <version> --default"
+msgid_plural "Pulled {count} tasks to {path}; publish with: se benchmark push {path} --name <name> --version <version> --default"
+msgstr[0] "已导出 {count} 道题到 {path}；发版命令：se benchmark push {path} --name <name> --version <version> --default"
 
 #: commands/agent.py commands/plaza.py
 #, python-brace-format
@@ -1086,6 +1073,11 @@ msgstr "原因：{reason}"
 msgid "Removed {names} from {directory}"
 msgstr "已从 {directory} 删除 {names}"
 
+#: commands/author.py
+#, python-brace-format
+msgid "Reply with se benchmark author send {job} <content>"
+msgstr "用 se benchmark author send {job} <内容> 回复"
+
 #: commands/runs.py
 #, python-brace-format
 msgid "Requested judge model: {model}. Whether the tasks use a judge is checked on submission."
@@ -1094,11 +1086,6 @@ msgstr "拟用判分模型 {model}。提交时才会检查题目是否需要模�
 #: commands/doctor.py
 msgid "Result"
 msgstr "结果"
-
-#: commands/author_review.py
-#, python-brace-format
-msgid "Review {review}  draft revision {revision}  {state}"
-msgstr "质检 {review}  草稿第 {revision} 版  {state}"
 
 #: commands/runs.py
 msgid "Rewards"
@@ -1206,12 +1193,6 @@ msgstr "全部命令见 {prog} --help"
 msgid "Sent guidance {id} ({scope}{anchor}){interrupted}"
 msgstr "已提交进化指导 {id}（{scope}{anchor}）{interrupted}"
 
-#: commands/author_review.py
-#, python-brace-format
-msgid "Sent the suggestions for {count} task to AutoBench"
-msgid_plural "Sent the suggestions for {count} tasks to AutoBench"
-msgstr[0] "已将 {count} 题的建议交给 AutoBench"
-
 #: commands/evolve.py
 #, python-brace-format
 msgid "Sent {trials} / {limit} train trials in all"
@@ -1284,20 +1265,6 @@ msgid "Submitted run {run} (concurrency {concurrency}, {count} attempt per task)
 msgid_plural "Submitted run {run} (concurrency {concurrency}, {count} attempts per task)"
 msgstr[0] "已提交任务 {run}（并发 {concurrency}，每题 {count} 次）"
 
-#: commands/author.py
-#, python-brace-format
-msgid "Submitted {task} from version {version} as the draft; see its check results with se benchmark author tasks {job}"
-msgstr "已把第 {version} 版的 {task} 提交为草稿，用 se benchmark author tasks {job} 查看验题结果"
-
-#: commands/author.py
-#, python-brace-format
-msgid "Submitted {task}; see its check results with se benchmark author tasks {job}"
-msgstr "已提交 {task}，用 se benchmark author tasks {job} 查看验题结果"
-
-#: commands/author.py
-msgid "SuperEval did not return an upload id"
-msgstr "SuperEval 未返回上传编号"
-
 #: commands/agent.py
 #, python-brace-format
 msgid "Synced a new version {name}@v{version}  upstream: {source}"
@@ -1325,11 +1292,6 @@ msgstr "题数"
 #, python-brace-format
 msgid "Tasks: {added} added · {modified} changed · {removed} removed · {unchanged} unchanged"
 msgstr "变更汇总：新增 {added} 题 · 修改 {modified} 题 · 删除 {removed} 题 · 未变 {unchanged} 题"
-
-#: commands/author_review.py
-#, python-brace-format
-msgid "Tasks: {tasks}, estimated new trials: {trials}, review batches: {batches}"
-msgstr "共 {tasks} 题，预计新增 {trials} 次试跑，分 {batches} 批审题"
 
 #: cli.py
 msgid "The SuperEvolve command line: author benchmarks in the cloud, upload them, run evaluations, evolve agents, accept new versions, install the SuperEvolve skills, and import agent trajectories."
@@ -1359,10 +1321,6 @@ msgstr "详细差异仅展示部分题目。"
 #: commands/update.py
 msgid "The platform says which version of se it runs and the commit it was built at: the se its member sandboxes hold. se installs that commit of its own repository the way this se was installed (uv tool, pipx, or pip), then checks that the se on your PATH says the new version. It asks the platform se already uses (from se login, or SE_API) and sends no API key, so a key that stopped working is no reason to be turned away."
 msgstr "平台会告诉 se 它当前运行的版本和对应的提交，也就是成员沙盒里那一份 se。se 从自己的仓库取那个提交，按这台电脑原来的安装方式（uv tool、pipx 或 pip）装上，再核对 PATH 上的 se 已经是新版本。它问的是你已经在用的那个平台地址（来自 se login 或 SE_API），不发 API 密钥，所以密钥失效也照样能升级。"
-
-#: commands/author_review.py
-msgid "The report is out of date; review the current draft again"
-msgstr "报告已过期，请对当前草稿重新质检"
 
 #: commands/auth.py
 msgid "The saved key was no longer accepted; signed in again with a new key"
@@ -1424,20 +1382,10 @@ msgstr "标题"
 msgid "To sign in, open {url}{opened} and check that the page shows the code {code}; waiting for you to approve…"
 msgstr "请打开 {url}{opened}，核对页面上的验证码是否为 {code}；正在等你确认……"
 
-#: commands/author_review.py
-#, python-brace-format
-msgid "To start on this estimate: se benchmark author review start {job} --plan {plan}"
-msgstr "按这份估算开始：se benchmark author review start {job} --plan {plan}"
-
 #: commands/check.py
 #, python-brace-format
 msgid "To wait again: {commands}; once they end, se eval trials <run id> shows each task's score"
 msgstr "接着等：{commands}；结束后用 se eval trials <运行 ID> 查看每道题的得分"
-
-#: commands/author_review.py
-#, python-brace-format
-msgid "To waive a defect the review found, a member signs in to the console and gives the reason there: {page}"
-msgstr "要豁免审查发现的缺陷，需由成员登录控制台并在那里写明理由：{page}"
 
 #: commands/runs.py
 msgid "Trial"
@@ -1524,8 +1472,8 @@ msgstr "变更说明"
 
 #: commands/datasets.py
 #, python-brace-format
-msgid "When you are done, push it back: se benchmark push {directory}. It registers only while version {version} is still the latest; if someone pushed a newer version meanwhile, it does not (dataset_conflict)"
-msgstr "改完后推回：se benchmark push {directory}。只有第 {version} 版仍是最新版时才会登记；期间若有人推送了新版本，则不会登记（dataset_conflict）"
+msgid "When you are done, push it back: se benchmark push {directory} --version <version>. It registers only while version {version} is still the latest; if someone pushed a newer version meanwhile, it does not (dataset_conflict)"
+msgstr "改完后推回：se benchmark push {directory} --version <version>。仅当版本 {version} 仍为最新时才会登记；若期间已有新版本则拒绝覆盖（dataset_conflict）"
 
 #: commands/auth.py
 msgid "Without a key, se prints a sign-in link and a code, opens the link in your browser when there is a screen, and waits until you approve; it then creates a personal API key for this computer. With --key, or SE_KEY in the environment, it checks that key instead. The address and the key are saved in ~/.config/superevolve/config.json (readable only by you). With no address set (--api, SE_API or the saved config), se signs in to the hosted SuperEvolve."
@@ -1579,8 +1527,8 @@ msgid "a benchmark name or version id"
 msgstr "评测集名或版本 ID"
 
 #: commands/benchmark_versions.py
-msgid "a benchmark or one of its versions, e.g. my-bench@v0.1"
-msgstr "评测集或指定版本，如 my-bench@v0.1"
+msgid "a benchmark or one of its versions, e.g. my-bench@0.1.0"
+msgstr "评测集名称或指定版本，如 my-bench@0.1.0"
 
 #: commands/datasets.py
 msgid "a branch, tag or 40-character commit; defaults to the repository's default branch"
@@ -1593,10 +1541,6 @@ msgstr "同名连接已启动，请先用 se bridge status 查看或 stop 停止
 #: commands/bridge.py
 msgid "a bridge for this model is already starting"
 msgstr "同名连接正在启动"
-
-#: commands/author_review.py
-msgid "a comment to submit with the picked suggestions"
-msgstr "与选中的建议一起提交"
 
 #: commands/author.py
 msgid "a draft's task id or digest is invalid"
@@ -1651,10 +1595,6 @@ msgstr "试验编号、试验名，或题号（这道题只跑了一次时）"
 msgid "a trial tool can only be granted with -s train"
 msgstr "试跑工具仅可在 -s train 下授权"
 
-#: commands/datasets.py
-msgid "a version number or tag (e.g. v0.1, 2); defaults to the latest"
-msgstr "版本号或版本标签（如 v0.1、2），默认最新"
-
 #: commands/catalog.py
 msgid "a version number or tag; defaults to the latest"
 msgstr "版本号或标签，默认最新"
@@ -1662,6 +1602,10 @@ msgstr "版本号或标签，默认最新"
 #: commands/datasets.py
 msgid "a version number, or latest for the latest version only"
 msgstr "版本号，或 latest 只删最新的一版"
+
+#: commands/datasets.py
+msgid "a version string (e.g. 0.1.0, 0.12), or 'latest'; defaults to the benchmark's default version"
+msgstr "版本号（如 0.1.0、0.12）或 latest；省略时取当前默认版本"
 
 #: commands/plaza.py
 msgid "a version tag, vN or latest; defaults to the latest version"
@@ -1749,14 +1693,6 @@ msgstr "额外提供本账户的成员密钥变量，让网页及小火花也能
 msgid "an evolution with your own model uses the OpenCode driver and that model only"
 msgstr "自带模型进化使用固定的 OpenCode 和同一模型"
 
-#: commands/datasets.py
-msgid "an immutable version tag (e.g. v0.1, v0.2-smoke, v1.0); counts up by itself when left out"
-msgstr "指定不可变版本标签（如 v0.1、v0.2-smoke、v1.0）；省略时自动递增"
-
-#: commands/author.py
-msgid "answer a question the authoring job asked, in that same job"
-msgstr "在原作业里回答出题过程中提出的问题"
-
 #: commands/doctor.py
 #, python-brace-format
 msgid "answered {status} {code}: {message}"
@@ -1787,8 +1723,8 @@ msgid "asks the judge model whether the explanation holds"
 msgstr "请判分模型判断说明是否成立"
 
 #: commands/author.py
-msgid "author a benchmark in the cloud: start a job, answer its questions, comment on the drafts, then publish them"
-msgstr "在云端编写评测集：发起作业、回答提问、评论草稿，然后发布"
+msgid "author a benchmark in the cloud with AutoBench: start a job, send answers/feedback, pull finished tasks, then publish via se benchmark push"
+msgstr "交给云端 AutoBench 异步出题：发起作业、发送回复或意见、导出成品题目，再通过 se benchmark push 发版"
 
 #: commands/accept.py
 msgid "being saved"
@@ -1915,11 +1851,6 @@ msgstr "{path} 读不了，没法把这一版的设置合进去：{error}"
 msgid "cannot read {path}: {error}"
 msgstr "{path} 读不了：{error}"
 
-#: commands/author.py
-#, python-brace-format
-msgid "cannot read {path}; pull the draft with se benchmark author pull first"
-msgstr "读不了 {path}；请先用 se benchmark author pull 拉取草稿"
-
 #: commands/delegate.py
 #, python-brace-format
 msgid "cannot save the retry id; pass {flag}"
@@ -2006,10 +1937,6 @@ msgstr "请从 se models 中选择唯一的模型编号"
 msgid "clone a Plaza agent into the workspace as an agent you can evaluate and evolve"
 msgstr "把广场上的智能体克隆到工作区，成为可评测、可进化的智能体"
 
-#: commands/author.py
-msgid "comment on the whole draft or on one task (se benchmark author comments lists them)"
-msgstr "评论整套草稿或指定一道题（se benchmark author comments 列出评论）"
-
 #: commands/datasets.py
 msgid "compare task IDs and splits in this workspace without uploading"
 msgstr "只对比当前工作区的题目标识与分组，不上传"
@@ -2089,8 +2016,8 @@ msgid "doing nothing scores, so the tests are too loose"
 msgstr "什么都不做也能得分，校验太松"
 
 #: commands/author.py
-msgid "don't verify the tasks automatically for now; publishing still needs them to pass the checks"
-msgstr "暂不自动验题，发布仍须通过校验"
+msgid "don't verify the tasks automatically for now"
+msgstr "暂不自动验题"
 
 #: commands/plaza.py
 msgid "download a Plaza agent's package and unpack it into a local directory"
@@ -2104,10 +2031,6 @@ msgstr "按需下载指定版本的题目、切分和版本信息"
 msgid "download an approved new version's candidate bundle and check its sha256"
 msgstr "下载已批准的新版本的候选包，核对 sha256"
 
-#: commands/author.py
-msgid "download the draft files of one task or every task, tasks that failed their checks included"
-msgstr "从草稿库下载单题或全部原文件，包含校验未通过的题"
-
 #: commands/files.py
 msgid "download the files every trial left to this computer"
 msgstr "把全部题目留下的文件下载到本机"
@@ -2119,14 +2042,6 @@ msgstr "dsh 在默认运行环境上运行。claude、codex 和 opencode 要求�
 #: commands/benchmark_versions.py
 msgid "error"
 msgstr "异常"
-
-#: commands/author_review.py
-msgid "estimate how many new strong- and weak-model trials and review batches it takes, and give the plan digest to start it with"
-msgstr "预估新增强弱试跑次数和审题批次，给出启动用的计划指纹"
-
-#: commands/author_review.py
-msgid "estimate, start and read an in-depth review on demand, then pick the task changes it suggests"
-msgstr "预估、启动和查看按需深度质检，选择建议改题"
 
 #: commands/runs.py
 msgid "evaluation runs: start one, follow it, read each task's result and the files it left"
@@ -2144,6 +2059,10 @@ msgstr "进化：在 train 上试改动、在 dev 上给每版打分"
 #, python-brace-format
 msgid "evolve run {run} goes on in the cloud; this computer stopped waiting. To wait again: {resume}"
 msgstr "进化运行 {run} 在云端继续进行，本机不再等待。接着等：{resume}"
+
+#: commands/author.py
+msgid "export draft task directories cleanly (ready to inspect or publish via se benchmark push --version)"
+msgstr "导出干净的草稿题目目录（可直接检查或用 se benchmark push --version 发版）"
 
 #: commands/doctor.py
 msgid "fail"
@@ -2178,10 +2097,6 @@ msgstr "按名称和说明查找工具，查看价格和单次限额"
 #: text.py
 msgid "finished"
 msgstr "已完成"
-
-#: commands/author_review.py
-msgid "follow up on the same review by hand; a retry of the original command after a dropped connection reuses it by itself"
-msgstr "手动续查同一次质检。原命令断线重试时自动复用"
 
 #: commands/runs.py
 msgid "for the custom driver: the path of the ACP script inside the package"
@@ -2233,10 +2148,6 @@ msgstr "将出题作业交给 AutoBench"
 #: commands/benchmark_versions.py
 msgid "has waivers"
 msgstr "含豁免"
-
-#: commands/author.py
-msgid "have SuperEval publish the drafts that pass as a new version"
-msgstr "请 SuperEval 将合格草稿发布成一个版本"
 
 #: text.py
 msgid "held out: scores only, no per-task artifacts"
@@ -2547,7 +2458,7 @@ msgstr "没有收到回执：用 se tool recover {name} {key} 查询，或再运
 msgid "no receipt came back; run the same command again with --message-id {message_id}"
 msgstr "未收到回执，请重试原命令并复用 --message-id {message_id}"
 
-#: commands/author_review.py commands/delegate.py
+#: commands/delegate.py
 #, python-brace-format
 msgid "no receipt came back; run the same command again with --request-id {key}"
 msgstr "没有收到回执，重试原命令可沿用 --request-id {key}"
@@ -2572,10 +2483,6 @@ msgstr "不是 GitHub 仓库：请写 owner/repo、https://github.com/owner/repo
 #: config.py
 msgid "not a JSON object"
 msgstr "不是 JSON 对象"
-
-#: commands/author.py
-msgid "not a task directory: choose a single task's directory, one with task.toml in it"
-msgstr "请选择含有 task.toml 的单题目录"
 
 #: commands/tools.py
 msgid "not a tool name: use a name from se tool list"
@@ -2614,10 +2521,6 @@ msgstr "没跑到（验证没跑完这道题，不说明题有问题）"
 #, python-brace-format
 msgid "not saved ({code})"
 msgstr "没存进去（{code}）"
-
-#: commands/author_review.py
-msgid "not scored"
-msgstr "未评分"
 
 #: commands/runs.py
 #, python-brace-format
@@ -2666,6 +2569,14 @@ msgstr "按领域/分类过滤"
 msgid "only one of --choices and --words can read stdin"
 msgstr "--choices 和 --words 只能有一个从标准输入读"
 
+#: commands/author.py
+msgid "only pull tasks that passed all quality gates"
+msgstr "只导出已通过全部质检门禁的题目"
+
+#: commands/author.py
+msgid "only pull this task (repeatable)"
+msgstr "只导出指定题号（可重复传入）"
+
 #: commands/agent_connect.py
 msgid "only show connected agents of this kind"
 msgstr "只显示指定类型的已连接智能体"
@@ -2681,10 +2592,6 @@ msgstr "只有 custom 驱动需要 --entrypoint"
 #: commands/catalog.py
 msgid "only this split; leave it out for every split you can see"
 msgstr "只看指定切分；省略时查看全部有权限的切分"
-
-#: commands/author.py
-msgid "only this task"
-msgstr "只取这一题"
 
 #: commands/author.py
 msgid "only this task's comments"
@@ -2734,10 +2641,6 @@ msgstr "已暂停"
 msgid "pending"
 msgstr "待检查"
 
-#: commands/author_review.py
-msgid "pick suggestions and submit them as comments that change the tasks"
-msgstr "选中建议并提交改题评论"
-
 #: commands/runs.py
 msgid "platform model for grading, from se models. Omit for the platform default or tasks graded by rules alone"
 msgstr "从 se models 选择平台判分模型。用默认模型或题目只按规则判分时留空"
@@ -2778,10 +2681,6 @@ msgstr "提出改动"
 #: commands/agent.py
 msgid "pull a version into an empty directory, and note its version, digest and workspace beside the directory"
 msgstr "将某版拉到空目录，并在目录外记下它的版本、指纹和工作区"
-
-#: commands/author.py
-msgid "push back one task's draft that se benchmark author pull downloaded; it is checked again"
-msgstr "把 se benchmark author pull 下载的单题草稿推回；推回后会重新验题"
 
 #: text.py
 msgid "queued"
@@ -2824,13 +2723,13 @@ msgstr "请从起始目录中移除链接、非普通文件和环境凭据文件
 msgid "remove the skills se installed, and its install record"
 msgstr "删除 se 安装的技能及安装记录"
 
+#: commands/datasets.py
+msgid "required immutable version string (e.g. 0.1.0, 0.12, v1.0)"
+msgstr "必填，不可变版本号（如 0.1.0、0.12、v1.0）"
+
 #: commands/author.py
 msgid "resolved"
 msgstr "已处理"
-
-#: commands/author.py
-msgid "restore one task from an earlier version as the current draft and verify it again"
-msgstr "把历史版本中的单题恢复为当前草稿，重新验题"
 
 #: commands/author.py
 msgid "reuse it to retry the same message, so nothing is created or commented twice"
@@ -2984,6 +2883,10 @@ msgstr "se {version} 已装上，但 {path} --version 显示的是 {running}：�
 msgid "search public web pages"
 msgstr "搜索公开网页"
 
+#: commands/author.py
+msgid "send a reply to clarifying questions or feedback on the draft/task"
+msgstr "发送澄清回复或草稿/单题修改意见"
+
 #: commands/evolve.py
 msgid "send feedback or guidance to a scenario while it evolves (optionally anchored on a version, or interrupting the current step); se evolve comments lists it"
 msgstr "在进化过程中向场景发送反馈或指导（可锚定某个版本，或打断当前步骤）；se evolve comments 列出已发送的内容"
@@ -3001,6 +2904,14 @@ msgstr "services 里写了 {service}；服务只有 {services}"
 #, python-brace-format
 msgid "services.{service} is not a string"
 msgstr "services.{service} 不是字符串"
+
+#: commands/benchmark_versions.py
+msgid "set the default version served when no version is specified"
+msgstr "设置未指定版本号时默认服务的版本"
+
+#: commands/datasets.py
+msgid "set this version as the benchmark's default version (the first version is always default)"
+msgstr "将此版本设为当前服务的默认版本（首个版本默认生效）"
 
 #: commands/plaza.py
 msgid "show a Plaza agent's metadata, versions and files"
@@ -3043,12 +2954,8 @@ msgid "show the account, the address, and where the key comes from (never the ke
 msgstr "当前的账户、接入地址、密钥来自哪里（不显示密钥）"
 
 #: commands/author.py
-msgid "show the job's progress and what it needs from you"
-msgstr "查进度和需要补充的信息"
-
-#: commands/author_review.py
-msgid "show the report, its risks and the suggested changes, and the console page where a member can waive a defect"
-msgstr "查看报告、风险和修改建议，以及成员可以豁免缺陷的控制台页面"
+msgid "show the job's progress, passed/reworking tasks, and what it needs from you"
+msgstr "查看出题进度、通过/返工题目与待确认事项"
 
 #: cli.py
 msgid "show the version"
@@ -3113,10 +3020,6 @@ msgstr "标准进化"
 msgid "standing constraint"
 msgstr "长期约束"
 
-#: commands/author_review.py
-msgid "start a paid review of the drafts that passed the basic checks, on the plan the preview estimated (--plan)"
-msgstr "按预估的计划（--plan）对已通过基础检查的草稿启动收费质检"
-
 #: commands/bridge.py
 msgid "start a standalone bridge on this computer"
 msgstr "在本机启动独立的模型连接服务"
@@ -3136,10 +3039,6 @@ msgstr "从这个目录里的 UTF-8 智能体文件和脚本开始"
 #: commands/bridge.py
 msgid "start the bridge in a terminal on the computer that serves the model"
 msgstr "请在提供模型的电脑终端启动连接"
-
-#: commands/author_review.py
-msgid "stop a review that is still running; trials already started are charged as usual"
-msgstr "停止一次还在跑的质检；已开始的试跑照常计费"
 
 #: commands/author.py
 msgid "stop authoring and free the job's resources"
@@ -3165,9 +3064,9 @@ msgstr "换版本"
 msgid "take only the first N tasks of the split, in its fixed order"
 msgstr "只取这份切分固定顺序下的前 N 道"
 
-#: commands/author_review.py
-msgid "take this task's suggestions; may be given more than once"
-msgstr "采纳该题建议，可多次指定"
+#: commands/author.py
+msgid "target a specific task"
+msgstr "指定某道题"
 
 #: templates.py
 msgid "task settings: time limits, the judge model's variables, and the [metadata] used for stratified splits"
@@ -3374,18 +3273,8 @@ msgid "the directory to unpack into; defaults to a new directory named after the
 msgstr "目标目录（默认当前目录下的同名目录）"
 
 #: commands/author.py
-#, python-brace-format
-msgid "the draft is saved in the cloud, but its digest could not be written on this computer; pull {task} again"
-msgstr "草稿已存入云端，本地指纹写入失败，请重新拉取 {task}"
-
-#: commands/author.py
 msgid "the draft list does not match the request"
 msgstr "草稿清单与请求不符"
-
-#: commands/author.py
-#, python-brace-format
-msgid "the draft record is incomplete; pull {task} again"
-msgstr "草稿记录不完整，请重新拉取 {task}"
 
 #: commands/evolve.py
 #, python-brace-format
@@ -3416,10 +3305,6 @@ msgstr "覆盖运行驱动"
 #: commands/agent.py
 msgid "the driver; without it, told from agent.toml or the files"
 msgstr "运行驱动（不写时从 agent.toml 或文件自动识别）"
-
-#: commands/author.py
-msgid "the earlier task's version, split or digest does not match the request"
-msgstr "历史题目的版本、切分或指纹与请求不一致"
 
 #: commands/evolve.py
 msgid "the entrypoint is not in the starting directory"
@@ -3476,16 +3361,16 @@ msgid "the items to confirm are missing"
 msgstr "缺少待确认事项"
 
 #: commands/author.py
+msgid "the job does not report passed_tasks"
+msgstr "作业未返回 passed_tasks 字段"
+
+#: commands/author.py
 msgid "the job id must start with job-"
 msgstr "请提供 job- 开头的作业编号"
 
 #: commands/author.py
 msgid "the job id or state is wrong"
 msgstr "作业编号或状态不正确"
-
-#: commands/author.py
-msgid "the job id or the task id is not valid"
-msgstr "请提供作业编号和题号"
 
 #: commands/author.py
 msgid "the job's state is missing"
@@ -3536,10 +3421,6 @@ msgstr "质量闭环最多几轮（出题→四道关→交回改），默认 5�
 msgid "the name of a benchmark imported into this workspace"
 msgstr "工作区中已导入的评测集名称"
 
-#: commands/author.py
-msgid "the name of the benchmark to publish; defaults to the job id"
-msgstr "要发布的评测集名，留空时用作业编号"
-
 #: commands/agent_connect.py
 msgid "the name the console shows for this computer; defaults to its host name"
 msgstr "控制台上显示的电脑名称；默认是主机名"
@@ -3559,10 +3440,6 @@ msgstr "已驳回"
 #: commands/evolve.py
 msgid "the path of a custom ACP adapter, relative to the starting directory"
 msgstr "自定义 ACP 适配器在起始目录内的相对路径"
-
-#: commands/author_review.py
-msgid "the plan digest preview gave; if the drafts or the review settings changed since, nothing starts (review_plan_changed): run preview again"
-msgstr "preview 给出的计划指纹；草稿或质检配置变了就不启动（review_plan_changed），重新 preview"
 
 #: versions.py
 msgid "the platform's answer about the se it runs is incomplete"
@@ -3734,26 +3611,17 @@ msgstr "目标智能体要同时给 --target-driver 和 --target-model"
 msgid "the target agent's model"
 msgstr "目标智能体的模型"
 
+#: commands/author.py
+msgid "the target benchmark name; defaults to the job id"
+msgstr "目标评测集名称，省略时默认使用作业编号"
+
 #: templates.py
 msgid "the task as the agent is given it"
 msgstr "给智能体的题目说明"
 
-#: commands/author.py
-#, python-brace-format
-msgid "the task directory does not match its draft record; pull {task} again"
-msgstr "题目目录与草稿记录不符，请重新拉取 {task}"
-
-#: commands/author.py
-msgid "the task id or digest after the push is wrong; pull it again"
-msgstr "推回后的题号或摘要不正确，请重新拉取"
-
 #: commands/catalog.py
 msgid "the task list does not say each task's split"
 msgstr "题目列表缺少切分信息"
-
-#: commands/author.py
-msgid "the task's draft directory"
-msgstr "单题草稿目录"
 
 #: commands/trajectories.py
 msgid "the trajectory file: a Claude Code, Codex (may be .zst) or dsh session, ATIF, or any other UTF-8 text"
@@ -3790,12 +3658,16 @@ msgid "the version to accept; defaults to the latest"
 msgstr "要验收的版本，默认最新的一版"
 
 #: commands/benchmark_versions.py
-msgid "the version to compare from (e.g. v0.1 or 1)"
-msgstr "基准版本（如 v0.1 或 1）"
+msgid "the version to compare from (e.g. 0.1.0)"
+msgstr "对比起始版本号（如 0.1.0）"
 
 #: commands/benchmark_versions.py
-msgid "the version to compare to (e.g. v0.2 or 2)"
-msgstr "目标版本（如 v0.2 或 2）"
+msgid "the version to compare to (e.g. 0.2.0)"
+msgstr "对比目标版本号（如 0.2.0）"
+
+#: commands/benchmark_versions.py
+msgid "the version to set as default (e.g. 0.1.0, 0.12)"
+msgstr "要设为默认的版本号（如 0.1.0、0.12）"
 
 #: commands/evolve.py
 msgid "the version to switch to (se evolve versions lists them)"
@@ -3834,10 +3706,6 @@ msgstr "{source} 格式的轨迹转不成 ATIF：{message}"
 #: commands/author.py
 msgid "there is no question to answer and no reason it is blocked"
 msgstr "缺少需要回答的问题或阻塞原因"
-
-#: commands/author.py
-msgid "these drafts have no earlier version yet"
-msgstr "这套草稿还没有历史版本"
 
 #: commands/datasets.py
 msgid "this directory was pulled from another workspace: push it back there with --workspace; to save it here as a new benchmark, delete its .superevolve/dataset.json first"
@@ -3886,6 +3754,10 @@ msgstr "仅用训练集试改和选优，未做留出验证"
 #: commands/evolve.py
 msgid "tries changes on train, scores each version on dev"
 msgstr "在 train 上试改动，在 dev 上给每版打分"
+
+#: commands/author.py
+msgid "trigger an immediate revision round"
+msgstr "立即触发一轮修改"
 
 #: commands/evolve.py
 msgid "trying changes on train"
@@ -4570,21 +4442,6 @@ msgstr "仓库中的 {subpath} 链接到了仓库之外或 .git 里：请指定�
 msgid "{target} ({path}) already has {acceptance} installed"
 msgstr "{target}（{path}）装的已经是 {acceptance} 这一版"
 
-#: commands/author_review.py
-#, python-brace-format
-msgid "{task}  {state}  strong {strong}  weak {weak}"
-msgstr "{task}  {state}  强 {strong}  弱 {weak}"
-
-#: commands/author.py
-#, python-brace-format
-msgid "{task} has unpublished changes; check the current draft first"
-msgstr "{task} 有未发布的修改，请先检查当前草稿"
-
-#: commands/author.py
-#, python-brace-format
-msgid "{task} is not in the current draft"
-msgstr "当前草稿里没有 {task}"
-
 #: commands/runs.py
 #, python-brace-format
 msgid "{task}: archiving failed: {error}"
@@ -4599,16 +4456,6 @@ msgstr "{task}：正在归档文件"
 #, python-brace-format
 msgid "{task}: missing {name}"
 msgstr "{task}：缺少 {name}"
-
-#: commands/author.py
-#, python-brace-format
-msgid "{task}: the change could not be submitted ({code})"
-msgstr "{task} 的修改提交失败（{code}）"
-
-#: commands/author.py
-#, python-brace-format
-msgid "{task}: the change is being retried ({code})"
-msgstr "{task} 的修改正在重试（{code}）"
 
 #: commands/tools.py
 #, python-brace-format
@@ -4660,6 +4507,11 @@ msgstr "共 {versions}，提出过 {changes}；分数只和同一评测集版本
 #, python-brace-format
 msgid "{word} could mean {names}; write it out in full"
 msgstr "{word} 可能是 {names}，请写全"
+
+#: commands/benchmark_versions.py
+#, python-brace-format
+msgid "✓ Default version of {name} is now {version}"
+msgstr "✓ 已将 {name} 的默认版本切换为 {version}"
 
 #: commands/datasets.py
 #, python-brace-format

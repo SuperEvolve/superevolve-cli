@@ -1,5 +1,5 @@
 """se benchmark: every command about benchmarks under one group. Local task directories (init, check),
-published versions (push, pull, import, sync, rm, versions, diff, checks), what you can run (list, show,
+published versions (push, pull, default, import, sync, rm, versions, diff, checks), what you can run (list, show,
 tasks), and authoring in the cloud (se benchmark author ...)."""
 
 from __future__ import annotations
