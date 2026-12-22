@@ -115,6 +115,16 @@ se evolve start --name first-try --benchmark my-benchmark --agent my-agent@v1 --
 
 题目需要模型判分时，可在 `se eval run` 或新建项目的 `se evolve start` 中加 `--judge-model 供应商/模型名`，填写 `se models` 列出的平台模型完整标识。用平台默认模型或全靠规则判分时省略这个参数。进化和验收沿用项目创建时的判分模型。评测回执中的 `eval_run.manifest.judge_model_snapshot` 记录选定的模型，部分题目可能无需调用。判分脚本从平台注入的 `JUDGE_MODEL` 读取模型名。
 
+## 接入本机智能体
+
+从工作区复制接入指南中的命令，站点和工作区编号以指南为准。
+
+```bash
+se connect --site https://your-site.example --workspace WORKSPACE_ID
+```
+
+需要授权时在浏览器确认。命令核对在线设备归属后可复用连接，回执列出工作区和每个智能体的技能数。只同步技能名称、描述和范围。加 `--no-autostart` 可关闭登录系统后自动连接。旧版不识别命令时先升级，原来的 `se login` 和 `se agent connect` 仍可用。
+
 ## 🧭 命令一览
 
 | 目标 | 命令 |

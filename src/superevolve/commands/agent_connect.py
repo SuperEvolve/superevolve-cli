@@ -1,4 +1,5 @@
-"""se agent connect|status|disconnect|skills: this computer's agents (Claude Code, Codex, Cursor,
+"""se connect --site URL --workspace ID signs in before connecting, or verifies and reuses the active connection.
+se agent connect|status|disconnect|skills: this computer's agents (Claude Code, Codex, Cursor,
 Antigravity, Trae, WorkBuddy) online in the workspace, with the skills each reads, so the web console
 and the hosted agent see them. `connect` reports them once, leaves a process in the background that
 keeps them online (presence.py) and has it started again at sign-in (autostart.py); `status` reads
@@ -17,6 +18,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -27,17 +29,40 @@ from ..i18n import _, ngettext
 from ..local_agents import LABELS, machine_name, report
 from ..output import Result, Table
 from ..presence import LAUNCH, ROUTE, digest, summary
+from .auth import login_command
 
 # The environment the background process keeps: what finding programs and reaching the service need.
 KEPT_ENVIRONMENT = {"PATH", "HOME", "TMPDIR", "TEMP", "TMP", "SYSTEMROOT", "SSL_CERT_FILE", "SSL_CERT_DIR",
                     "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "CODEX_HOME"}
 
 
+def register_site(sub: argparse._SubParsersAction, common: argparse.ArgumentParser) -> None:
+    connect = sub.add_parser("connect", parents=[common], help=_("sign in to a site and connect this computer to a workspace"))
+    connect.add_argument("--site", required=True, metavar="URL", help=_("the website that gave you the connection guide"))
+    connect.add_argument("--no-autostart", action="store_true", help=_("do not start keeping them online again when you sign in to this computer"))
+    connect.set_defaults(handler=site_connect, project=False, name=None, key=None, service=[], console=None)
+
+
+def _skill_index(agents: list[dict[str, Any]]) -> dict[str, list[str]]:
+    # Cloud rows are ordered by connection time, while the local watcher uses discovery order.
+    return {agent["kind"]: sorted(agent["skills"]) for agent in agents}
+
+
+async def site_connect(context: Context, args: argparse.Namespace) -> Result:
+    workspace = context.environ.get("SE_WORKSPACE_ID")
+    if not workspace or context.environ.get("SE_SESSION_ID"):
+        raise usage(_("run se connect --site URL --workspace ID on your computer"))
+    await login_command(context, args)
+    # Login saves the selected site's service addresses. Discard the pre-login cached settings.
+    current = replace(context)
+    return await connect_command(current, args)
+
+
 def register(sub: argparse._SubParsersAction, common: argparse.ArgumentParser) -> None:
     connect = sub.add_parser("connect", parents=[common], help=_("connect the agents on this computer to the workspace, with their skills, and keep them online in the background"),
                              description=_("Finds Claude Code, Codex, Cursor, Antigravity, Trae and WorkBuddy on this computer and the skills each one reads, "
                                            "plugins' included, reports them to the workspace and keeps them online in the background, also after a restart, "
-                                           "so the web console shows them. Only each skill's name and description are sent, never its files. Connecting again replaces what runs."))
+                                           "so the web console shows them. Only each skill's name and description are sent, never its files. A verified connection can be reused in the same workspace."))
     connect.add_argument("--project", action="store_true", help=_("also report the skills of the project in the current directory (.claude/skills and so on)"))
     connect.add_argument("--name", help=_("the name the console shows for this computer; defaults to its host name"))
     connect.add_argument("--no-autostart", action="store_true", help=_("do not start keeping them online again when you sign in to this computer"))
@@ -114,12 +139,27 @@ async def connect_command(context: Context, args: argparse.Namespace) -> Result:
     settings = context.settings
     if settings.key is None or (settings.api is None and "eval" not in settings.services):
         raise CliError("not_configured", _("run se login first, or set SE_API and SE_KEY"), AUTH)
+    workspace = context.environ.get("SE_WORKSPACE_ID")
+    from_file = settings.key_from == str(settings.path)
+    config_mtime = settings.path.stat().st_mtime_ns if from_file else None
+    if workspace and from_file and settings.console and not args.name and not args.project:
+        status = read_status(_root(context))
+        if (status and status.get("config_mtime") == config_mtime
+                and status.get("state") == "online" and status.get("workspace_id") == workspace
+                and status.get("api") == settings.api and not status.get("project")
+                and status.get("site") == settings.console and status.get("machine_id")
+                and autostart.installed(context.home) == (not args.no_autostart)):
+            async with context.client() as client:
+                listing = await client.get("/v1/local-agents")
+            mine = [a for a in listing["agents"] if a.get("mine") is True and a["machine"]["id"] == status["machine_id"]]
+            if (mine and 0 <= time.time() - status.get("reported_at", 0) < listing.get("offline_after_seconds", 90)
+                    and _skill_index(summary({"agents": mine})) == _skill_index(status["agents"])):
+                return _receipt(status, mine, not args.no_autostart, reused=True)
     name = " ".join((args.name or machine_name()).split())[:64]
     if not name:
         raise usage(_("the computer's name is empty"))
     root = _root(context)
     root.mkdir(parents=True, mode=0o700, exist_ok=True)
-    await _stop(root)
     project = context.cwd if args.project else None
     environ = {key: value for key, value in context.environ.items() if key in KEPT_ENVIRONMENT}
     body = report(context.home, environ, name, project)
@@ -129,13 +169,17 @@ async def connect_command(context: Context, args: argparse.Namespace) -> Result:
     machine_id = _machine_id(root)
     async with context.client() as client:
         answer = await client.put(ROUTE, path={"machine_id": machine_id}, json=body)
+    if (answer.get("workspace_id") != context.environ.get("SE_WORKSPACE_ID", answer.get("workspace_id"))
+            or answer.get("machine_id", machine_id) != machine_id):
+        raise CliError("invalid_response", _("The connection receipt does not match this workspace or computer."), UNAVAILABLE)
+    await _stop(root)
     config = {
-        "directory": str(root), "home": str(context.home), "project": str(project) if project else None, "name": name, "machine_id": machine_id,
+        "site": settings.console, "config_mtime": config_mtime, "directory": str(root), "home": str(context.home), "project": str(project) if project else None, "name": name, "machine_id": machine_id,
         "workspace_id": answer["workspace_id"], "heartbeat_seconds": answer["heartbeat_seconds"], "digest": digest(body), "agents": summary(body),
         "api": settings.api, "services": settings.services, "key": settings.key,
     }
     status = await asyncio.to_thread(spawn, root, config, environ)
-    launch = {key: config[key] for key in ("home", "project", "name", "machine_id", "workspace_id", "heartbeat_seconds", "agents")}
+    launch = {key: config[key] for key in ("site", "home", "project", "name", "machine_id", "workspace_id", "heartbeat_seconds", "agents")}
     _write_private(root / LAUNCH, json.dumps(launch, ensure_ascii=False))
     started_at_sign_in = False
     note = None
@@ -148,12 +192,18 @@ async def connect_command(context: Context, args: argparse.Namespace) -> Result:
         kept = {key: value for key, value in os.environ.items() if key.upper() in KEPT_ENVIRONMENT}
         autostart.install(context.home, root, {**kept, **environ})
         started_at_sign_in = True
-    agents = [{"kind": agent["kind"], "skills": agent["skills"]} for agent in body["agents"]]
-    data = {"machine_id": machine_id, "name": name, "workspace_id": answer["workspace_id"], "agents": agents, "pid": status["pid"], "autostart": started_at_sign_in}
+    return _receipt({**config, "pid": status["pid"]}, body["agents"], started_at_sign_in, note)
+
+
+def _receipt(status: dict[str, Any], rows: list[dict[str, Any]], started_at_sign_in: bool, note: str | None = None, *, reused: bool = False) -> Result:
+    agents = [{"kind": agent["kind"], "skills": agent["skills"]} for agent in rows]
+    name, machine_id = status["name"], status["machine_id"]
+    data = {"machine_id": machine_id, "name": name, "workspace_id": status["workspace_id"], "agents": agents,
+            "pid": status["pid"], "autostart": started_at_sign_in, "reused": reused}
     count = len(agents)
     return Result(data=data, brief=str(count), lines=[line for line in [
         ngettext("Connected {count} agent of {name} to workspace {workspace}: {agents}", "Connected {count} agents of {name} to workspace {workspace}: {agents}", count)
-        .format(count=count, name=name, workspace=answer["workspace_id"], agents=_agents_text(summary(body))),
+        .format(count=count, name=name, workspace=status["workspace_id"], agents=_agents_text(agents)),
         _("Only each skill's name and description were sent. se keeps them online in the background and reports a changed skill within seconds; "
           "run se agent disconnect to stop."),
         _("It starts again when you sign in to this computer.") if started_at_sign_in else note,

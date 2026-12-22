@@ -300,7 +300,9 @@ def _signed_in(chosen: Settings, account: models.Account, *, device: dict[str, A
         saved["services"] = chosen.services
     if chosen.console:
         saved["console"] = chosen.console
-    write_config(chosen.path, saved)
+    # Keep a valid private config's modification time stable for the local agent watcher.
+    if saved != chosen.file or chosen.path.stat().st_mode & 0o077:
+        write_config(chosen.path, saved)
     data = {"account": account.to_dict(), "api": chosen.api, "services": chosen.services, "console": chosen.console, "config": str(chosen.path),
             "key_from": "device" if device is not None else key_from, "saved_key_rejected": rejected,
             **({"device": device, "user": {"email": email}} if device is not None else {})}

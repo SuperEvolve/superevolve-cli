@@ -376,3 +376,61 @@ def test_missing_agent_list_does_not_replace_previous_output(machine):
     target.write_text("previous")
     result = se(["agent", "skills", "-o", str(target), "--json"], home=machine, api=FakeApi({"GET /v1/local-agents": {}}))
     assert result.code != 0 and target.read_text() == "previous"
+
+
+def test_connect_requires_local_workspace_before_authorization(machine):
+    for options, env in [([], {}), (["--workspace", WORKSPACE], {"SE_SESSION_ID": "sandbox"})]:
+        api = FakeApi()
+        result = se(["connect", "--site", API, *options], home=machine, env=env, api=api)
+        assert result.code == 2 and not api.sent
+
+
+@pytest.mark.parametrize("scenario", ["first", "expired", "online", "foreign", "stale", "switch", "bad_receipt"])
+def test_site_connect_checks_identity_and_reuses_only_current_online_computer(machine, scenario, monkeypatch):
+    import time
+
+    from se_fake import Waits, account
+    from test_se_login import SCREEN, SITE, SITE_ENV, SITE_SERVICES, config_of, site_api
+
+    api, waits = site_api(), Waits()
+    api.routes.update(connected(machine).routes)
+    config = config_of(machine)
+    config.parent.mkdir(parents=True)
+    if scenario != "first":
+        config.write_text(json.dumps({"api": SITE_ENV["SE_API"], "key": KEY, "services": SITE_SERVICES, "console": SITE}))
+        config.chmod(0o600)
+    if scenario == "expired":
+        api.routes["GET /v1/accounts/current"] = [error(401, "invalid_api_key"), account()]
+    if scenario == "bad_receipt":
+        api.routes["PUT /v1/local-agents/machines/{id}"] = {"workspace_id": "ws_wrong", "heartbeat_seconds": 30}
+    stops = []
+
+    async def stop(root):
+        stops.append(root)
+
+    monkeypatch.setattr(agent_connect, "_stop", stop)
+    monkeypatch.setattr(agent_connect, "spawn", lambda *_: {"pid": 4242})
+    if scenario in {"online", "foreign", "stale", "switch"}:
+        row = {"kind": "claude-code", "skills": [{"name": "xhs-topics", "scope": "user"}], "mine": scenario != "foreign", "machine": {"id": "a" * 32}}
+        second = {**row, "kind": "codex", "skills": []}
+        api.routes["GET /v1/local-agents"] = {"agents": [row, second], "offline_after_seconds": 90}
+        status = {
+            "name": "Test", "pid": 1234, "state": "online", "workspace_id": "ws_old" if scenario == "switch" else WORKSPACE,
+            "machine_id": row["machine"]["id"], "site": SITE, "api": SITE_ENV["SE_API"], "agents": presence.summary({"agents": [second, row]}),
+            "reported_at": time.time() - (100 if scenario == "stale" else 0), "config_mtime": config.stat().st_mtime_ns,
+        }
+        monkeypatch.setattr(agent_connect, "read_status", lambda _: status)
+    result = se(["connect", "--site", SITE, "--workspace", WORKSPACE, "--no-autostart", "--json"],
+                home=machine, api=api, waits=waits, env=SCREEN)
+    if scenario == "bad_receipt":
+        assert result.code != 0 and not stops
+        return
+    assert result.code == 0, result.err
+    assert bool(waits.opened) == (scenario in {"first", "expired"})
+    assert result.json()["workspace_id"] == WORKSPACE
+    assert result.json()["reused"] == (scenario == "online")
+    assert result.json()["agents"][0]["skills"][0]["name"] == "xhs-topics"
+    assert sum(r.method == "PUT" for r in api.sent) == len(stops) == int(scenario != "online")
+    if scenario == "online":
+        again = se(["agent", "connect", "--workspace", WORKSPACE, "--no-autostart", "--json"], home=machine, api=api, env=SCREEN)
+        assert again.code == 0 and again.json()["reused"] and not stops

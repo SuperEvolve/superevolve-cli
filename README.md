@@ -232,11 +232,15 @@ computer; `se bridge status` and `se bridge stop` look only at the bridges start
 ## Connect the agents on your computer
 
 ```bash
-se login
-se agent connect
+se connect --site https://your-site.example --workspace WORKSPACE_ID
 ```
 
-`se agent connect` finds Claude Code, Codex, Cursor, Antigravity and Trae on this computer and the
+Copy the command from your workspace. It uses browser authorization only when needed and
+reuses a verified online connection. Use `--no-autostart` to skip starting at sign-in.
+For an older CLI that does not recognize `connect`, upgrade first. The separate
+`se login` and `se agent connect` commands remain available.
+
+`se agent connect` finds Claude Code, Codex, Cursor, Antigravity, WorkBuddy and Trae on this computer and the
 skills each one reads (`~/.claude/skills`, `~/.agents/skills`, `~/.cursor/skills`,
 `~/.gemini/config/skills`, `~/.trae/skills` and the others each agent documents), and shows them in
 the web console of your workspace. Only each skill's `name` and `description` from its SKILL.md
