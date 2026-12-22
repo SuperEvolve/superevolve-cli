@@ -250,3 +250,7 @@ uv build --wheel
 `se eval coverage RUN --plan plan.json` 对比选题、已出分的不同题目和预期业务范围。例如 `{"查询":["query-1"],"断线恢复":[]}` 将标出还没设计的断线恢复测试。出分包括零分，不代表做对。未给计划时只按当前可见分组的题目元数据统计，不能据此断言业务全面。预览需求再生成样题用 `se eval efficiency RUN --workflow preview-init --target-seconds 20`，两步必需操作都不计探索。
 
 本地目录的 `benchmark.toml` 可以设置 `title_zh`、`title` 和 `description`。标题说明要验证的用户任务，编号仍供命令和历史链接使用。内部验收的生成器应在根目录创建空文件 `.se-acceptance`，只在本机运行。当前命令行拒绝对该目录及其子目录执行云端检查和推送。
+
+### 在 Codex 里查看结果
+
+运行 `python3 scripts/build_se_plugin.py /tmp/se` 打包本仓库的 CLI 和技能。可选 `--shared-skills /path/to/agent-packages/skills` 同时加入共享技能。插件的 `bin/se` 使用 uv 运行包含的 wheel，首次使用需要解析依赖。Codex 中用 `SE_CLIENT=codex` 或由宿主传入 `CODEX_THREAD_ID`。评测和进化返回 `open_in=codex_browser` 和网站详情链接，交给 Codex 的内置浏览器打开。没有浏览器工具时显示可点击链接，命令行本身不会启动桌面浏览器。

@@ -334,3 +334,7 @@ console. The maintainers sync these files; do not edit them by hand.
 </p>
 
 Set `title`, `title_zh` and `description` in a local benchmark's `benchmark.toml` to describe the user task while keeping the stable identifier. Internal acceptance generators should create an empty `.se-acceptance` at the root and run locally. Cloud checks and pushes refuse this directory and its children.
+
+### Plugin and runtime
+
+Build the plugin with `python3 scripts/build_se_plugin.py /tmp/se`. Optionally pass `--shared-skills /path/to/agent-packages/skills`. In Codex, set `SE_CLIENT=codex` or inherit `CODEX_THREAD_ID` for website detail links and an `open_in=codex_browser` hint. The host handles the browser. The [static sandbox helper](runtime/README.md) builds independently of Python.

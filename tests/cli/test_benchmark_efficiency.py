@@ -61,3 +61,14 @@ def test_status_pins_the_actual_run_and_workspace(tmp_path):
     result = se(["eval", "status", "evr_1", "--json"], home=tmp_path, api=api,
                 env={"SE_API": API, "SE_KEY": KEY, "SE_CONSOLE": "https://console.test"})
     assert result.json()["console_url"] == "https://console.test/console/flame/ses_9?panel=eval&run=evr_1&workspace_id=ws_test"
+
+
+def test_codex_links_to_site_details_instead_of_chat(tmp_path):
+    from se_fake import API, KEY, eval_run
+    from test_se_evolve_accept import RUN
+    api = FakeApi({"GET /v1/eval-runs/evr_1": eval_run(session_id="ses_9"), "GET /molt/v1/evolve-runs/run_1": RUN})
+    env = {"SE_API": API, "SE_KEY": KEY, "SE_CONSOLE": "https://console.test", "SE_CLIENT": "codex", "SE_WORKSPACE_ID": "ws_test"}
+    for kind, rid, path in [("eval", "evr_1", "evaluations/evr_1?"), ("evolve", "run_1", "evolve/sc_1?run=run_1&")]:
+        data = se([kind, "status", rid, "--json"], home=tmp_path, api=api, env=env).json()
+        assert data["console_url"] == "https://console.test/console/" + path + "workspace_id=ws_test"
+        assert data["open_in"] == "codex_browser"

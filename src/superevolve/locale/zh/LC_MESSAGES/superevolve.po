@@ -974,6 +974,10 @@ msgstr "在侧边栏查看评测进度和结果"
 msgid "Open evolution in the sidebar"
 msgstr "在侧边栏查看进化进度和结果"
 
+#: side_panel.py
+msgid "Open this website in the Codex sidebar browser"
+msgstr "在 Codex 侧边栏的浏览器中打开此网站"
+
 #: cli.py
 msgid "Options"
 msgstr "选项"
