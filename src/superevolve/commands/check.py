@@ -20,7 +20,7 @@ from ..errors import FAILED, invalid_input, unanswered, while_waiting
 from ..i18n import _, ngettext, spoken, task_locale
 from ..output import Result, Table, plain_table
 from ..templates import ENVIRONMENT_FILE, descriptions, task_files
-from .benchmark_policy import language_flag
+from .benchmark_policy import ensure_publishable, language_flag
 from .delegate import delivery
 from .runs import watch
 
@@ -208,8 +208,7 @@ async def run_check(context: Context, client: Client, package: Path, count: int,
 
 async def check_command(context: Context, args: argparse.Namespace) -> Result:
     directory = context.path(args.directory)
-    if any((parent / ".se-acceptance").is_file() for parent in (directory, *directory.parents)):
-        raise invalid_input(_("Internal acceptance data cannot be registered as a benchmark. Run the acceptance checks locally."))
+    ensure_publishable(directory)
     if not directory.is_dir():
         raise invalid_input(_("{path} is not a directory").format(path=args.directory))
     tasks, problems = inspect(directory)

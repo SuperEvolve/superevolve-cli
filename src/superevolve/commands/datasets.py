@@ -30,7 +30,7 @@ from ..errors import (
 )
 from ..i18n import _, ngettext
 from ..output import Result, Table
-from .benchmark_policy import purpose_flag, select_split
+from .benchmark_policy import ensure_publishable, purpose_flag, select_split
 from .check import Checked, advice, await_check, package_tasks, run_check
 from .dataset_git import (
     benchmark_dir,
@@ -184,8 +184,7 @@ def _write_base(directory: Path, name: str, version: int, workspace_id: str) -> 
 
 async def push_command(context: Context, args: argparse.Namespace) -> Result:
     directory = context.path(args.directory)
-    if any((parent / ".se-acceptance").is_file() for parent in (directory, *directory.parents)):
-        raise invalid_input(_("Internal acceptance data cannot be registered as a benchmark. Run the acceptance checks locally."))
+    ensure_publishable(directory)
     if not directory.is_dir():
         raise invalid_input(_("{directory} is not a directory").format(directory=args.directory))
     base = _base(directory)
@@ -311,11 +310,14 @@ def _version_options(args: argparse.Namespace) -> dict[str, Any]:
 
 async def import_command(context: Context, args: argparse.Namespace) -> Result:
     source = import_source(args.source, cwd=context.cwd, ref_override=args.ref, subpath_override=args.subpath)
+    if source.repo is None:
+        ensure_publishable(Path(source.clone_url) / source.subpath)
     with tempfile.TemporaryDirectory(prefix="se-git-import-") as tmp:
         checkout = Path(tmp) / "repo"
         context.out.progress(_("fetching {source}…").format(source=source.label))
         commit, ref = shallow_checkout(source, checkout, context.environ)
         target = benchmark_dir(checkout, source.subpath, _("the repository has no directory {subpath}: name the benchmark's directory with --subpath").format(subpath=source.subpath))
+        ensure_publishable(target)
         display, manifest_desc, manifest_id = read_benchmark_toml(target)
         select_split(args, args.description or manifest_desc or "", target)
         options = _options(args) | _version_options(args)
@@ -373,6 +375,7 @@ async def sync_command(context: Context, args: argparse.Namespace) -> Result:
                 brief=commit,
             )
         target = benchmark_dir(checkout, source.subpath, _("the upstream repository no longer has directory {subpath}: import it again with se benchmark import --subpath").format(subpath=source.subpath))
+        ensure_publishable(target)
         display, manifest_desc, _manifest_id = read_benchmark_toml(target)
         if not split:
             await _refuse_lost_ratios(context, matched)

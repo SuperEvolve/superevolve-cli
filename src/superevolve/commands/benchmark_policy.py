@@ -4,9 +4,18 @@ import json
 import re
 from pathlib import Path
 
+from ..errors import invalid_input
 from ..i18n import LOCALE_DIR, _, spoken
 
 TERMS = json.loads((LOCALE_DIR / "zh/benchmark.json").read_text(encoding="utf-8"))
+
+
+def ensure_publishable(directory: Path) -> None:
+    """A local replay stays local even when imported from a nested Git directory."""
+    resolved = directory.resolve()
+    roots = {directory, *directory.parents, resolved, *resolved.parents}
+    if any((parent / ".se-acceptance").is_file() for parent in roots) or any(directory.glob("*/.se-acceptance")):
+        raise invalid_input(_("Internal acceptance data cannot be registered as a benchmark. Run the acceptance checks locally."))
 
 
 def language_flag(parser: argparse.ArgumentParser) -> None:
