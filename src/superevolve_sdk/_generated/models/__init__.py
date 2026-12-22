@@ -78,6 +78,7 @@ from .candidate_provenance_train_objectives import CandidateProvenanceTrainObjec
 from .check import Check
 from .check_started import CheckStarted
 from .checked_task import CheckedTask
+from .cli_release import CliRelease
 from .clone_plaza_agent_request import ClonePlazaAgentRequest
 from .clone_plaza_agent_request_agent import ClonePlazaAgentRequestAgent
 from .create_account_api_key_body import CreateAccountApiKeyBody
@@ -94,6 +95,7 @@ from .create_authoring_job_request_target_type_0 import (
 )
 from .create_member_key_body import CreateMemberKeyBody
 from .create_member_key_response_201 import CreateMemberKeyResponse201
+from .create_personal_api_key_body import CreatePersonalApiKeyBody
 from .create_plaza_submission_request import CreatePlazaSubmissionRequest
 from .create_plaza_submission_request_driver import CreatePlazaSubmissionRequestDriver
 from .create_plaza_submission_request_evidence import (
@@ -130,6 +132,10 @@ from .create_team_account_request import CreateTeamAccountRequest
 from .create_topup_request import CreateTopupRequest
 from .create_topup_request_method import CreateTopupRequestMethod
 from .create_workspace_body import CreateWorkspaceBody
+from .created_personal_api_key import CreatedPersonalApiKey
+from .created_personal_api_key_account import CreatedPersonalApiKeyAccount
+from .created_personal_api_key_cli_env import CreatedPersonalApiKeyCliEnv
+from .created_personal_api_key_user import CreatedPersonalApiKeyUser
 from .created_scenario import CreatedScenario
 from .credit_balance import CreditBalance
 from .credit_ledger_entry import CreditLedgerEntry
@@ -246,6 +252,7 @@ from .list_evolution_runs_response_200 import ListEvolutionRunsResponse200
 from .list_harnesses_response_200 import ListHarnessesResponse200
 from .list_hosted_sessions_response_200 import ListHostedSessionsResponse200
 from .list_job_comments_response_200 import ListJobCommentsResponse200
+from .list_local_agents_response_200 import ListLocalAgentsResponse200
 from .list_member_keys_response_200 import ListMemberKeysResponse200
 from .list_member_keys_response_200_keys_item import ListMemberKeysResponse200KeysItem
 from .list_model_bridges_response_200 import ListModelBridgesResponse200
@@ -281,6 +288,9 @@ from .list_session_turn_updates_response_200 import ListSessionTurnUpdatesRespon
 from .list_session_turns_response_200 import ListSessionTurnsResponse200
 from .list_workspaces_response_200 import ListWorkspacesResponse200
 from .listed_account import ListedAccount
+from .local_agent import LocalAgent
+from .local_agent_machine import LocalAgentMachine
+from .local_agent_skills_item import LocalAgentSkillsItem
 from .material_attachment import MaterialAttachment
 from .package_pointer import PackagePointer
 from .plaza_agent import PlazaAgent
@@ -303,6 +313,16 @@ from .published_session_file import PublishedSessionFile
 from .push_harness_version_agent import PushHarnessVersionAgent
 from .push_harness_version_source import PushHarnessVersionSource
 from .put_dataset_upload_part_response_200 import PutDatasetUploadPartResponse200
+from .put_local_machine_body import PutLocalMachineBody
+from .put_local_machine_body_agents_item import PutLocalMachineBodyAgentsItem
+from .put_local_machine_body_agents_item_kind import PutLocalMachineBodyAgentsItemKind
+from .put_local_machine_body_agents_item_skills_item import (
+    PutLocalMachineBodyAgentsItemSkillsItem,
+)
+from .put_local_machine_body_agents_item_skills_item_scope import (
+    PutLocalMachineBodyAgentsItemSkillsItemScope,
+)
+from .put_local_machine_response_200 import PutLocalMachineResponse200
 from .read_scenario_snapshot_file_response_4xx import (
     ReadScenarioSnapshotFileResponse4XX,
 )
@@ -481,6 +501,7 @@ __all__ = (
     "Check",
     "CheckStarted",
     "CheckedTask",
+    "CliRelease",
     "ClonePlazaAgentRequest",
     "ClonePlazaAgentRequestAgent",
     "CreateAccountApiKeyBody",
@@ -491,6 +512,7 @@ __all__ = (
     "CreateAuthoringJobRequestTargetType0",
     "CreateMemberKeyBody",
     "CreateMemberKeyResponse201",
+    "CreatePersonalApiKeyBody",
     "CreatePlazaSubmissionRequest",
     "CreatePlazaSubmissionRequestDriver",
     "CreatePlazaSubmissionRequestEvidence",
@@ -511,6 +533,10 @@ __all__ = (
     "CreateTopupRequest",
     "CreateTopupRequestMethod",
     "CreateWorkspaceBody",
+    "CreatedPersonalApiKey",
+    "CreatedPersonalApiKeyAccount",
+    "CreatedPersonalApiKeyCliEnv",
+    "CreatedPersonalApiKeyUser",
     "CreatedScenario",
     "CreditBalance",
     "CreditLedgerEntry",
@@ -607,6 +633,7 @@ __all__ = (
     "ListHarnessesResponse200",
     "ListHostedSessionsResponse200",
     "ListJobCommentsResponse200",
+    "ListLocalAgentsResponse200",
     "ListMemberKeysResponse200",
     "ListMemberKeysResponse200KeysItem",
     "ListModelBridgesResponse200",
@@ -632,6 +659,9 @@ __all__ = (
     "ListSessionTurnsResponse200",
     "ListWorkspacesResponse200",
     "ListedAccount",
+    "LocalAgent",
+    "LocalAgentMachine",
+    "LocalAgentSkillsItem",
     "MaterialAttachment",
     "PackagePointer",
     "PlazaAgent",
@@ -652,6 +682,12 @@ __all__ = (
     "PushHarnessVersionAgent",
     "PushHarnessVersionSource",
     "PutDatasetUploadPartResponse200",
+    "PutLocalMachineBody",
+    "PutLocalMachineBodyAgentsItem",
+    "PutLocalMachineBodyAgentsItemKind",
+    "PutLocalMachineBodyAgentsItemSkillsItem",
+    "PutLocalMachineBodyAgentsItemSkillsItemScope",
+    "PutLocalMachineResponse200",
     "ReadScenarioSnapshotFileResponse4XX",
     "ReadScenarioSnapshotFileResponse200",
     "ReadTaskFilesResponse200",

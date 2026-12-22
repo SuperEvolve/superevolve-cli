@@ -35,6 +35,10 @@ adds, and never breaks a command line that worked.
   (`version_note_unwritable`) and changes nothing else. A check that fails says so in one line with
   its error code, counts as the day's check, and leaves the command's own result and exit code
   alone.
+- `se agent connect`, `se agent status`, `se agent disconnect`: show the agents on this computer
+  (Claude Code, Codex, Cursor, Antigravity, Trae) and the name and description of each skill they
+  read in the web console, kept online in the background. Needs a service that has
+  `/v1/local-agents`.
 
 ## 0.3.0
 
