@@ -98,6 +98,8 @@ async def keep_online(config: dict[str, Any], client: Client, notify: Callable[.
 async def worker(config: dict[str, Any]) -> None:
     root = Path(config.pop("directory"))
     record: dict[str, Any] = {key: config[key] for key in ("machine_id", "name", "workspace_id", "project", "api")}
+    record["site"] = config.get("site")
+    record["config_mtime"] = config.get("config_mtime")
     record.update(pid=os.getpid(), state="online", agents=config.pop("agents"), reported_at=int(time.time()))
 
     def notify(state: str, **fields: Any) -> None:
@@ -146,9 +148,9 @@ def resume_config(root: Path) -> dict[str, Any] | None:
         settings = resolve(Path(launch["home"]), {}, None)
     except (CliError, KeyError, TypeError):
         return None
-    if settings.key is None:
+    if settings.key is None or (launch.get("site") and launch["site"] != settings.console):
         return None
-    return {**launch, "directory": str(root), "key": settings.key, "api": settings.api, "services": settings.services,
+    return {**launch, "config_mtime": settings.path.stat().st_mtime_ns, "directory": str(root), "key": settings.key, "api": settings.api, "services": settings.services,
             "digest": "", "agents": launch.get("agents", [])}
 
 

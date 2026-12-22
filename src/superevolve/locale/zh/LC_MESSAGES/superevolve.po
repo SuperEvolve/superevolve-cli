@@ -702,8 +702,8 @@ msgid "Failed: {checks}"
 msgstr "未通过：{checks}"
 
 #: commands/agent_connect.py
-msgid "Finds Claude Code, Codex, Cursor, Antigravity, Trae and WorkBuddy on this computer and the skills each one reads, plugins' included, reports them to the workspace and keeps them online in the background, also after a restart, so the web console shows them. Only each skill's name and description are sent, never its files. Connecting again replaces what runs."
-msgstr "找出这台电脑上的 Claude Code、Codex、Cursor、Antigravity、Trae 和 WorkBuddy，以及各自读取的技能（含插件里的技能），上报到工作区，并在后台保持在线，重启后也会自动重连，网页控制台就能看到它们。只发送每个技能的名字和描述，不发送任何文件。再次连接会替换正在运行的那个。"
+msgid "Finds Claude Code, Codex, Cursor, Antigravity, Trae and WorkBuddy on this computer and the skills each one reads, plugins' included, reports them to the workspace and keeps them online in the background, also after a restart, so the web console shows them. Only each skill's name and description are sent, never its files. A verified connection can be reused in the same workspace."
+msgstr "找出这台电脑上的 Claude Code、Codex、Cursor、Antigravity、Trae 和 WorkBuddy，以及各自读取的技能（含插件里的技能），上报到工作区，并在后台保持在线，重启后也会自动重连，网页控制台就能看到它们。只发送每个技能的名字和描述，不发送任何文件。同一工作区中已验证的连接可以复用。"
 
 #: commands/runs.py
 msgid "Finished"
@@ -1339,6 +1339,10 @@ msgstr "这些位置没有装过 SuperEvolve 技能；没有删除任何内容"
 #, python-brace-format
 msgid "The agent was built with {built}; the platform hasn't run it with {agent}. Evaluate it before you rely on it."
 msgstr "这个智能体是用 {built} 做的，平台没有用 {agent} 跑过它。用之前先自己评测。"
+
+#: commands/agent_connect.py
+msgid "The connection receipt does not match this workspace or computer."
+msgstr "连接回执与目标工作区或本机不符。"
 
 #: commands/benchmark_versions.py
 msgid "The detailed differences show only some of the tasks."
@@ -2820,6 +2824,10 @@ msgstr "同一条消息重试时复用，避免重复创建或评论"
 msgid "run only these tasks; * ? [...] patterns work; all must be in the chosen split"
 msgstr "只跑这些题，支持 * ? [...]；必须都属于所选切分"
 
+#: commands/agent_connect.py
+msgid "run se connect --site URL --workspace ID on your computer"
+msgstr "请在本机运行 se connect --site 站点地址 --workspace 工作区编号"
+
 #: commands/agent_connect.py commands/bridge.py
 msgid "run se login first, or set SE_API and SE_KEY"
 msgstr "请先运行 se login，或配置 SE_API 和 SE_KEY"
@@ -3045,6 +3053,10 @@ msgstr "查看已发布版本每道题的四关质检状态（格式规范/环�
 #: commands/auth.py
 msgid "sign in at this SuperEvolve website, the address of its console such as https://www.superevolve.ai, and use its services from now on"
 msgstr "在这个 SuperEvolve 网站登录，之后都用它的服务；写控制台的网址，例如 https://www.superevolve.ai"
+
+#: commands/agent_connect.py
+msgid "sign in to a site and connect this computer to a workspace"
+msgstr "登录指定站点，将本机智能体接入工作区"
 
 #: commands/auth.py
 msgid "sign in: in the browser, or with an API key; the key is checked and saved"
@@ -3776,6 +3788,10 @@ msgstr "换成哪一版（se evolve versions 列出各版）"
 #: commands/agent.py
 msgid "the version's message"
 msgstr "版本说明"
+
+#: commands/agent_connect.py
+msgid "the website that gave you the connection guide"
+msgstr "提供接入指南的站点地址"
 
 #: cli.py
 msgid "the workspace for this request"

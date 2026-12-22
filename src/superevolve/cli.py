@@ -27,6 +27,7 @@ from superevolve_sdk import (
 from . import __version__
 from .commands import (
     agent,
+    agent_connect,
     auth,
     benchmark,
     bridge,
@@ -150,6 +151,7 @@ def build_parser() -> Parser:
     common = common_flags()
     for area in AREAS:
         area.register(subcommands, common)
+    agent_connect.register_site(subcommands, common)
     return parser
 
 
