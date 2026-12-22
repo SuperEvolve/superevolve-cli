@@ -1,5 +1,6 @@
 """The agents installed on this computer and the skills each one reads, as `se agent connect` reports
-them: for every skill only its name and description (the SKILL.md frontmatter), never its body or files.
+them: for every skill only its name and description (the SKILL.md frontmatter) and where it was
+installed from, never its body or files.
 
 Where each agent is told installed and where it reads skills from, by its own documentation (checked
 2026-12-21):
@@ -33,6 +34,10 @@ Plugins bring skills too, and only enabled ones count:
   plugin `[plugins."<plugin>@<marketplace>"]` of `$CODEX_HOME/config.toml` turns on
   (developers.openai.com/codex/plugins).
 
+Where a skill was installed from is its plugin's name, or the GitHub repository (`owner/repo`) the
+skills command line recorded for its folder in `~/.agents/.skill-lock.json`
+(github.com/vercel-labs/skills). Any other origin, such as a path on this computer, is not sent.
+
 A skill is a directory holding SKILL.md; a directory without one is looked into once more (Claude
 Code keeps the skills of a claude.ai account in `skills/synced/`, Antigravity versioned skills in
 `<skill>/<version>/`). The SuperEvolve skills `se skill install` put into a directory (its
@@ -60,6 +65,10 @@ SKILL_LIMIT = 500
 # What of a SKILL.md is read: its frontmatter is at its top.
 READ_LIMIT = 64 * 1024
 RECORD = ".superevolve-skills.json"
+LOCK = ".agents/.skill-lock.json"
+# A GitHub repository, as the service takes it.
+REPOSITORY = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+")
+REPOSITORY_LIMIT = 141
 APPLICATIONS = Path("/Applications")
 WHICH: Callable[[str], str | None] = shutil.which
 
@@ -212,6 +221,18 @@ def _json(path: Path) -> Any:
         return None
 
 
+def repositories(home: Path) -> dict[str, str]:
+    """The GitHub repository (`owner/repo`) of each skill folder the skills command line installed."""
+    lock = _json(home / LOCK)
+    skills = lock.get("skills") if isinstance(lock, dict) else None
+    found: dict[str, str] = {}
+    for folder, entry in (skills.items() if isinstance(skills, dict) else []):
+        source = entry.get("source") if isinstance(entry, dict) and entry.get("sourceType") == "github" else None
+        if isinstance(source, str) and len(source) <= REPOSITORY_LIMIT and REPOSITORY.fullmatch(source):
+            found[folder] = source
+    return found
+
+
 def _enabled_claude_plugins(home: Path, project: Path | None) -> dict[str, bool]:
     """`enabledPlugins` of the settings, the project's over the user's."""
     enabled: dict[str, bool] = {}
@@ -304,14 +325,15 @@ def plugin_dirs(agent: Agent, home: Path, environ: Mapping[str, str], project: P
     return []
 
 
-def skills_of(agent: Agent, home: Path, project: Path | None = None, environ: Mapping[str, str] | None = None) -> list[dict[str, str]]:
+def skills_of(agent: Agent, home: Path, project: Path | None = None, environ: Mapping[str, str] | None = None) -> list[dict[str, Any]]:
     """The skills an agent reads: the project's first (when one is given), then the home
     directory's, then its plugins' (named `<plugin>:<skill>`); a name found again is the one found
     first, as the agents themselves prefer it."""
     places = [(project / name, "project", "") for name in agent.project_dirs] if project is not None else []
     places += [(home / name, "user", "") for name in agent.user_dirs]
     places += plugin_dirs(agent, home, environ or {}, project)
-    found: dict[str, dict[str, str]] = {}
+    installed_from = repositories(home)
+    found: dict[str, dict[str, Any]] = {}
     for directory, scope, plugin in places:
         for folder in _folders(directory):
             skill = read_skill(folder)
@@ -320,7 +342,12 @@ def skills_of(agent: Agent, home: Path, project: Path | None = None, environ: Ma
             if plugin:
                 skill["name"] = f"{plugin}:{skill['name']}"[:NAME_LIMIT]
             if skill["name"] not in found and len(found) < SKILL_LIMIT:
-                found[skill["name"]] = {**skill, "scope": scope}
+                entry: dict[str, Any] = {**skill, "scope": scope}
+                if plugin:
+                    entry["source"] = {"type": "plugin", "name": plugin[:NAME_LIMIT]}
+                elif scope == "user" and folder.name in installed_from:
+                    entry["source"] = {"type": "repository", "name": installed_from[folder.name]}
+                found[skill["name"]] = entry
     return list(found.values())
 
 
