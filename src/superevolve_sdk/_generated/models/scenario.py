@@ -38,6 +38,7 @@ class Scenario:
         activation_rule (ScenarioActivationRule):
         created_at (datetime.datetime):
         updated_at (datetime.datetime):
+        judge_model (None | str | Unset): The platform model fixed for all managed grading in this scenario.
         harness (None | ScenarioHarnessType0 | Unset):
         adapter_spec (None | ScenarioAdapterSpecType0 | Unset):
         evaluator_provider (str | Unset):
@@ -60,6 +61,7 @@ class Scenario:
     activation_rule: ScenarioActivationRule
     created_at: datetime.datetime
     updated_at: datetime.datetime
+    judge_model: None | str | Unset = UNSET
     harness: None | ScenarioHarnessType0 | Unset = UNSET
     adapter_spec: None | ScenarioAdapterSpecType0 | Unset = UNSET
     evaluator_provider: str | Unset = UNSET
@@ -98,6 +100,12 @@ class Scenario:
         created_at = self.created_at.isoformat()
 
         updated_at = self.updated_at.isoformat()
+
+        judge_model: None | str | Unset
+        if isinstance(self.judge_model, Unset):
+            judge_model = UNSET
+        else:
+            judge_model = self.judge_model
 
         harness: dict[str, Any] | None | Unset
         if isinstance(self.harness, Unset):
@@ -156,6 +164,8 @@ class Scenario:
                 "updated_at": updated_at,
             }
         )
+        if judge_model is not UNSET:
+            field_dict["judge_model"] = judge_model
         if harness is not UNSET:
             field_dict["harness"] = harness
         if adapter_spec is not UNSET:
@@ -207,6 +217,15 @@ class Scenario:
         created_at = datetime.datetime.fromisoformat(d.pop("created_at"))
 
         updated_at = datetime.datetime.fromisoformat(d.pop("updated_at"))
+
+        def _parse_judge_model(data: object) -> None | str | Unset:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            return cast(None | str | Unset, data)
+
+        judge_model = _parse_judge_model(d.pop("judge_model", UNSET))
 
         def _parse_harness(data: object) -> None | ScenarioHarnessType0 | Unset:
             if data is None:
@@ -284,6 +303,7 @@ class Scenario:
             activation_rule=activation_rule,
             created_at=created_at,
             updated_at=updated_at,
+            judge_model=judge_model,
             harness=harness,
             adapter_spec=adapter_spec,
             evaluator_provider=evaluator_provider,

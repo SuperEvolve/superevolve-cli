@@ -81,6 +81,9 @@ from .checked_task import CheckedTask
 from .cli_release import CliRelease
 from .clone_plaza_agent_request import ClonePlazaAgentRequest
 from .clone_plaza_agent_request_agent import ClonePlazaAgentRequestAgent
+from .connector import Connector
+from .connector_list import ConnectorList
+from .connector_sign_in import ConnectorSignIn
 from .create_account_api_key_body import CreateAccountApiKeyBody
 from .create_account_api_key_response_201 import CreateAccountApiKeyResponse201
 from .create_account_api_key_response_201_cli_env import (
@@ -216,6 +219,7 @@ from .hosted_session_models import HostedSessionModels
 from .invalid_task import InvalidTask
 from .invite_redemption import InviteRedemption
 from .job_comment import JobComment
+from .json_rpc_message import JsonRpcMessage
 from .legal_acceptance_request import LegalAcceptanceRequest
 from .legal_acceptance_request_method import LegalAcceptanceRequestMethod
 from .list_acceptances_response_200 import ListAcceptancesResponse200
@@ -380,7 +384,6 @@ from .start_eval_run_request_agent_name import StartEvalRunRequestAgentName
 from .start_eval_run_request_benchmark import StartEvalRunRequestBenchmark
 from .start_eval_run_request_sandbox import StartEvalRunRequestSandbox
 from .start_eval_run_request_type import StartEvalRunRequestType
-from .start_eval_run_request_verifier_env import StartEvalRunRequestVerifierEnv
 from .start_evolution_run_request import StartEvolutionRunRequest
 from .start_evolution_run_request_budget import StartEvolutionRunRequestBudget
 from .start_evolution_run_request_config import StartEvolutionRunRequestConfig
@@ -504,6 +507,9 @@ __all__ = (
     "CliRelease",
     "ClonePlazaAgentRequest",
     "ClonePlazaAgentRequestAgent",
+    "Connector",
+    "ConnectorList",
+    "ConnectorSignIn",
     "CreateAccountApiKeyBody",
     "CreateAccountApiKeyResponse201",
     "CreateAccountApiKeyResponse201CliEnv",
@@ -607,6 +613,7 @@ __all__ = (
     "InvalidTask",
     "InviteRedemption",
     "JobComment",
+    "JsonRpcMessage",
     "LegalAcceptanceRequest",
     "LegalAcceptanceRequestMethod",
     "ListAcceptancesResponse200",
@@ -739,7 +746,6 @@ __all__ = (
     "StartEvalRunRequestBenchmark",
     "StartEvalRunRequestSandbox",
     "StartEvalRunRequestType",
-    "StartEvalRunRequestVerifierEnv",
     "StartEvolutionRunRequest",
     "StartEvolutionRunRequestBudget",
     "StartEvolutionRunRequestConfig",

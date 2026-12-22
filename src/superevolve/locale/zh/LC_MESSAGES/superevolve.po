@@ -89,6 +89,11 @@ msgstr "  进化项目 {scenario}，全量训练集对照，未做留出验证"
 msgid "  Scenario {scenario}, started {when}"
 msgstr "  进化项目 {scenario}，开始于 {when}"
 
+#: text.py
+#, python-brace-format
+msgid "  Selected judge model: {model}"
+msgstr "  选定的判分模型为 {model}"
+
 #: commands/evolve.py
 #, python-brace-format
 msgid "  Sent {done} / {limit} train trials so far (running ones included)"
@@ -282,6 +287,10 @@ msgstr "--input 必须是 JSON 对象"
 msgid "--jsonl cannot be used with --json or --quiet"
 msgstr "--jsonl 不能与 --json 或 --quiet 一起使用"
 
+#: commands/runs.py
+msgid "--judge-model needs a platform model ID from se models"
+msgstr "--judge-model 需要填写 se models 列出的平台模型完整标识"
+
 #: commands/bridge.py
 msgid "--model must be the real model id, with no address and no bridge/ prefix"
 msgstr "请填写真实模型 ID，不含地址或 bridge/ 前缀"
@@ -315,8 +324,8 @@ msgid "--runtime takes a runtime se runtimes lists. Leave it out and put the env
 msgstr "--runtime 只接收 se runtimes 列出的运行时。请省略该参数，把环境版本写入出题需求或题目的 environment/se-environment.json。"
 
 #: commands/evolve.py
-msgid "--scenario cannot be used with --benchmark, --name, --prompt-file or --objectives"
-msgstr "--scenario 不和 --benchmark、--name、--prompt-file、--objectives 一起用"
+msgid "--scenario cannot be used with --benchmark, --name, --judge-model, --prompt-file or --objectives"
+msgstr "--scenario 不能和 --benchmark、--name、--judge-model、--prompt-file 或 --objectives 一起用"
 
 #: commands/auth.py
 #, python-brace-format
@@ -334,6 +343,10 @@ msgstr "--sha256 只用于 tar.gz 技能包，目录没有校验值"
 #: commands/datasets.py
 msgid "--stratify and --seed go with --auto-split"
 msgstr "--stratify 和 --seed 要和 --auto-split 一起用"
+
+#: commands/runs.py
+msgid "--verifier-env is unsupported. To select the grading model, use --judge-model PROVIDER/MODEL"
+msgstr "不支持 --verifier-env。指定判分模型请用 --judge-model 供应商/模型名"
 
 #: commands/catalog.py
 msgid "--version goes with a task: se benchmark show <benchmark> <task> --version <version>"
@@ -1056,6 +1069,11 @@ msgstr "原因：{reason}"
 msgid "Removed {names} from {directory}"
 msgstr "已从 {directory} 删除 {names}"
 
+#: commands/runs.py
+#, python-brace-format
+msgid "Requested judge model: {model}. Whether the tasks use a judge is checked on submission."
+msgstr "拟用判分模型 {model}。提交时才会检查题目是否需要模型判分。"
+
 #: commands/doctor.py
 msgid "Result"
 msgstr "结果"
@@ -1087,6 +1105,11 @@ msgstr "任务 {run}  {state}  完成 {finished}/{total}  {rewards}"
 #, python-brace-format
 msgid "Run {run} has already ended ({state}); nothing to cancel"
 msgstr "任务 {run} 已经结束（{state}），没有可取消的"
+
+#: commands/runs.py
+#, python-brace-format
+msgid "Run {run} was submitted but did not confirm judge {judge}. Check se eval status {run} before using its scores."
+msgstr "已提交评测 {run}，服务未确认使用指定的判分模型 {judge}。请先用 se eval status {run} 核实，再使用成绩。"
 
 #: commands/check.py
 #, python-brace-format
@@ -1137,6 +1160,11 @@ msgstr "进化项目"
 #, python-brace-format
 msgid "Scenario {name} ({id}) now uses {snapshot}"
 msgstr "进化项目 {name}（{id}）现在在用 {snapshot}"
+
+#: commands/evolve.py
+#, python-brace-format
+msgid "Scenario {scenario} did not confirm judge {judge}. No evolution run was started."
+msgstr "项目 {scenario} 的回执未确认使用指定的判分模型 {judge}，未启动进化。"
 
 #: commands/evolve.py
 msgid "Scope"
@@ -1687,10 +1715,6 @@ msgstr "用 se agent import 导入的智能体"
 #: commands/evolve.py
 msgid "an agent saved in the workspace: NAME (its latest version) or NAME@vN, e.g. support@v2 (se agent list)"
 msgstr "工作区中保存的智能体：名称（最新版）或 名称@vN，例如 support@v2（se agent list）"
-
-#: commands/runs.py
-msgid "an environment variable for the verifier script; may be given more than once"
-msgstr "校验脚本的环境变量，可写多次"
 
 #: commands/bridge.py
 msgid "an environment variable that holds a member API key of this account, so the web console and the hosted agent can use this bridge too"
@@ -2684,6 +2708,14 @@ msgstr "待检查"
 #: commands/author_review.py
 msgid "pick suggestions and submit them as comments that change the tasks"
 msgstr "选中建议并提交改题评论"
+
+#: commands/runs.py
+msgid "platform model for grading, from se models. Omit for the platform default or tasks graded by rules alone"
+msgstr "从 se models 选择平台判分模型。用默认模型或题目只按规则判分时留空"
+
+#: commands/evolve.py
+msgid "platform model from se models, fixed for the new scenario including acceptance"
+msgstr "从 se models 选择平台判分模型，新项目的进化和验收沿用这一选择"
 
 #: commands/author.py
 msgid "preview one task's text"

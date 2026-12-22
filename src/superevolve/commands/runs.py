@@ -69,7 +69,8 @@ def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentP
     run.add_argument("--ak", action="append", default=[], metavar="KEY=VALUE", help=_(
         "a driver argument. deadline_sec is the time limit per task, in seconds. On train only, trial_tool takes a JSON object "
         "naming one tool and its cap in micro-credits per trial (0 allows free calls only)"))
-    run.add_argument("--verifier-env", action="append", default=[], metavar="KEY=VALUE", help=_("an environment variable for the verifier script; may be given more than once"))
+    run.add_argument("--judge-model", metavar="PROVIDER/MODEL", help=_("platform model for grading, from se models. Omit for the platform default or tasks graded by rules alone"))
+    run.add_argument("--verifier-env", help=argparse.SUPPRESS)
     run.add_argument("--wait", action=argparse.BooleanOptionalAction, default=True, help=_("wait until the run ends (the default); --no-wait returns once it is submitted"))
     run.add_argument("--dry-run", action="store_true", help=_("check the benchmark, split and tasks and say how many trials it would make, without submitting"))
     run.set_defaults(handler=run_command)
@@ -90,19 +91,21 @@ def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentP
     files.register(actions, common)
 
 
-def pairs(values: list[str], flag: str, typed: bool) -> dict[str, Any]:
-    """KEY=VALUE pairs; with `typed`, a value that reads as JSON (a number, true) is taken as that."""
+def check_judge(catalog: models.ListModelsResponse200, choice: str) -> None:
+    if not any(model.id == choice and model.provider != "bridge" for model in catalog.models):
+        raise CliError("model_unavailable", _("--judge-model needs a platform model ID from se models"), REFUSED)
+
+
+def pairs(values: list[str], flag: str) -> dict[str, Any]:
+    """KEY=VALUE pairs; a value that reads as JSON (a number, true) is taken as that."""
     found: dict[str, Any] = {}
     for item in values:
         key, sep, value = item.partition("=")
         if not sep or not key:
             raise usage(_("{flag} {item}: write it as KEY=VALUE").format(flag=flag, item=item))
-        if typed:
-            try:
-                found[key] = json.loads(value)
-            except ValueError:
-                found[key] = value
-        else:
+        try:
+            found[key] = json.loads(value)
+        except ValueError:
             found[key] = value
     return found
 
@@ -140,8 +143,10 @@ def request_of(args: argparse.Namespace) -> dict[str, Any]:
         body["limit"] = args.limit
     if args.runtime is not None:
         body["sandbox"] = {"runtime": args.runtime}
-    if args.verifier_env:
-        body["verifier_env"] = pairs(args.verifier_env, "--verifier-env", typed=False)
+    if args.verifier_env is not None:
+        raise usage(_("--verifier-env is unsupported. To select the grading model, use --judge-model PROVIDER/MODEL"))
+    if args.judge_model is not None:
+        body["judge_model"] = args.judge_model
     if args.type == "agent":
         # With --agent and no --driver, the agent says which: a named version is for one (the
         # service runs it), an uploaded directory's files mark one (run_command).
@@ -149,7 +154,7 @@ def request_of(args: argparse.Namespace) -> dict[str, Any]:
         if args.model is not None:
             agent["model"] = args.model
         if args.ak:
-            kwargs = pairs(args.ak, "--ak", typed=True)
+            kwargs = pairs(args.ak, "--ak")
             if "web_search_max_micro_credits" in kwargs:
                 raise usage(_("use --ak trial_tool to give the tool's name and its charge cap per trial"))
             if "trial_tool" in kwargs:
@@ -238,6 +243,7 @@ def summary(run: models.EvalRun) -> list[str]:
     trials = run.trials
     lines = [_("Run {run}  {state}  finished {finished}/{total}  {rewards}").format(
         run=run.eval_run_id, state=text.state(run.state), finished=trials.finished, total=trials.total, rewards=text.rewards(run))]
+    lines.extend(text.judge_lines(run.manifest.judge_model_snapshot))
     if run.settled and isinstance(run.usage, models.EvalRunUsage):
         amounts = run.usage.to_dict()
         if "charged_credits" in amounts:
@@ -288,6 +294,8 @@ async def dry_run(context: Context, args: argparse.Namespace, body: dict[str, An
         raise usage(_("--dry-run needs --split"))
     benchmark = body["benchmark"]
     async with context.client() as client:
+        if args.judge_model is not None:
+            check_judge(await client.get("/v1/models", model=models.ListModelsResponse200), args.judge_model)
         split = await client.get("/v1/benchmarks/{name}/tasks", path={"name": benchmark["name"]}, query={"split": args.split, "version": benchmark.get("version")},
                                  model=models.ListBenchmarkTasksResponse200)
     chosen = select(list(split.tasks), args.tasks, args.limit, _("split {split}").format(split=args.split))
@@ -301,6 +309,8 @@ async def dry_run(context: Context, args: argparse.Namespace, body: dict[str, An
         named_like_directory(context, args.agent)
         lines.append(_("Agent {agent} (a local path: uploaded as a candidate when submitted)").format(agent=args.agent) if local_harness(args.agent)
                      else _("Agent {agent} (resolved by the service when submitted)").format(agent=args.agent))
+    if args.judge_model is not None:
+        lines.append(_("Requested judge model: {model}. Whether the tasks use a judge is checked on submission.").format(model=args.judge_model))
     lines.append(_("Nothing submitted (--dry-run)"))
     return Result(data={"dry_run": True, "request": body, "version": split.version, "tasks": chosen, "trials": trials}, lines=lines, brief=str(trials))
 
@@ -321,12 +331,18 @@ async def run_command(context: Context, args: argparse.Namespace) -> Result:
                     raise usage(_("this is a custom candidate; give its --entrypoint"))
                 body["agent"]["name"] = detected
         run = await client.post("/v1/eval-runs", json=body, model=models.EvalRun)
+        selected = run.manifest.judge_model_snapshot
+        if args.judge_model is not None and selected != args.judge_model:
+            raise CliError("judge_model_mismatch", _(
+                "Run {run} was submitted but did not confirm judge {judge}. Check se eval status {run} before using its scores."
+            ).format(run=run.eval_run_id, judge=args.judge_model), REFUSED,
+                extra={"eval_run_id": run.eval_run_id, "requested_judge_model": args.judge_model, "judge_model_snapshot": selected})
         submitted = ngettext("Submitted run {run} (concurrency {concurrency}, {count} attempt per task)",
                              "Submitted run {run} (concurrency {concurrency}, {count} attempts per task)", args.attempts).format(
             run=run.eval_run_id, concurrency=args.concurrency, count=args.attempts)
         if not args.wait:
             follow = _("Follow its progress: se eval status {run} --watch").format(run=run.eval_run_id)
-            return Result(data={"eval_run": run.to_dict()}, lines=[submitted, follow], brief=run.eval_run_id)
+            return Result(data={"eval_run": run.to_dict()}, lines=[submitted, *text.judge_lines(selected), follow], brief=run.eval_run_id)
         context.out.progress(submitted)
         progress_link(context, "eval_run", run.to_dict())
         if run.type_ == "agent":

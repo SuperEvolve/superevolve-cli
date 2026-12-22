@@ -5,8 +5,8 @@ import shlex
 
 import httpx
 import pytest
-
 from se_fake import FakeApi, acceptance, benchmark, dropped, error, se
+
 from superevolve.cli import build_parser
 from superevolve.commands.evolve import _continue_command
 
@@ -71,6 +71,36 @@ def test_evolve_start_creates_the_scenario_as_the_console_does_then_starts_a_run
     assert (ran.json()["scenario_created"], ran.json()["evolve_run"]["id"]) == (True, "run_1")
     bad_obj = se(["evolve", "start", "--benchmark", "bench", "--name", "客服助手", "--effort", "fast", "--objectives", "score,invalid metric", "--json"], home=tmp_path, api=api)
     assert (bad_obj.code, bad_obj.error()["code"]) == (2, "usage")
+
+
+def test_judge_is_chosen_on_creation_and_preserved_for_evolution_and_acceptance(tmp_path):
+    api = evolve_api([])
+    scenario = {**SCENARIO, "judge_model": "ark/b"}
+    api.routes.update({
+        "POST /molt/v1/scenarios": httpx.Response(201, json={"scenario": scenario}),
+        "GET /molt/v1/evolve-runs/run_1": {**RUN, "judge_model": "ark/b"},
+        "GET /molt/v1/acceptances/acc_1": acceptance("pending", 0.8, 0.7, judge_model="ark/b"),
+    })
+    create = ["evolve", "start", "--benchmark", "bench", "--name", "客服助手", "--effort", "fast", "--judge-model"]
+    assert se([*create, "bridge/x", "--json"], home=tmp_path, api=api).error()["code"] == "model_unavailable"
+    ran = se([*create, "ark/b"], home=tmp_path, api=api)
+    assert ran.code == 0, ran.err
+    body, = api.bodies("POST", "/molt/v1/scenarios")
+    assert (body["judge_model"], body["model"]) == ("ark/b", "ark/a")
+    for result in [ran, se(["evolve", "status", "run_1"], home=tmp_path, api=api), se(["evolve", "accept", "show", "acc_1"], home=tmp_path, api=api)]:
+        assert "Selected judge model: ark/b" in result.out, result.err
+    api.routes["GET /molt/v1/scenarios"] = {"scenarios": [scenario]}
+    assert se([*create, "ark/a", "--json"], home=tmp_path, api=api).error()["code"] == "scenario_exists"
+    retry = ["evolve", "start", "--scenario", "sc_1", "--effort", "fast", "--judge-model", "ark/a", "--json"]
+    assert se(retry, home=tmp_path, api=api).error()["code"] == "usage"
+    assert api.bodies("POST", "/molt/v1/evolve-runs") == [{"scenario_id": "sc_1", "effort": "fast"}]
+
+
+def test_missing_judge_receipt_stops_before_paid_evolution(tmp_path):
+    api = evolve_api([])
+    ran = se(["evolve", "start", "--benchmark", "bench", "--name", "客服助手", "--effort", "fast", "--judge-model", "ark/b", "--json"], home=tmp_path, api=api)
+    assert (ran.code, ran.error()["code"], ran.error()["scenario_id"]) == (4, "judge_model_mismatch", "sc_1")
+    assert not api.bodies("POST", "/molt/v1/evolve-runs")
 
 
 def test_training_only_project_uses_the_selected_agent_and_gateway_pool(tmp_path):

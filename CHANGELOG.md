@@ -5,6 +5,21 @@ rename or remove commands, flags, error codes, exit codes and `--json` fields; e
 listed under **Breaking** with its old and new form. A patch release (0.3.0 → 0.3.1) only fixes and
 adds, and never breaks a command line that worked.
 
+## 0.4.0
+
+### Breaking
+
+- `se eval run --verifier-env KEY=VALUE` now returns `usage` (exit 2), including in dry runs.
+  Use `--judge-model PROVIDER/MODEL` for the judge. Package other grading settings with the benchmark.
+
+### Added
+
+- Choose a platform judge from `se models` with `se eval run --judge-model` or when creating a
+  scenario with `se evolve start --judge-model`. A scenario keeps the same selection through
+  acceptance. Receipts show the selected judge. If the service accepts a request but does not
+  confirm the requested judge, `judge_model_mismatch` (exit 4) identifies the submitted evaluation
+  or the newly created scenario. In the latter case no evolution run is started.
+
 ## 0.3.1
 
 ### Added

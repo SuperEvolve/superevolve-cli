@@ -29,6 +29,8 @@ class CreateScenarioRequest:
         benchmark (str): The SuperEval benchmark the scenario evolves on
         model (str):
         activation_rule (CreateScenarioRequestActivationRule):
+        judge_model (str | Unset): A priced provider/model id from GET /v1/models. Omit to freeze the current platform
+            default.
         agent (CreateScenarioRequestAgent | Unset): The driver the harness runs on. Omit it to take the harness's own:
             the one a named Harness revision was saved for, custom with an adapter_spec, else the one its files mark
             (`agent_required` when none does).
@@ -45,6 +47,7 @@ class CreateScenarioRequest:
     benchmark: str
     model: str
     activation_rule: CreateScenarioRequestActivationRule
+    judge_model: str | Unset = UNSET
     agent: CreateScenarioRequestAgent | Unset = UNSET
     runtime: str | Unset = UNSET
     allowed_models: list[str] | Unset = UNSET
@@ -61,6 +64,8 @@ class CreateScenarioRequest:
         model = self.model
 
         activation_rule = self.activation_rule.to_dict()
+
+        judge_model = self.judge_model
 
         agent: str | Unset = UNSET
         if not isinstance(self.agent, Unset):
@@ -96,6 +101,8 @@ class CreateScenarioRequest:
                 "activation_rule": activation_rule,
             }
         )
+        if judge_model is not UNSET:
+            field_dict["judge_model"] = judge_model
         if agent is not UNSET:
             field_dict["agent"] = agent
         if runtime is not UNSET:
@@ -134,6 +141,8 @@ class CreateScenarioRequest:
             d.pop("activation_rule")
         )
 
+        judge_model = d.pop("judge_model", UNSET)
+
         _agent = d.pop("agent", UNSET)
         agent: CreateScenarioRequestAgent | Unset
         if isinstance(_agent, Unset):
@@ -168,6 +177,7 @@ class CreateScenarioRequest:
             benchmark=benchmark,
             model=model,
             activation_rule=activation_rule,
+            judge_model=judge_model,
             agent=agent,
             runtime=runtime,
             allowed_models=allowed_models,

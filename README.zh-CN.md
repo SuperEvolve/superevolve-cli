@@ -113,6 +113,8 @@ se evolve start --name first-try --benchmark my-benchmark --agent my-agent@v1 --
 
 `se benchmark init` 生成的题不需要自己的镜像：输入文件在默认运行环境里放到 `/app`，判分时通过 SuperEval 托管的判分模型提问（`[verifier.env]` 写明 `OPENAI_API_KEY`、`OPENAI_BASE_URL` 和 `JUDGE_MODEL`）。加 `--environment 引用` 时改为指定一个预置环境，写入 `environment/se-environment.json`；`se environments` 列出工作区能用的引用。
 
+题目需要模型判分时，可在 `se eval run` 或新建项目的 `se evolve start` 中加 `--judge-model 供应商/模型名`，填写 `se models` 列出的平台模型完整标识。用平台默认模型或全靠规则判分时省略这个参数。进化和验收沿用项目创建时的判分模型。评测回执中的 `eval_run.manifest.judge_model_snapshot` 记录选定的模型，部分题目可能无需调用。判分脚本从平台注入的 `JUDGE_MODEL` 读取模型名。
+
 ## 🧭 命令一览
 
 | 目标 | 命令 |

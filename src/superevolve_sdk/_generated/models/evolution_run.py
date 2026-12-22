@@ -41,6 +41,8 @@ class EvolutionRun:
             is under way.
         session_id (None | str): The hosted session it was started from (X-Session-Id); null when it was started from
             none, or on molt directly
+        judge_model (None | str | Unset): The platform judge for this evolution, including training and candidate
+            selection.
         objective (str | Unset):
         effort (None | str | Unset): The 3-tier effort preset the run was started with, or null when started without one
         config (EvolutionRunConfig | Unset): What the run was started with
@@ -58,6 +60,7 @@ class EvolutionRun:
     spent: EvolutionRunSpent
     progress: EvolutionRunProgress
     session_id: None | str
+    judge_model: None | str | Unset = UNSET
     objective: str | Unset = UNSET
     effort: None | str | Unset = UNSET
     config: EvolutionRunConfig | Unset = UNSET
@@ -85,6 +88,12 @@ class EvolutionRun:
 
         session_id: None | str
         session_id = self.session_id
+
+        judge_model: None | str | Unset
+        if isinstance(self.judge_model, Unset):
+            judge_model = UNSET
+        else:
+            judge_model = self.judge_model
 
         objective = self.objective
 
@@ -127,6 +136,8 @@ class EvolutionRun:
                 "session_id": session_id,
             }
         )
+        if judge_model is not UNSET:
+            field_dict["judge_model"] = judge_model
         if objective is not UNSET:
             field_dict["objective"] = objective
         if effort is not UNSET:
@@ -172,6 +183,15 @@ class EvolutionRun:
             return cast(None | str, data)
 
         session_id = _parse_session_id(d.pop("session_id"))
+
+        def _parse_judge_model(data: object) -> None | str | Unset:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            return cast(None | str | Unset, data)
+
+        judge_model = _parse_judge_model(d.pop("judge_model", UNSET))
 
         objective = d.pop("objective", UNSET)
 
@@ -224,6 +244,7 @@ class EvolutionRun:
             spent=spent,
             progress=progress,
             session_id=session_id,
+            judge_model=judge_model,
             objective=objective,
             effort=effort,
             config=config,

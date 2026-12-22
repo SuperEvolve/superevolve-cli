@@ -6,36 +6,52 @@ from typing import Any, Self, TypeVar
 from attrs import define as _attrs_define
 from attrs import field as _attrs_field
 
-T = TypeVar("T", bound="StartEvalRunRequestVerifierEnv")
+T = TypeVar("T", bound="JsonRpcMessage")
 
 
 @_attrs_define
-class StartEvalRunRequestVerifierEnv:
-    additional_properties: dict[str, str] = _attrs_field(init=False, factory=dict)
+class JsonRpcMessage:
+    """
+    Attributes:
+        jsonrpc (str): The JSON-RPC version, "2.0"
+    """
+
+    jsonrpc: str
+    additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
+        jsonrpc = self.jsonrpc
 
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
+        field_dict.update(
+            {
+                "jsonrpc": jsonrpc,
+            }
+        )
 
         return field_dict
 
     @classmethod
     def from_dict(cls, src_dict: Mapping[str, Any]) -> Self:
         d = dict(src_dict)
-        start_eval_run_request_verifier_env = cls()
+        jsonrpc = d.pop("jsonrpc")
 
-        start_eval_run_request_verifier_env.additional_properties = d
-        return start_eval_run_request_verifier_env
+        json_rpc_message = cls(
+            jsonrpc=jsonrpc,
+        )
+
+        json_rpc_message.additional_properties = d
+        return json_rpc_message
 
     @property
     def additional_keys(self) -> list[str]:
         return list(self.additional_properties.keys())
 
-    def __getitem__(self, key: str) -> str:
+    def __getitem__(self, key: str) -> Any:
         return self.additional_properties[key]
 
-    def __setitem__(self, key: str, value: str) -> None:
+    def __setitem__(self, key: str, value: Any) -> None:
         self.additional_properties[key] = value
 
     def __delitem__(self, key: str) -> None:
