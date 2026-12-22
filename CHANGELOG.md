@@ -5,7 +5,7 @@ rename or remove commands, flags, error codes, exit codes and `--json` fields; e
 listed under **Breaking** with its old and new form. A patch release (0.3.0 → 0.3.1) only fixes and
 adds, and never breaks a command line that worked.
 
-## Unreleased
+## 0.4.2
 
 - `se connect --site URL --workspace ID` signs in when needed, registers the local agents,
   and returns skill counts. A verified connection on the same computer can be reused.
