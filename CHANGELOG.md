@@ -5,6 +5,18 @@ rename or remove commands, flags, error codes, exit codes and `--json` fields; e
 listed under **Breaking** with its old and new form. A patch release (0.3.0 → 0.3.1) only fixes and
 adds, and never breaks a command line that worked.
 
+## 0.4.5
+
+- `se agent connect` also reports where each skill was installed from: the plugin that brings it, or the
+  GitHub repository (`owner/repo`) recorded in `~/.agents/.skill-lock.json`. Any other origin, such as a
+  path on this computer, is not sent. `se agent skills --json` lists it as `source`.
+- It sends the icon a plugin or skill declares (SVG or PNG inside its own directory, at most 64 KB), so
+  the console shows it. A service that does not take icons yet is connected to as before.
+- Opening one of your skills in the console shows its SKILL.md: the background process sends that one
+  file when you open it, to you only, and the service deletes it after ten minutes. A SKILL.md that is a
+  link to a file outside the skill's folder is not sent.
+- Connecting again after an update replaces the background process an older `se` left running.
+
 ## 0.4.4
 
 - Ship the SE entry skill and the benchmark, evaluation and evolution skills in both plugin formats.

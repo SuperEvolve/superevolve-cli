@@ -1,5 +1,6 @@
 """The agents installed on this computer and the skills each one reads, as `se agent connect` reports
-them: for every skill only its name and description (the SKILL.md frontmatter), never its body or files.
+them: for every skill only its name and description (the SKILL.md frontmatter) and where it was
+installed from, never its body or files. The icons it sends besides are read in icons.py.
 
 Where each agent is told installed and where it reads skills from, by its own documentation (checked
 2026-12-21):
@@ -33,6 +34,10 @@ Plugins bring skills too, and only enabled ones count:
   plugin `[plugins."<plugin>@<marketplace>"]` of `$CODEX_HOME/config.toml` turns on
   (developers.openai.com/codex/plugins).
 
+Where a skill was installed from is its plugin's name, or the GitHub repository (`owner/repo`) the
+skills command line recorded for its folder in `~/.agents/.skill-lock.json`
+(github.com/vercel-labs/skills). Any other origin, such as a path on this computer, is not sent.
+
 A skill is a directory holding SKILL.md; a directory without one is looked into once more (Claude
 Code keeps the skills of a claude.ai account in `skills/synced/`, Antigravity versioned skills in
 `<skill>/<version>/`). The SuperEvolve skills `se skill install` put into a directory (its
@@ -59,7 +64,13 @@ DESCRIPTION_LIMIT = 1024
 SKILL_LIMIT = 500
 # What of a SKILL.md is read: its frontmatter is at its top.
 READ_LIMIT = 64 * 1024
+# The most of a SKILL.md sent when its owner opens it, in UTF-16 units as the service counts them.
+TEXT_LIMIT = 256 * 1024
 RECORD = ".superevolve-skills.json"
+LOCK = ".agents/.skill-lock.json"
+# A GitHub repository, as the service takes it.
+REPOSITORY = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+")
+REPOSITORY_LIMIT = 141
 APPLICATIONS = Path("/Applications")
 WHICH: Callable[[str], str | None] = shutil.which
 
@@ -212,6 +223,18 @@ def _json(path: Path) -> Any:
         return None
 
 
+def repositories(home: Path) -> dict[str, str]:
+    """The GitHub repository (`owner/repo`) of each skill folder the skills command line installed."""
+    lock = _json(home / LOCK)
+    skills = lock.get("skills") if isinstance(lock, dict) else None
+    found: dict[str, str] = {}
+    for folder, entry in (skills.items() if isinstance(skills, dict) else []):
+        source = entry.get("source") if isinstance(entry, dict) and entry.get("sourceType") == "github" else None
+        if isinstance(source, str) and len(source) <= REPOSITORY_LIMIT and REPOSITORY.fullmatch(source):
+            found[folder] = source
+    return found
+
+
 def _enabled_claude_plugins(home: Path, project: Path | None) -> dict[str, bool]:
     """`enabledPlugins` of the settings, the project's over the user's."""
     enabled: dict[str, bool] = {}
@@ -226,7 +249,7 @@ def _enabled_claude_plugins(home: Path, project: Path | None) -> dict[str, bool]
     return enabled
 
 
-def _inside(root: Path, path: Path) -> bool:
+def inside(root: Path, path: Path) -> bool:
     try:
         return path.resolve().is_relative_to(root.resolve())
     except OSError:
@@ -260,7 +283,7 @@ def claude_plugin_dirs(home: Path, project: Path | None = None) -> list[tuple[Pa
             manifest = _json(root / ".claude-plugin/plugin.json")
             named = manifest.get("skills") if isinstance(manifest, dict) else None
             for entry in [named] if isinstance(named, str) else named if isinstance(named, list) else []:
-                if isinstance(entry, str) and _inside(root, root / entry):
+                if isinstance(entry, str) and inside(root, root / entry):
                     dirs.append(root / entry)
             found += [(directory, scope, plugin) for directory in dirs]
             break
@@ -304,14 +327,13 @@ def plugin_dirs(agent: Agent, home: Path, environ: Mapping[str, str], project: P
     return []
 
 
-def skills_of(agent: Agent, home: Path, project: Path | None = None, environ: Mapping[str, str] | None = None) -> list[dict[str, str]]:
-    """The skills an agent reads: the project's first (when one is given), then the home
-    directory's, then its plugins' (named `<plugin>:<skill>`); a name found again is the one found
-    first, as the agents themselves prefer it."""
+def _skills(agent: Agent, home: Path, project: Path | None, environ: Mapping[str, str] | None) -> dict[str, tuple[Path, dict[str, Any]]]:
+    """Each skill an agent reads, by name: its folder and what is reported of it."""
     places = [(project / name, "project", "") for name in agent.project_dirs] if project is not None else []
     places += [(home / name, "user", "") for name in agent.user_dirs]
     places += plugin_dirs(agent, home, environ or {}, project)
-    found: dict[str, dict[str, str]] = {}
+    installed_from = repositories(home)
+    found: dict[str, tuple[Path, dict[str, Any]]] = {}
     for directory, scope, plugin in places:
         for folder in _folders(directory):
             skill = read_skill(folder)
@@ -320,8 +342,40 @@ def skills_of(agent: Agent, home: Path, project: Path | None = None, environ: Ma
             if plugin:
                 skill["name"] = f"{plugin}:{skill['name']}"[:NAME_LIMIT]
             if skill["name"] not in found and len(found) < SKILL_LIMIT:
-                found[skill["name"]] = {**skill, "scope": scope}
-    return list(found.values())
+                entry: dict[str, Any] = {**skill, "scope": scope}
+                if plugin:
+                    entry["source"] = {"type": "plugin", "name": plugin[:NAME_LIMIT]}
+                elif scope == "user" and folder.name in installed_from:
+                    entry["source"] = {"type": "repository", "name": installed_from[folder.name]}
+                found[skill["name"]] = (folder, entry)
+    return found
+
+
+def skills_of(agent: Agent, home: Path, project: Path | None = None, environ: Mapping[str, str] | None = None) -> list[dict[str, Any]]:
+    """The skills an agent reads: the project's first (when one is given), then the home
+    directory's, then its plugins' (named `<plugin>:<skill>`); a name found again is the one found
+    first, as the agents themselves prefer it."""
+    return [entry for _folder, entry in _skills(agent, home, project, environ).values()]
+
+
+def skill_text(kind: str, name: str, home: Path, project: Path | None = None, environ: Mapping[str, str] | None = None) -> tuple[str, bool] | None:
+    """The SKILL.md of one skill an agent here reads, and whether it was cut. The service names the
+    agent and the skill; which file that is, is found here as for the report. None when there is no
+    such skill, or its SKILL.md is a link to a file outside the skill's folder."""
+    agent = next((one for one in AGENTS if one.kind == kind), None)
+    found = _skills(agent, home, project, environ).get(name) if agent else None
+    if found is None:
+        return None
+    path = found[0] / "SKILL.md"
+    if not inside(found[0], path):
+        return None
+    try:
+        with path.open("rb") as file:
+            text = file.read(TEXT_LIMIT * 4 + 1).decode("utf-8", errors="replace").replace("\0", "")
+    except OSError:
+        return None
+    units = text.encode("utf-16-le")
+    return units[:TEXT_LIMIT * 2].decode("utf-16-le", errors="ignore"), len(units) > TEXT_LIMIT * 2
 
 
 def machine_name() -> str:
