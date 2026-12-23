@@ -103,10 +103,30 @@ def bundle_requests(api):
     return [request.url.path for request in api.sent if "/bundles/" in request.url.path]
 
 
-def test_without_from_the_channels_version_is_installed_under_the_pointers_digest(tmp_path):
+def test_default_install_and_update_use_builtin_skills_offline(tmp_path):
+    home = tmp_path / "home"
+    ran = se(["skill", "install", "--json"], home=home, env={}, cwd=tmp_path)
+    assert ran.code == 0, ran.err
+    payload = ran.json()
+    expected = ["se-cli", "superevolve-benchmark", "superevolve-eval", "superevolve-evolve", "superevolve-starter-benchmark"]
+    assert payload["skills"] == expected
+    assert payload["source"].startswith("builtin se ")
+    assert len(payload["sha256"]) == 64
+    for directory in (home / ".claude" / "skills", home / ".agents" / "skills"):
+        record = json.loads((directory / ".superevolve-skills.json").read_text())
+        assert (record["channel"], record["skills"], record["sha256"]) == ("builtin", expected, payload["sha256"])
+        for name in expected:
+            assert (directory / name / "SKILL.md").is_file()
+    # update follows the recorded builtin channel offline too.
+    updated = se(["skill", "update", "--json"], home=home, env={}, cwd=tmp_path)
+    assert updated.code == 0, updated.err
+    assert (updated.json()["skills"], updated.json()["sha256"]) == (expected, payload["sha256"])
+
+
+def test_with_channel_the_channels_version_is_installed_under_the_pointers_digest(tmp_path):
     body, digest, pointer = published(tmp_path)
     api = channel_api(body, digest, pointer)
-    ran = se(["skill", "install", "--json"], home=tmp_path / "home", api=api, cwd=tmp_path)
+    ran = se(["skill", "install", "--channel", "prod", "--json"], home=tmp_path / "home", api=api, cwd=tmp_path)
     assert ran.code == 0, ran.err
     assert [request.url.path for request in api.sent] == ["/v1/packages/agent-packages/prod", f"/v1/packages/agent-packages/bundles/{digest}"]
     for directory in (tmp_path / "home" / ".claude" / "skills", tmp_path / "home" / ".agents" / "skills"):
@@ -120,7 +140,7 @@ def test_without_from_the_channels_version_is_installed_under_the_pointers_diges
 
 def test_bytes_that_are_not_the_pointers_change_nothing(tmp_path):
     body, digest, pointer = published(tmp_path)
-    ran = se(["skill", "install", "--json"], home=tmp_path / "home", api=channel_api(body, digest, pointer, served=b"swapped bytes"), cwd=tmp_path)
+    ran = se(["skill", "install", "--channel", "prod", "--json"], home=tmp_path / "home", api=channel_api(body, digest, pointer, served=b"swapped bytes"), cwd=tmp_path)
     assert (ran.code, ran.error()["code"], ran.error()["expected"]) == (6, "digest_mismatch", digest)
     assert not (tmp_path / "home" / ".claude").exists()
     nothing = FakeApi({"GET /v1/packages/agent-packages/{channel}": error(404, "channel_not_found")})

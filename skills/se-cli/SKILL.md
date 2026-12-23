@@ -5,7 +5,7 @@ description: 使用 SuperEvolve 命令行查询智能体技能、预览评测需
 按用户的语言回答。用户指定 se 路径时使用指定路径。在 Codex 中使用本技能文件向上两层的插件根目录下的 bin/se，Claude Code 使用 "${CLAUDE_PLUGIN_ROOT}/bin/se"。下文 se 和脚本的 --cli 都使用该路径。插件已包含 CLI，无需全局安装。二进制包直接执行（Windows 使用 bin/se.exe），不要安装 Python 或 uv。只有源码安装和 wheel 包首次运行由启动器准备依赖。独立安装的技能使用系统 se。
 - 本人技能用 se agent skills --output FILE，按需加 --kind KIND。空列表有效。不要重复请求或擅自扩大到工作区。
 - 需求预览和样题只运行一次 se benchmark author start --requirements @REQUEST_FILE --title TITLE --driver DRIVER --dry-run --output OUTPUT_JSON --sample-dir SAMPLE_DIR --json。按请求填写参数，自动判断语言和分组。回执已含语言和分组，无需重读。样题是本地格式示例，未创建云端作业。
-- 仅修改被测程序或提示词时重跑已有版本。上传前 se benchmark push DIR --dry-run --json，检查同题和切分冲突，避免重复建集。
+- 仅修改被测程序或提示词时重跑已有版本。上传前先跑 `se benchmark check static DIR --json` 与 `se benchmark push DIR --version VER --dry-run --json`，检查同题、格式和切分冲突，避免重复建集。
 - 单查询回归用 se eval efficiency RUN_ID --target-seconds SECONDS --json。多步骤任务按实际必需步骤分析。失败时仅查看相关子命令帮助，不要输出凭据。
 
 ## 运行和结果

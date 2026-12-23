@@ -21,7 +21,21 @@ def test_plugin_and_cli_ship_together():
         assert entry["name"] == "se"
         assert entry["source"] in ("./", {"source": "local", "path": "./"})
     assert os.access(ROOT / "bin/se", os.X_OK)
-    assert "name: se-cli" in (ROOT / "skills/se-cli/SKILL.md").read_text()
+    expected_skills = (
+        "se-cli",
+        "superevolve-benchmark",
+        "superevolve-eval",
+        "superevolve-evolve",
+        "superevolve-starter-benchmark",
+    )
+    assert sorted(p.name for p in (ROOT / "skills").iterdir() if p.is_dir()) == list(expected_skills)
+    for name in expected_skills:
+        assert f"name: {name}" in (ROOT / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
+    # The wheel/PyInstaller packaged copy must stay byte-for-byte identical to ROOT / "skills".
+    import sys
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import sync_skills
+    assert sync_skills.check(), "src/superevolve/_builtin/skills/ drifted from skills/: run python scripts/sync_skills.py"
 
 
 def test_binary_workers_and_sign_in_entries_use_the_plugin_executable(tmp_path, monkeypatch):

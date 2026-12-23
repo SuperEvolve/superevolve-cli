@@ -1,13 +1,13 @@
 """se skill install|update|sync|list|uninstall: the SuperEvolve skills (the open SKILL.md format) put
 into the skills directory of Claude Code, Codex or Cursor.
 
-The skills are not shipped with `se`. SuperEvolve publishes them as a bundle, a tar.gz under its
-SHA-256, with a channel (prod, beta) pointing at a version (GET /v1/packages/agent-packages/{channel}). A bundle holds
-`skills/<name>/SKILL.md` (and each skill's other files) and the hosted main agent's configuration
-(`hosted/`). Without `--from` the channel's version is fetched and kept only when its bytes have the
-pointer's SHA-256; `--from` installs a bundle or a directory of that shape from disk. `sync` does
-nothing when the channel still points at the version installed, which is what the session service
-runs before every turn of the hosted main agent.
+The CLI-coupled SuperEvolve skills ship inside `se` itself so the skills and CLI stay version-locked
+and `se skill install` works offline with no account or network required (`channel = "builtin"`).
+Pass `--channel prod` or `--channel beta` to fetch a published cloud bundle instead
+(`GET /v1/packages/agent-packages/{channel}`), verified against the pointer's SHA-256, or `--from`
+to install a bundle or directory from disk. `sync` always tracks a cloud channel (default `prod`)
+and does nothing when the channel still points at the version installed, which is what the session
+service runs before every turn of the hosted main agent.
 
 Each skills directory gets `.superevolve-skills.json`: where the skills came from and which ones
 `se` put there. Install and update replace only those, remove those a newer bundle no longer has,
@@ -17,6 +17,7 @@ records; uninstall removes the skills a record names, and the record."""
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -35,12 +36,15 @@ from superevolve_sdk import (
     sha256_of,
 )
 
+from .. import __version__
 from ..context import Context
 from ..errors import INTEGRITY, REFUSED, USAGE, CliError, invalid_input, usage
 from ..i18n import _, ngettext
 from ..output import Result, Table
 
 RECORD = ".superevolve-skills.json"
+BUILTIN_CHANNEL = "builtin"
+IGNORED_SKILL_NAMES = {"__pycache__", ".DS_Store"}
 # The skills directory of each tool, in the user's home and in a project.
 TARGETS = {"claude": ".claude/skills", "codex": ".agents/skills", "cursor": ".cursor/skills", "agents": ".agents/skills"}
 DEFAULT_TARGETS = ("claude", "agents")
@@ -63,6 +67,8 @@ class Bundle:
 
     def shown(self) -> str:
         """Where the bundle came from, as a person reads it; `origin` is stored and never changes with the language."""
+        if self.channel == BUILTIN_CHANNEL:
+            return _("built-in skills (se {version})").format(version=__version__)
         return _("channel {channel}").format(channel=self.channel) if self.channel else self.origin
 
 
@@ -84,10 +90,11 @@ def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentP
         if action == "sync":
             # For the hosted agent's own image only: where it reads its system prompt.
             parser.add_argument("--package-dir", metavar="DIR", help=argparse.SUPPRESS)
+            parser.add_argument("--channel", default=None, help=_("the channel (prod, beta); default prod"))
         else:
-            parser.add_argument("--from", dest="source", metavar="PATH", help=_("install from a skills bundle (tar.gz) or a directory on this computer; without it, from the channel"))
+            parser.add_argument("--from", dest="source", metavar="PATH", help=_("install from a skills bundle (tar.gz) or a directory on this computer; without it, install the skills built into se"))
             parser.add_argument("--sha256", help=_("check the SHA-256 of the tar.gz given with --from"))
-        parser.add_argument("--channel", default=None, help=_("the channel (prod, beta); default prod"))
+            parser.add_argument("--channel", default=None, help=_("install from a cloud channel (prod, beta) instead of the built-in skills shipped with se"))
 
 
 def channel_of(args: argparse.Namespace, default: str = "prod") -> str:
@@ -126,10 +133,32 @@ def _unpack(path: Path, into: Path) -> None:
         raise CliError("skills_bundle_invalid", _("cannot unpack the skills bundle {path}: {error}").format(path=path, error=error), USAGE) from error
 
 
+def builtin_bundle() -> Bundle:
+    """The CLI-coupled skills shipped directly inside this installed version of `se`."""
+    packaged = Path(__file__).resolve().parents[1] / "_builtin"
+    root = packaged if (packaged / "skills").is_dir() else Path(__file__).resolve().parents[3]
+    skills_dir = root / "skills"
+    if not skills_dir.is_dir():
+        raise CliError("skills_bundle_invalid", _("this installation of se has no built-in skills directory"), USAGE)
+    hasher = hashlib.sha256()
+    for path in sorted(skills_dir.rglob("*")):
+        if any(part in IGNORED_SKILL_NAMES for part in path.parts) or path.suffix in (".pyc", ".pyo"):
+            continue
+        if path.is_file():
+            rel = path.relative_to(skills_dir).as_posix()
+            hasher.update(rel.encode("utf-8"))
+            hasher.update(b"\0")
+            hasher.update(hashlib.sha256(path.read_bytes()).digest())
+            hasher.update(b"\n")
+    return Bundle(root, f"builtin se {__version__}", hasher.hexdigest(), BUILTIN_CHANNEL)
+
+
 async def fetch(context: Context, args: argparse.Namespace, channel: str, scratch: Path) -> Bundle:
     if args.source is None:
         if args.sha256 is not None:
             raise usage(_("--sha256 goes only with --from"))
+        if channel == BUILTIN_CHANNEL:
+            return builtin_bundle()
         return await channel_bundle(context, channel, scratch)
     path = context.path(args.source)
     if path.is_dir():
@@ -191,7 +220,7 @@ def place(directory: Path, owned: list[str], skills: dict[str, Path], bundle: Bu
         if (directory / name).exists():
             shutil.rmtree(directory / name)
     for name, source in skills.items():
-        shutil.copytree(source, directory / name)
+        shutil.copytree(source, directory / name, ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo", ".DS_Store"))
     entry = {"source": bundle.origin, "sha256": bundle.sha256, "channel": bundle.channel or channel, "skills": sorted(skills),
              "installed_at": datetime.now(UTC).isoformat(timespec="seconds")}
     (directory / RECORD).write_text(json.dumps(entry, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -225,7 +254,8 @@ async def _apply(context: Context, args: argparse.Namespace, targets: list[tuple
 
 
 async def install_command(context: Context, args: argparse.Namespace) -> Result:
-    return await _apply(context, args, targets_of(context, args), channel_of(args))
+    default_channel = BUILTIN_CHANNEL if args.source is None else "prod"
+    return await _apply(context, args, targets_of(context, args), channel_of(args, default_channel))
 
 
 async def update_command(context: Context, args: argparse.Namespace) -> Result:

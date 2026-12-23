@@ -1872,6 +1872,11 @@ msgstr "二进制文件"
 msgid "browse the public Agent Plaza, inspect an agent, and clone it into the workspace"
 msgstr "浏览公开智能体广场、查看详情并一键导入工作区"
 
+#: commands/skills.py
+#, python-brace-format
+msgid "built-in skills (se {version})"
+msgstr "内置技能（se {version}）"
+
 #: commands/tools.py
 msgid "call a tool by its name in the catalog; takes only registered tools and JSON input"
 msgstr "按目录名称调用工具，仅接收已登记的工具和 JSON 参数"
@@ -2295,8 +2300,12 @@ msgid "install an approved version into Claude Code, Codex or OpenCode, placed t
 msgstr "把已批准的版本装进 Claude Code、Codex 或 OpenCode，和评测时的放法一样"
 
 #: commands/skills.py
-msgid "install from a skills bundle (tar.gz) or a directory on this computer; without it, from the channel"
-msgstr "从本地的技能包（tar.gz）或目录装；不写就按渠道取"
+msgid "install from a cloud channel (prod, beta) instead of the built-in skills shipped with se"
+msgstr "改为从云端渠道（prod、beta）安装，而不是使用 se 内置技能"
+
+#: commands/skills.py
+msgid "install from a skills bundle (tar.gz) or a directory on this computer; without it, install the skills built into se"
+msgstr "从本机的技能压缩包（tar.gz）或目录安装；不加时默认安装 se 内置技能"
 
 #: commands/accept_install.py
 msgid "install into this project directory (project level); by default into the agent's user directory"
@@ -3852,6 +3861,10 @@ msgstr "缺少需要回答的问题或阻塞原因"
 #: commands/datasets.py
 msgid "this directory was pulled from another workspace: push it back there with --workspace; to save it here as a new benchmark, delete its .superevolve/dataset.json first"
 msgstr "这个目录拉自另一个工作区：用 --workspace 推回它拉自的工作区；要在这里另存成新评测集，先删掉它的 .superevolve/dataset.json"
+
+#: commands/skills.py
+msgid "this installation of se has no built-in skills directory"
+msgstr "当前安装的 se 缺少内置技能目录"
 
 #: commands/runs.py
 msgid "this is a custom candidate; give its --entrypoint"
