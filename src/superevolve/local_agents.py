@@ -23,6 +23,11 @@ Where each agent is told installed and where it reads skills from, by its own do
   `~/.workbuddy/skills` (`~/.workbuddy-ai/skills`), and `.workbuddy/skills` of a project. Its own
   documentation names no directory; these are what its users' guides agree on (checked 2026-12-21).
 
+- DeepSeek Harness: `$DSH_HOME` (default `~/.dsh`) or its app. Skills in `$DSH_HOME/skills` and
+  `$DSH_AGENTS_HOME/skills` (default `~/.agents/skills`), and `.dsh/skills` and `.agents/skills` of a
+  project (the README of its dsh-skill-filesystem package, 0.3.0-rc.4, checked 2026-12-23). It also
+  reads a skill that is a single `<name>.md`; those are not reported.
+
 Plugins bring skills too, and only enabled ones count:
 
 - Claude Code: `~/.claude/plugins/installed_plugins.json` names each plugin's directory; a plugin is
@@ -98,7 +103,10 @@ AGENTS: tuple[Agent, ...] = (
           (".gemini/config/skills", ".agents/skills", ".gemini/antigravity/skills"), (".agents/skills", ".agent/skills")),
     Agent("trae", "Trae", (".trae", ".trae-cn"), (), ("Trae.app", "Trae CN.app"), (".trae/skills", ".trae-cn/skills"), (".trae/skills", ".agents/skills")),
     Agent("workbuddy", "WorkBuddy", (".workbuddy", ".workbuddy-ai"), (), ("WorkBuddy.app",), (".workbuddy/skills", ".workbuddy-ai/skills"), (".workbuddy/skills",)),
+    Agent("dsh", "DeepSeek Harness", (".dsh",), (), ("DeepSeek Harness.app",), (".dsh/skills", ".agents/skills"), (".dsh/skills", ".agents/skills")),
 )
+# Kinds a service may not take yet: it refuses a whole report that names one it does not know.
+NEWER_KINDS = frozenset({"dsh"})
 LABELS = {agent.kind: agent.label for agent in AGENTS}
 
 
@@ -111,12 +119,20 @@ def installed(home: Path, environ: Mapping[str, str], which: Callable[[str], str
     found = []
     for agent in AGENTS:
         homes = [home / name for name in agent.homes]
-        if agent.kind == "codex" and environ.get("CODEX_HOME"):
-            homes.append(Path(environ["CODEX_HOME"]))
+        moved = {"codex": "CODEX_HOME", "dsh": "DSH_HOME"}.get(agent.kind)
+        if moved and environ.get(moved):
+            homes.append(Path(environ[moved]))
         if (any(path.is_dir() for path in homes) or any(which(command) for command in agent.commands)
                 or any((applications / app).is_dir() for app in agent.apps)):
             found.append(agent)
     return found
+
+
+def user_dirs(agent: Agent, home: Path, environ: Mapping[str, str]) -> list[Path]:
+    """The skills directories of the home directory an agent reads, where its variables move them."""
+    if agent.kind == "dsh":
+        return [(Path(environ[name]) if environ.get(name) else home / default) / "skills" for name, default in (("DSH_HOME", ".dsh"), ("DSH_AGENTS_HOME", ".agents"))]
+    return [home / name for name in agent.user_dirs]
 
 
 def _unquote(value: str) -> str:
@@ -330,7 +346,7 @@ def plugin_dirs(agent: Agent, home: Path, environ: Mapping[str, str], project: P
 def _skills(agent: Agent, home: Path, project: Path | None, environ: Mapping[str, str] | None) -> dict[str, tuple[Path, dict[str, Any]]]:
     """Each skill an agent reads, by name: its folder and what is reported of it."""
     places = [(project / name, "project", "") for name in agent.project_dirs] if project is not None else []
-    places += [(home / name, "user", "") for name in agent.user_dirs]
+    places += [(directory, "user", "") for directory in user_dirs(agent, home, environ or {})]
     places += plugin_dirs(agent, home, environ or {}, project)
     installed_from = repositories(home)
     found: dict[str, tuple[Path, dict[str, Any]]] = {}

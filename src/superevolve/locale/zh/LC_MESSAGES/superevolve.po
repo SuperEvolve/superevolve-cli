@@ -710,8 +710,8 @@ msgid "Failed: {checks}"
 msgstr "未通过：{checks}"
 
 #: commands/agent_connect.py
-msgid "Finds Claude Code, Codex, Cursor, Antigravity, Trae and WorkBuddy on this computer and the skills each one reads, plugins' included, reports them to the workspace and keeps them online in the background, also after a restart, so the web console shows them. Only each skill's name, description and source (its plugin or GitHub repository) and the icon it declares are sent, and its SKILL.md only when you open that skill in the console, never its other files. Connecting again replaces what runs."
-msgstr "找出这台电脑上的 Claude Code、Codex、Cursor、Antigravity、Trae 和 WorkBuddy，以及各自读取的技能（含插件里的技能），上报到工作区，并在后台保持在线，重启后也会自动重连，网页控制台就能看到它们。只发送每个技能的名字、描述、来源（所属插件或 GitHub 仓库）和自带的图标；你在控制台点开一个技能时，才发送它的 SKILL.md。不发送其他文件。再次连接会替换正在运行的那个。"
+msgid "Finds Claude Code, Codex, Cursor, Antigravity, Trae, WorkBuddy and DeepSeek Harness on this computer and the skills each one reads, plugins' included, reports them to the workspace and keeps them online in the background, also after a restart, so the web console shows them. Only each skill's name, description and source (its plugin or GitHub repository) and the icon it declares are sent, and its SKILL.md only when you open that skill in the console, never its other files. Connecting again replaces what runs."
+msgstr "找出这台电脑上的 Claude Code、Codex、Cursor、Antigravity、Trae、WorkBuddy 和 DeepSeek Harness，以及各自读取的技能（含插件里的技能），上报到工作区，并在后台保持在线，重启后也会自动重连，网页控制台就能看到它们。只发送每个技能的名字、描述、来源（所属插件或 GitHub 仓库）和自带的图标；你在控制台点开一个技能时，才发送它的 SKILL.md。不发送其他文件。再次连接会替换正在运行的那个。"
 
 #: commands/runs.py
 msgid "Finished"
@@ -884,8 +884,8 @@ msgid "New version"
 msgstr "新版本"
 
 #: commands/agent_connect.py
-msgid "No agent found on this computer: se looks for Claude Code, Codex, Cursor, Antigravity, Trae and WorkBuddy. Install one, then connect again."
-msgstr "这台电脑上没找到智能体：se 会找 Claude Code、Codex、Cursor、Antigravity、Trae 和 WorkBuddy。装好其中一个再连接。"
+msgid "No agent found on this computer: se looks for Claude Code, Codex, Cursor, Antigravity, Trae, WorkBuddy and DeepSeek Harness. Install one, then connect again."
+msgstr "这台电脑上没找到智能体：se 会找 Claude Code、Codex、Cursor、Antigravity、Trae、WorkBuddy 和 DeepSeek Harness。装好其中一个再连接。"
 
 #: commands/agent_connect.py
 msgid "No agent of yours is connected: on your own computer, run se agent connect"

@@ -5,6 +5,11 @@ rename or remove commands, flags, error codes, exit codes and `--json` fields; e
 listed under **Breaking** with its old and new form. A patch release (0.3.0 → 0.3.1) only fixes and
 adds, and never breaks a command line that worked.
 
+## 0.4.6
+
+- `se agent connect` also finds DeepSeek Harness: `~/.dsh` (or `$DSH_HOME`) or its app, with the skills in
+  `~/.dsh/skills` and `~/.agents/skills`. A service that does not take it yet still gets the other agents.
+
 ## 0.4.5
 
 - `se agent connect` also reports where each skill was installed from: the plugin that brings it, or the
