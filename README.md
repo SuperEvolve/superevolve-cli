@@ -294,9 +294,9 @@ reuses a verified online connection. Use `--no-autostart` to skip starting at si
 For an older CLI that does not recognize `connect`, upgrade first. The separate
 `se login` and `se agent connect` commands remain available.
 
-`se agent connect` finds Claude Code, Codex, Cursor, Antigravity, WorkBuddy and Trae on this computer and the
+`se agent connect` finds Claude Code, Codex, Cursor, Antigravity, WorkBuddy, Trae and DeepSeek Harness on this computer and the
 skills each one reads (`~/.claude/skills`, `~/.agents/skills`, `~/.cursor/skills`,
-`~/.gemini/config/skills`, `~/.trae/skills` and the others each agent documents), and shows them in
+`~/.gemini/config/skills`, `~/.trae/skills`, `~/.dsh/skills` and the others each agent documents), and shows them in
 the web console of your workspace. Each skill's `name` and `description` from its SKILL.md
 frontmatter, where it was installed from and the icon it declares leave the computer. Its SKILL.md is
 sent only when you open that skill in the console, to you only, and deleted from the service after ten
@@ -309,7 +309,7 @@ directories every five seconds and reports a change at once, and otherwise tells
 30 seconds that the computer is still there. The console shows a computer as offline 90 seconds
 after it was last heard from, so a laptop that sleeps simply drops out and comes back. Run
 `se agent status` to see what was last reported and `se agent disconnect` to take the computer
-offline now. WorkBuddy is not looked for yet: its documentation names no skills directory.
+offline now.
 
 ## 🔒 Privacy
 

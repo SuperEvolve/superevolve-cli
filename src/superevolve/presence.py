@@ -39,7 +39,7 @@ from . import CLIENT, __version__
 from .config import resolve
 from .errors import CliError
 from .icons import icons_digest, icons_of
-from .local_agents import report, skill_text
+from .local_agents import NEWER_KINDS, report, skill_text
 from .workers import check_pid
 
 ROUTE = "/v1/local-agents/machines/{machine_id}"
@@ -70,6 +70,19 @@ def write_status(root: Path, record: dict[str, Any]) -> None:
 def summary(body: dict[str, Any]) -> list[dict[str, Any]]:
     """What status.json says of the agents: each kind and its skills' names."""
     return [{"kind": agent["kind"], "skills": [skill["name"] for skill in agent["skills"]]} for agent in body["agents"]]
+
+
+async def send_report(client: Client, path: dict[str, str], body: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The service's answer and the report it took. A service that does not know a newer kind of agent
+    refuses the whole report, so the others are sent again without it and stay online."""
+    try:
+        return await client.put(ROUTE, path=path, json=body), body
+    except ApiError as error:
+        known = [agent for agent in body["agents"] if agent["kind"] not in NEWER_KINDS]
+        if error.status != 400 or not known or len(known) == len(body["agents"]):
+            raise
+    body = {**body, "agents": known}
+    return await client.put(ROUTE, path=path, json=body), body
 
 
 async def send_icons(client: Client, path: dict[str, str], icons: list[dict[str, str]]) -> bool:
@@ -131,7 +144,7 @@ async def keep_online(config: dict[str, Any], client: Client, notify: Callable[.
             due = clock() + LOOK_SECONDS
             continue
         try:
-            answer = await client.put(ROUTE, path=path, json=body)
+            answer, taken = await send_report(client, path, body)
         except ApiError as error:
             if error.status is not None and 400 <= error.status < 500 and not error.retryable:
                 notify("failed", error=error.code or f"http_{error.status}")
@@ -145,7 +158,7 @@ async def keep_online(config: dict[str, Any], client: Client, notify: Callable[.
             continue
         sent, sent_at, retry = found, clock(), FIRST_RETRY_SECONDS
         heartbeat = float(answer.get("heartbeat_seconds", heartbeat))
-        notify("online", agents=summary(body), reported_at=int(time.time()))
+        notify("online", agents=summary(taken), reported_at=int(time.time()))
         due = clock() + LOOK_SECONDS
 
 

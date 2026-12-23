@@ -316,6 +316,48 @@ def test_workbuddy_is_found_by_its_home_or_app_and_reads_its_own_skills_director
     assert [s["name"] for s in skills_of(workbuddy, machine)] == ["weekly-report", "deck-outline"]
 
 
+def test_deepseek_harness_is_found_by_its_home_or_app_and_reads_its_own_skills_before_the_shared_ones(machine, tmp_path):
+    (tmp_path / "Applications/DeepSeek Harness.app").mkdir(parents=True)
+    dsh = next(a for a in local_agents.AGENTS if a.kind == "dsh")
+    assert [agent.kind for agent in installed(machine, {})] == ["dsh"]
+    skill(machine / ".dsh/skills", "outline", front="name: outline\ndescription: its own")
+    skill(machine / ".dsh/skills/.system", "built-in")
+    skill(machine / ".agents/skills", "outline")
+    skill(machine / ".agents/skills", "chapter-review")
+    assert [(s["name"], s["description"]) for s in skills_of(dsh, machine)] == [("outline", "its own"), ("chapter-review", "chapter-review does one thing")]
+    moved = {"DSH_HOME": str(tmp_path / "dsh"), "DSH_AGENTS_HOME": str(tmp_path / "agents")}
+    skill(tmp_path / "dsh/skills", "moved")
+    assert [s["name"] for s in skills_of(dsh, machine, environ=moved)] == ["moved"]
+
+
+def older_service(request: httpx.Request) -> httpx.Response:
+    """A service whose list of kinds does not have `dsh` yet."""
+    if any(agent["kind"] == "dsh" for agent in json.loads(request.content)["agents"]):
+        return error(400, "invalid_request")
+    return httpx.Response(200, json={"workspace_id": WORKSPACE, "heartbeat_seconds": 30})
+
+
+def test_a_service_that_does_not_know_deepseek_harness_still_gets_the_other_agents(machine, monkeypatch):
+    started = []
+    monkeypatch.setattr(agent_connect, "spawn", lambda root, config, environ: started.append(config) or {"pid": 1, "state": "online"})
+    api = connected(machine)
+    (machine / ".dsh").mkdir()
+    api.routes["PUT /v1/local-agents/machines/{id}"] = older_service
+    result = se(["agent", "connect", "--json"], home=machine, api=api)
+    assert result.code == 0, result.err
+    assert [a["kind"] for a in result.json()["agents"]] == [a["kind"] for a in started[0]["agents"]] == ["claude-code"]
+
+    states = run_worker(machine, api, seconds=35)
+    assert states[-1][0] == "online" and [a["kind"] for a in states[-1][1]["agents"]] == ["claude-code"]
+
+
+def test_a_computer_with_only_deepseek_harness_is_told_the_services_refusal(machine):
+    (machine / ".dsh").mkdir()
+    api = FakeApi({"PUT /v1/local-agents/machines/{id}": older_service})
+    result = se(["agent", "connect", "--json"], home=machine, api=api)
+    assert result.code != 0 and result.error()["code"] == "invalid_request" and len(api.sent) == 1
+
+
 def claude_plugin(machine: Path, key: str, version: str, *, scope: str = "user", project: Path | None = None, manifest: dict | None = None) -> Path:
     plugin, marketplace = key.split("@")
     root = machine / ".claude/plugins/cache" / marketplace / plugin / version

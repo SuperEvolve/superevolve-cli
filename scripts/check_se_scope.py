@@ -43,7 +43,7 @@ def cases():
     yield "missing", [a, b], ["--kind", "trae"], []
     yield "no-agents", [], [], []
     yield "unknown-owner", [{k: v for k, v in other.items() if k != "mine"}], [], []
-    for kind in ("claude-code", "cursor", "codex", "trae", "workbuddy", "antigravity"):
+    for kind in ("claude-code", "cursor", "codex", "trae", "workbuddy", "antigravity", "dsh"):
         chosen = agent(kind, "demo", True, ("品牌:标题", "project"))
         distractor = c if kind == "codex" else a
         yield kind, [other, distractor, chosen], ["--kind", kind], [chosen]

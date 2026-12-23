@@ -29,6 +29,7 @@ from .local_agents import (
     installed,
     plugin_dirs,
     read_skill,
+    user_dirs,
 )
 
 ICON_LIMIT = 64 * 1024
@@ -119,7 +120,7 @@ def icons_of(home: Path, environ: Mapping[str, str], project: Path | None = None
                 add("plugin", plugin[:NAME_LIMIT], plugin_icon(root))
     for agent in agents:
         directories = [project / name for name in agent.project_dirs] if project is not None else []
-        for directory in [*directories, *(home / name for name in agent.user_dirs)]:
+        for directory in [*directories, *user_dirs(agent, home, environ)]:
             for folder in _folders(directory):
                 if not (folder / "agents/openai.yaml").is_file():
                     continue
