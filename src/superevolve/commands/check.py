@@ -75,7 +75,8 @@ def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentP
         parents=[common],
         help=_("run local static check, then cloud sandbox check (2x NOP + 2x Oracle stability & /tests invisibility probe)"),
     )
-    sandbox.add_argument("directory", help=_("a task directory (with task.toml), or a benchmark directory with one subdirectory per task"))
+    sandbox.add_argument("directory", nargs="?", help=_("a task directory (with task.toml), or a benchmark directory with one subdirectory per task (omit when polling --check-id)"))
+    sandbox.add_argument("--check-id", help=_("poll or resume an existing cloud sandbox check by id"))
     sandbox.add_argument("--request-id", help=_("the request id of this check; after a dropped connection, running the same command again reuses it"))
     sandbox.add_argument("--no-wait", action="store_true", help=_("return check_id immediately after submission without waiting"))
     sandbox.set_defaults(handler=check_command)
@@ -324,6 +325,36 @@ async def run_check(
 
 
 async def check_command(context: Context, args: argparse.Namespace) -> Result:
+    check_id = getattr(args, "check_id", None)
+    if check_id and args.directory:
+        raise usage(_("give either a directory or --check-id, not both"))
+    if not check_id and not args.directory:
+        raise usage(_("give a task/benchmark directory or --check-id <id>"))
+
+    no_wait = bool(getattr(args, "no_wait", False))
+    if check_id:
+        async with context.client() as client:
+            check = await client.get("/v1/checks/{check_id}", path={"check_id": check_id}, model=models.Check)
+            if not no_wait and check.state not in ("ended", "finished", "failed", "cancelled"):
+                outcome = await await_check(context, client, check.check_id, check.nop_run_id, check.oracle_run_id, None)
+            else:
+                nop_run = await client.get("/v1/eval-runs/{run_id}", path={"run_id": check.nop_run_id}, model=models.EvalRun)
+                oracle_run = (
+                    await client.get("/v1/eval-runs/{run_id}", path={"run_id": check.oracle_run_id}, model=models.EvalRun)
+                    if check.oracle_run_id is not None
+                    else None
+                )
+                outcome = Checked(nop_run, oracle_run, check)
+        failing = outcome.failing
+        verdict = outcome.table()
+        after = advice(failing) if failing else [_("All tasks passed: they are ready for evaluation runs in the cloud.")]
+        return Result(
+            data=outcome.to_dict(),
+            table=replace(verdict, notes=[*verdict.notes, *after]),
+            brief="true" if not failing else "false",
+            exit_code=FAILED if failing else 0,
+        )
+
     directory = context.path(args.directory)
     ensure_publishable(directory)
     if not directory.is_dir():

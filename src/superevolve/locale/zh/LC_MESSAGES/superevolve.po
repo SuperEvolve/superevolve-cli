@@ -1664,6 +1664,10 @@ msgstr "拉下来的目录照它的 splits.json 登记，{flags} 不起作用：
 msgid "a task directory (with task.toml), or a benchmark directory with one subdirectory per task"
 msgstr "单道题目录（含 task.toml），或每道题占一个子目录的评测集目录"
 
+#: commands/check.py
+msgid "a task directory (with task.toml), or a benchmark directory with one subdirectory per task (omit when polling --check-id)"
+msgstr "题目目录（含 task.toml）或评测集目录（每个子目录为一题；使用 --check-id 续查时可省略）"
+
 #: commands/catalog.py
 msgid "a task of the benchmark"
 msgstr "评测集中的一道题"
@@ -2783,6 +2787,10 @@ msgstr "从 se models 选择平台判分模型，新项目的进化和验收沿�
 #: commands/check.py
 msgid "poll or resume an existing cloud agent check by id"
 msgstr "按编号查询或续查已有的云端代理检查"
+
+#: commands/check.py
+msgid "poll or resume an existing cloud sandbox check by id"
+msgstr "按编号续查或等待已提交的云端沙盒检查"
 
 #: commands/author.py
 msgid "preview one task's text"

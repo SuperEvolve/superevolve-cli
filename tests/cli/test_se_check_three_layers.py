@@ -2,11 +2,9 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import httpx
-
 from se_fake import FakeApi, benchmark_dir, eval_run, se
 
 
@@ -138,11 +136,31 @@ def test_sandbox_check_no_wait_and_agent_check_submit_and_poll(tmp_path: Path) -
         "nop": eval_run("evr_nop_1", state="queued"),
         "oracle": None,
     }
-    api = FakeApi({"POST /v1/checks": httpx.Response(202, json=started)})
+    api = FakeApi({
+        "POST /v1/checks": httpx.Response(202, json=started),
+        "GET /v1/checks/chk_async_1": httpx.Response(200, json={
+            "check_id": "chk_async_1",
+            "workspace_id": "ws_1",
+            "state": "ended",
+            "oracle_min_score": 0.2,
+            "nop_run_id": "evr_nop_1",
+            "oracle_run_id": None,
+            "created_at": "2026-12-23T00:00:00Z",
+            "passed": True,
+            "tasks": [{"task_id": "task-1", "nop": 0.0, "oracle": None, "nop_scores": [0.0, 0.0], "nop_delta": 0.0, "tests_hidden": True, "solution": False, "verdict": "no_solution", "passed": True, "error": None}],
+        }),
+        "GET /v1/eval-runs/evr_nop_1": httpx.Response(200, json=eval_run("evr_nop_1", state="finished")),
+    })
     r_sbx = se(["benchmark", "check", "sandbox", str(directory), "--no-wait", "--json"], home=tmp_path, api=api)
     assert r_sbx.code == 0, r_sbx.err
     assert r_sbx.json()["check_id"] == "chk_async_1"
     assert r_sbx.json()["state"] == "running"
+
+    r_sbx_poll = se(["benchmark", "check", "sandbox", "--check-id", "chk_async_1", "--json"], home=tmp_path, api=api)
+    assert r_sbx_poll.code == 0, r_sbx_poll.err
+    assert r_sbx_poll.json()["passed"] is True
+    assert r_sbx_poll.json()["tasks"][0]["nop_scores"] == [0.0, 0.0]
+    assert r_sbx_poll.json()["tasks"][0]["tests_hidden"] is True
 
     # Agent check submit (--no-wait) + poll (--check-id)
     agent_api = FakeApi({
