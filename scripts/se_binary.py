@@ -3,10 +3,10 @@ import sys
 
 
 def main():
-    # Windows uses the local code page for pipes, including redirected --help and JSON.
+    # Windows NUL can report isatty() even when its code page cannot encode --help.
     if sys.platform == "win32":
         for stream in (sys.stdout, sys.stderr):
-            if stream is not None and not stream.isatty():
+            if stream is not None:
                 stream.reconfigure(encoding="utf-8")
     if sys.argv[1:2] == ["--se-worker-presence"]:
         from superevolve.presence import main as presence
