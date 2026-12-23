@@ -1,11 +1,11 @@
 """se connect --site URL --workspace ID signs in before connecting, or verifies and reuses the active connection.
 se agent connect|status|disconnect|skills: this computer's agents (Claude Code, Codex, Cursor,
-Antigravity, Trae, WorkBuddy) online in the workspace, with the skills each reads, so the web console
+Antigravity, Trae, WorkBuddy, DeepSeek Harness) online in the workspace, with the skills each reads, so the web console
 and the hosted agent see them. `connect` reports them once, leaves a process in the background that
 keeps them online (presence.py) and has it started again at sign-in (autostart.py); `status` reads
 what that process is doing; `disconnect` stops it, takes them offline and the sign-in entry away.
 `skills` lists what is online, with each skill's description, from anywhere the key works, the hosted
-agent's sandbox included. Only each skill's name and description leave the computer (local_agents.py)."""
+agent's sandbox included. Only each skill's name, description and source, and the icons plugins and skills declare, leave the computer (local_agents.py, icons.py)."""
 
 from __future__ import annotations
 
@@ -21,19 +21,19 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from .. import autostart
+from .. import __version__, autostart
 from ..context import Context
 from ..errors import AUTH, FAILED, UNAVAILABLE, CliError, usage
 from ..i18n import _, ngettext
 from ..local_agents import LABELS, machine_name, report
 from ..output import Result, Table
-from ..presence import LAUNCH, ROUTE, digest, summary
+from ..presence import LAUNCH, ROUTE, digest, send_report, summary
 from ..workers import check_pid, worker_command
 from .auth import login_command
 
 # The environment the background process keeps: what finding programs and reaching the service need.
 KEPT_ENVIRONMENT = {"PATH", "HOME", "TMPDIR", "TEMP", "TMP", "SYSTEMROOT", "SSL_CERT_FILE", "SSL_CERT_DIR",
-                    "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "CODEX_HOME"}
+                    "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "CODEX_HOME", "DSH_HOME", "DSH_AGENTS_HOME"}
 
 
 def register_site(sub: argparse._SubParsersAction, common: argparse.ArgumentParser) -> None:
@@ -60,9 +60,9 @@ async def site_connect(context: Context, args: argparse.Namespace) -> Result:
 
 def register(sub: argparse._SubParsersAction, common: argparse.ArgumentParser) -> None:
     connect = sub.add_parser("connect", parents=[common], help=_("connect the agents on this computer to the workspace, with their skills, and keep them online in the background"),
-                             description=_("Finds Claude Code, Codex, Cursor, Antigravity, Trae and WorkBuddy on this computer and the skills each one reads, "
+                             description=_("Finds Claude Code, Codex, Cursor, Antigravity, Trae, WorkBuddy and DeepSeek Harness on this computer and the skills each one reads, "
                                            "plugins' included, reports them to the workspace and keeps them online in the background, also after a restart, "
-                                           "so the web console shows them. Only each skill's name and description are sent, never its files. A verified connection can be reused in the same workspace."))
+                                           "so the web console shows them. Only each skill's name, description and source (its plugin or GitHub repository) and the icon it declares are sent, and its SKILL.md only when you open that skill in the console, never its other files. Connecting again replaces what runs."))
     connect.add_argument("--project", action="store_true", help=_("also report the skills of the project in the current directory (.claude/skills and so on)"))
     connect.add_argument("--name", help=_("the name the console shows for this computer; defaults to its host name"))
     connect.add_argument("--no-autostart", action="store_true", help=_("do not start keeping them online again when you sign in to this computer"))
@@ -144,7 +144,8 @@ async def connect_command(context: Context, args: argparse.Namespace) -> Result:
     config_mtime = settings.path.stat().st_mtime_ns if from_file else None
     if workspace and from_file and settings.console and not args.name and not args.project:
         status = read_status(_root(context))
-        if (status and status.get("config_mtime") == config_mtime
+        # A process an older se left running is replaced: it reports only what that version knew of.
+        if (status and status.get("version") == __version__ and status.get("config_mtime") == config_mtime
                 and status.get("state") == "online" and status.get("workspace_id") == workspace
                 and status.get("api") == settings.api and not status.get("project")
                 and status.get("site") == settings.console and status.get("machine_id")
@@ -165,17 +166,17 @@ async def connect_command(context: Context, args: argparse.Namespace) -> Result:
     body = report(context.home, environ, name, project)
     if not body["agents"]:
         return Result(data={"agents": []}, exit_code=FAILED, brief="0", lines=[
-            _("No agent found on this computer: se looks for Claude Code, Codex, Cursor, Antigravity, Trae and WorkBuddy. Install one, then connect again.")])
+            _("No agent found on this computer: se looks for Claude Code, Codex, Cursor, Antigravity, Trae, WorkBuddy and DeepSeek Harness. Install one, then connect again.")])
     machine_id = _machine_id(root)
     async with context.client() as client:
-        answer = await client.put(ROUTE, path={"machine_id": machine_id}, json=body)
+        answer, taken = await send_report(client, {"machine_id": machine_id}, body)
     if (answer.get("workspace_id") != context.environ.get("SE_WORKSPACE_ID", answer.get("workspace_id"))
             or answer.get("machine_id", machine_id) != machine_id):
         raise CliError("invalid_response", _("The connection receipt does not match this workspace or computer."), UNAVAILABLE)
     await _stop(root)
     config = {
         "site": settings.console, "config_mtime": config_mtime, "directory": str(root), "home": str(context.home), "project": str(project) if project else None, "name": name, "machine_id": machine_id,
-        "workspace_id": answer["workspace_id"], "heartbeat_seconds": answer["heartbeat_seconds"], "digest": digest(body), "agents": summary(body),
+        "workspace_id": answer["workspace_id"], "heartbeat_seconds": answer["heartbeat_seconds"], "digest": digest(body), "agents": summary(taken),
         "api": settings.api, "services": settings.services, "key": settings.key,
     }
     status = await asyncio.to_thread(spawn, root, config, environ)
@@ -192,7 +193,7 @@ async def connect_command(context: Context, args: argparse.Namespace) -> Result:
         kept = {key: value for key, value in os.environ.items() if key.upper() in KEPT_ENVIRONMENT}
         autostart.install(context.home, root, {**kept, **environ})
         started_at_sign_in = True
-    return _receipt({**config, "pid": status["pid"]}, body["agents"], started_at_sign_in, note)
+    return _receipt({**config, "pid": status["pid"]}, taken["agents"], started_at_sign_in, note)
 
 
 def _receipt(status: dict[str, Any], rows: list[dict[str, Any]], started_at_sign_in: bool, note: str | None = None, *, reused: bool = False) -> Result:
@@ -204,7 +205,7 @@ def _receipt(status: dict[str, Any], rows: list[dict[str, Any]], started_at_sign
     return Result(data=data, brief=str(count), lines=[line for line in [
         ngettext("Connected {count} agent of {name} to workspace {workspace}: {agents}", "Connected {count} agents of {name} to workspace {workspace}: {agents}", count)
         .format(count=count, name=name, workspace=status["workspace_id"], agents=_agents_text(agents)),
-        _("Only each skill's name and description were sent. se keeps them online in the background and reports a changed skill within seconds; "
+        _("Only each skill's name, description and source (its plugin or GitHub repository) and the icon it declares are sent, and its SKILL.md only when you open that skill in the console. se keeps them online in the background and reports a changed skill within seconds; "
           "run se agent disconnect to stop."),
         _("It starts again when you sign in to this computer.") if started_at_sign_in else note,
     ] if line])

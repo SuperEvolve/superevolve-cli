@@ -4,6 +4,8 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from plugin_files import copy_skills
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -17,9 +19,10 @@ def main():
     dest.mkdir(parents=True)
     for name in ("plugin.json", "LICENSE", "NOTICE"):
         shutil.copy2(ROOT / name, dest / name)
-    for name in (".codex-plugin", ".claude-plugin", "bin", "skills"):
+    for name in (".codex-plugin", ".claude-plugin", "bin"):
         shutil.copytree(ROOT / name, dest / name, ignore=shutil.ignore_patterns(
             "marketplace.json", "__pycache__", "*.pyc", ".DS_Store"))
+    copy_skills(ROOT, dest)
     subprocess.run(["uv", "build", "--wheel", "--out-dir", str(dest / "dist")], cwd=ROOT, check=True)
     shutil.make_archive(str(dest), "zip", dest.parent, dest.name)
 

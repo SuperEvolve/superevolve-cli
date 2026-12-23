@@ -3,6 +3,11 @@ import sys
 
 
 def main():
+    # Windows NUL can report isatty() even when its code page cannot encode --help.
+    if sys.platform == "win32":
+        for stream in (sys.stdout, sys.stderr):
+            if stream is not None:
+                stream.reconfigure(encoding="utf-8")
     if sys.argv[1:2] == ["--se-worker-presence"]:
         from superevolve.presence import main as presence
         return presence(sys.argv[2:])

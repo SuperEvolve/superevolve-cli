@@ -1,6 +1,6 @@
 ---
 name: superevolve-eval
-description: Run standalone `test` split evaluation, a quick `train --limit` smoke check, or a local-model evaluation (`se bridge list` and `--model bridge/<id>`) on a SuperEvolve benchmark with `se eval run --no-wait`, inspect status with `se eval status`, and diagnose failures via `se eval trials` and `se eval artifacts`. Use when the user wants to score an agent/model on `test`, run a smoke check before evolution, or evaluate their own local model (独立测分, 终测跑分, 冒烟测试, smoke eval, 测本地模型, 本地模型接入评测).
+description: 用已有评测集测试模型或智能体，查看进度、诊断失败、分析耗时和覆盖范围。支持独立评测、试跑和接入本地模型。
 ---
 
 # 评测平台模型或用户自带的模型
@@ -19,6 +19,8 @@ SuperEvolve 的闭环是：出题 → 评测 → 进化 → 验收。`train` 上
 已有评测编号时直接用 `se eval status <评测编号> --json`，只取完成任务所需的字段，不重复发起。
 
 在 Codex 本地使用时用 `SE_CLIENT=codex` 调用 se。拿到编号就用同一次返回的 `console_url` 在 Codex 侧边栏内置浏览器打开网站评测详情，复用已有标签。轮询不重复打开。没有内置浏览器时，给出「查看评测结果」链接并提示在 Codex 侧边栏浏览器打开，不声称已经打开，不唤起系统浏览器。只有 `console_path` 时说明需配置 `SE_CONSOLE`，不猜域名。
+
+命令使用当前 SE 插件提供的 `se`。独立唤起本技能时，若终端没有对应命令，见 [入口技能的路径规则](../se-cli/SKILL.md)。
 
 ## 什么时候问用户
 
@@ -93,8 +95,8 @@ SuperEvolve 的闭环是：出题 → 评测 → 进化 → 验收。`train` 上
 
 用户平时的助手可以使用任意模型。评测仍在云端运行指定版本的 OpenCode 和选定的配置。只有作答请求会把题目及作答上下文发给用户选定的模型。开始前说明这个范围和费用。自带推理不收平台费，供应商可能另行计费。沙盒、平台判分和进化分析按实际用量计费。
 
-1. 在当前工作区执行 `se bridge list --json`，用 `models[].id` 匹配用户指定的模型。已有连接就复用，不能换成平台默认模型。连接只在用户提供模型的电脑上启动和停止，小火花不能在云端沙盒替用户启动。
-2. 没有连接时，让用户在那台电脑登录 se。网页和小火花需要同一账户、同一工作区的成员身份，用户在「设置 → 密钥与权限」自行取得成员密钥并在本机设置环境变量。以下为本机 Ollama 的例子，替换成实际工作区和型号。通过 CLI 直接提交且无需共享给网页时，省略成员密钥选项。
+1. 在当前工作区执行 `se bridge list --json`，用 `models[].id` 匹配用户指定的模型。已有连接就复用，不能换成平台默认模型。连接只在用户提供模型的电脑上启动和停止，云端会话不可代替用户在本地启动。
+2. 没有连接时，让用户在那台电脑登录 se。网页和托管会话需要同一账户、同一工作区的成员身份，用户在「设置 → 密钥与权限」自行取得成员密钥并在本机设置环境变量。以下为本机 Ollama 的例子，替换成实际工作区和型号。通过 CLI 直接提交且无需共享给网页时，省略成员密钥选项。
 
    ```bash
    se bridge start --workspace <工作区ID> --model qwen:8b --base-url http://127.0.0.1:11434/v1 --member-key-env SE_MEMBER_KEY
@@ -107,11 +109,15 @@ SuperEvolve 的闭环是：出题 → 评测 → 进化 → 验收。`train` 上
    se eval run <评测集>@<版本> --split train --driver opencode --model bridge/qwen:8b --agent <智能体名@vN> --no-wait --json
    ```
 
-4. 小火花在原会话发起，沿用任务结果回传。断线失败没有有效成绩，不能记成零分。重新连接不会重放失败的请求。连接可继续用于下一次评测或进化试跑，不能用于留出验证和正式验收。全部用完后，用户在本机用 `se bridge status` 查看，用 `se bridge stop --model qwen:8b` 退出。
+4. 托管任务在原会话发起，沿用任务结果回传。断线失败没有有效成绩，不能记成零分。重新连接不会重放失败的请求。连接可继续用于下一次评测或进化试跑，不能用于留出验证和正式验收。全部用完后，用户在本机用 `se bridge status` 查看，用 `se bridge stop --model qwen:8b` 退出。
 
 ## 取消
 
 用户要停时立刻运行 `se eval cancel <任务编号> --json`。取消前已经用掉的照常计费。
+
+## 复核效率和覆盖范围
+
+有运行编号时，用 `se eval efficiency RUN_ID --target-seconds SECONDS --json` 查看执行效率。按事先约定的业务能力编写题号清单，使用 `se eval coverage RUN_ID --plan FILE --json`，区分正确率、已覆盖和未验证的能力。
 
 ## 出错时
 

@@ -8,6 +8,12 @@ network simply misses a beat and comes back with the next one, nothing has to no
 the report is the same request whether something changed or not, and the service keeps no
 per-connection state, so any of its instances answers.
 
+The icons the plugins and skills declare (icons.py) go in a request of their own, once at the start and
+again only when one changes. A service that does not take them leaves the rest as it is.
+
+A skill's text stays here until its owner opens the skill in the console. The process asks every few
+seconds which skills are asked for, by agent and name, and answers each with its SKILL.md.
+
 What it is doing is in status.json beside it; it stops when the file `stop` appears there. The key
 reaches it once, on its standard input, and never its command line or the environment.
 
@@ -29,16 +35,24 @@ from typing import Any
 
 from superevolve_sdk import ApiConnectionError, ApiError, Client
 
-from . import CLIENT
+from . import CLIENT, __version__
 from .config import resolve
 from .errors import CliError
-from .local_agents import report
+from .icons import icons_digest, icons_of
+from .local_agents import NEWER_KINDS, report, skill_text
 from .workers import check_pid
 
 ROUTE = "/v1/local-agents/machines/{machine_id}"
+ICONS_ROUTE = ROUTE + "/icons"
+READS_ROUTE = ROUTE + "/skill-reads"
 LAUNCH = "launch.json"
 # How often the skills directories are looked at again: a new skill shows in the console within this.
 LOOK_SECONDS = 5.0
+# How often it asks which skills are opened in the console: somebody is waiting for the text.
+READ_SECONDS = 3.0
+# Asking again after the service did not answer, or does not have this yet.
+READ_RETRY_SECONDS = 30.0
+READ_ABSENT_SECONDS = 600.0
 # Waiting to try again after the service did not answer: doubling up to the heartbeat.
 FIRST_RETRY_SECONDS = 5.0
 
@@ -58,6 +72,50 @@ def summary(body: dict[str, Any]) -> list[dict[str, Any]]:
     return [{"kind": agent["kind"], "skills": [skill["name"] for skill in agent["skills"]]} for agent in body["agents"]]
 
 
+async def send_report(client: Client, path: dict[str, str], body: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The service's answer and the report it took. A service that does not know a newer kind of agent
+    refuses the whole report, so the others are sent again without it and stay online."""
+    try:
+        return await client.put(ROUTE, path=path, json=body), body
+    except ApiError as error:
+        known = [agent for agent in body["agents"] if agent["kind"] not in NEWER_KINDS]
+        if error.status != 400 or not known or len(known) == len(body["agents"]):
+            raise
+    body = {**body, "agents": known}
+    return await client.put(ROUTE, path=path, json=body), body
+
+
+async def send_icons(client: Client, path: dict[str, str], icons: list[dict[str, str]]) -> bool:
+    """Whether the service has answered for these icons: taken, or refused in a way that sending
+    them again would not change. Never a reason to stop or to say the computer is offline."""
+    try:
+        await client.put(ICONS_ROUTE, path=path, json={"icons": icons})
+    except ApiError as error:
+        return not error.retryable and error.status is not None and 400 <= error.status < 500
+    except ApiConnectionError:
+        return False
+    return True
+
+
+async def answer_reads(client: Client, path: dict[str, str], home: Path, project: Path | None) -> float:
+    """Answers the skills asked for; the seconds until asking again. Like the icons, never a reason to
+    stop or to say the computer is offline: the report is what tells that."""
+    try:
+        reads = (await client.get(READS_ROUTE, path=path))["reads"]
+    except ApiError as error:
+        return READ_ABSENT_SECONDS if error.status == 404 else READ_RETRY_SECONDS
+    except (ApiConnectionError, KeyError, TypeError):
+        return READ_RETRY_SECONDS
+    for read in reads:
+        found = skill_text(str(read.get("kind")), str(read.get("name")), home, project, os.environ)
+        body = {"state": "unavailable"} if found is None else {"state": "ready", "text": found[0], "truncated": found[1]}
+        try:
+            await client.put(READS_ROUTE + "/{read_id}", path={**path, "read_id": read["id"]}, json=body)
+        except (ApiError, ApiConnectionError):  # asked again or past its time; what still waits is listed next time
+            continue
+    return READ_SECONDS
+
+
 async def keep_online(config: dict[str, Any], client: Client, notify: Callable[..., None], stopped: Callable[[], bool],
                       sleep: Callable[[float], Awaitable[None]] = asyncio.sleep, clock: Callable[[], float] = time.monotonic) -> None:
     """Reports until `stopped()`; returns early only when the service refuses the computer for good
@@ -68,17 +126,25 @@ async def keep_online(config: dict[str, Any], client: Client, notify: Callable[.
     heartbeat = float(config["heartbeat_seconds"])
     sent, sent_at, retry = config["digest"], clock(), FIRST_RETRY_SECONDS
     due = clock() + LOOK_SECONDS
+    icons_sent = icons_digest([])
+    read_due = clock() + READ_SECONDS
     while not stopped():
+        if clock() >= read_due:
+            wait = await answer_reads(client, path, home, project)
+            read_due = clock() + wait
         if clock() < due:
             await sleep(0.25)
             continue
+        icons = icons_of(home, os.environ, project)
+        if (icons_found := icons_digest(icons)) != icons_sent and await send_icons(client, path, icons):
+            icons_sent = icons_found
         body = report(home, os.environ, config["name"], project)
         found = digest(body)
         if found == sent and clock() - sent_at < heartbeat:
             due = clock() + LOOK_SECONDS
             continue
         try:
-            answer = await client.put(ROUTE, path=path, json=body)
+            answer, taken = await send_report(client, path, body)
         except ApiError as error:
             if error.status is not None and 400 <= error.status < 500 and not error.retryable:
                 notify("failed", error=error.code or f"http_{error.status}")
@@ -92,13 +158,14 @@ async def keep_online(config: dict[str, Any], client: Client, notify: Callable[.
             continue
         sent, sent_at, retry = found, clock(), FIRST_RETRY_SECONDS
         heartbeat = float(answer.get("heartbeat_seconds", heartbeat))
-        notify("online", agents=summary(body), reported_at=int(time.time()))
+        notify("online", agents=summary(taken), reported_at=int(time.time()))
         due = clock() + LOOK_SECONDS
 
 
 async def worker(config: dict[str, Any]) -> None:
     root = Path(config.pop("directory"))
     record: dict[str, Any] = {key: config[key] for key in ("machine_id", "name", "workspace_id", "project", "api")}
+    record["version"] = __version__
     record["site"] = config.get("site")
     record["config_mtime"] = config.get("config_mtime")
     record.update(pid=os.getpid(), state="online", agents=config.pop("agents"), reported_at=int(time.time()))

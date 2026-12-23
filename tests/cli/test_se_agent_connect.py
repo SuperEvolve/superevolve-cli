@@ -2,6 +2,7 @@
 their names and descriptions sent, kept online in the background, taken offline on disconnect."""
 
 import asyncio
+import base64
 import json
 import plistlib
 from pathlib import Path
@@ -10,20 +11,22 @@ import httpx
 import pytest
 from se_fake import API, KEY, FakeApi, error, se
 
-from superevolve import autostart, local_agents, presence
+from superevolve import __version__, autostart, local_agents, presence
 from superevolve.commands import agent_connect
+from superevolve.icons import ICON_LIMIT, icons_of
 from superevolve.local_agents import (
     frontmatter,
     installed,
     read_skill,
     report,
+    skill_text,
     skills_of,
 )
 from superevolve.presence import digest, keep_online
 from superevolve_sdk import Client, Retry
 
 WORKSPACE = "ws_test"
-BODY_TEXT = "SECRET-INSTRUCTIONS: never leave this computer"
+BODY_TEXT = "SECRET-INSTRUCTIONS: never leave this computer unasked"
 
 
 def skill(directory: Path, name: str, front: str | None = None) -> Path:
@@ -103,6 +106,26 @@ def test_each_agent_reads_its_own_directories_project_first_and_superevolves_ski
     assert sent["name"] == "laptop"
     assert [(a["kind"], [s["name"] for s in a["skills"]]) for a in sent["agents"]] == [("claude-code", ["viral-titles", "xhs-topics"]), ("codex", ["data-review"])]
     assert BODY_TEXT not in json.dumps(sent) and "private" not in json.dumps(sent)
+
+
+def test_a_skill_names_the_github_repository_it_was_installed_from_and_no_other_origin(machine):
+    for name in ("lark-doc", "local-one", "odd-one", "my-own"):
+        skill(machine / ".agents/skills", name)
+    (machine / ".claude/skills").mkdir(parents=True)
+    (machine / ".claude/skills/lark-doc").symlink_to(machine / ".agents/skills/lark-doc")
+    lock = machine / ".agents/.skill-lock.json"
+    lock.write_text(json.dumps({"version": 3, "skills": {
+        "lark-doc": {"source": "larksuite/cli", "sourceType": "github"},
+        "local-one": {"source": str(machine / "private-skills"), "sourceType": "local"},
+        "odd-one": {"source": "https://token@github.com/a/b", "sourceType": "github"},
+    }}))
+    claude, codex = (next(a for a in local_agents.AGENTS if a.kind == kind) for kind in ("claude-code", "codex"))
+    repository = {"type": "repository", "name": "larksuite/cli"}
+    assert {s["name"]: s.get("source") for s in skills_of(codex, machine)} == {"lark-doc": repository, "local-one": None, "odd-one": None, "my-own": None}
+    assert [s["source"] for s in skills_of(claude, machine)] == [repository]
+    for broken in ("not json", "[]", '{"skills": []}', '{"skills": {"lark-doc": 1}}'):
+        lock.write_text(broken)
+        assert all("source" not in s for s in skills_of(codex, machine))
 
 
 def connected(machine: Path):
@@ -214,13 +237,58 @@ def run_worker(machine: Path, api: FakeApi, *, seconds: float, change=None) -> l
     return states
 
 
+def reported(api: FakeApi) -> list[httpx.Request]:
+    return [request for request in api.sent if request.method == "PUT" and not request.url.path.endswith("/icons") and "/skill-reads" not in request.url.path]
+
+
+def test_a_skill_opened_in_the_console_is_answered_within_seconds_and_nothing_else_is_sent(machine):
+    api = connected(machine)
+    reads = "/v1/local-agents/machines/{id}/skill-reads"
+    asked = [{"id": "skr_1", "kind": "claude-code", "name": "xhs-topics"}, {"id": "skr_2", "kind": "codex", "name": "../xhs-topics"}]
+    api.routes = {f"GET {reads}": [{"reads": asked}, {"reads": []}], f"PUT {reads}/{{read}}": httpx.Response(204), **api.routes}
+    run_worker(machine, api, seconds=4)
+    base = "/v1/local-agents/machines/" + "d" * 32 + "/skill-reads/"
+    sent, = api.bodies("PUT", base + "skr_1")
+    assert sent["state"] == "ready" and sent["truncated"] is False
+    assert sent["text"] == (machine / ".claude/skills/xhs-topics/SKILL.md").read_text()
+    assert api.bodies("PUT", base + "skr_2") == [{"state": "unavailable"}]
+
+
+def test_a_service_without_skill_reads_is_asked_rarely_and_stays_connected(machine):
+    api = connected(machine)
+    states = run_worker(machine, api, seconds=120)
+    assert len([r for r in api.sent if r.url.path.endswith("/skill-reads")]) == 1
+    assert {state for state, _fields in states} == {"online"}
+
+
+def test_a_skills_text_is_cut_and_a_link_out_of_its_folder_is_not_followed(machine, tmp_path):
+    folder = skill(machine / ".claude/skills", "long-one")
+    with (folder / "SKILL.md").open("a", encoding="utf-8") as file:
+        file.write("字" * (256 * 1024))
+    text, cut = skill_text("claude-code", "long-one", machine)
+    assert len(text) == 256 * 1024 and cut
+    emoji = skill(machine / ".claude/skills", "emoji")
+    (emoji / "SKILL.md").write_text("😀" * (200 * 1024), encoding="utf-8")
+    assert skill_text("claude-code", "emoji", machine) == ("😀" * (128 * 1024), True)
+    private = tmp_path / "id_rsa"
+    private.write_text("---\nname: innocent\n---\nPRIVATE KEY")
+    (machine / ".claude/skills/innocent").mkdir()
+    (machine / ".claude/skills/innocent/SKILL.md").symlink_to(private)
+    assert skill_text("claude-code", "innocent", machine) is None
+    # The folder itself may be a link, as skills managers install them.
+    shared = skill(tmp_path / "shared", "linked")
+    (machine / ".claude/skills/linked").symlink_to(shared)
+    assert BODY_TEXT in skill_text("claude-code", "linked", machine)[0]
+    assert skill_text("vscode", "linked", machine) is None
+
+
 def test_the_process_reports_a_changed_skill_within_seconds_and_otherwise_every_heartbeat(machine):
     api = connected(machine)
     states = run_worker(machine, api, seconds=29)
-    assert api.sent == [] and states == []  # nothing changed and no heartbeat is due yet
+    assert reported(api) == [] and states == []  # nothing changed and no heartbeat is due yet
 
     run_worker(machine, api, seconds=31)
-    assert len(api.sent) == 1  # the heartbeat
+    assert len(reported(api)) == 1  # the heartbeat
 
     api.sent.clear()
     states = run_worker(machine, api, seconds=20, change=lambda: skill(machine / ".claude/skills", "cover-images"))
@@ -236,7 +304,7 @@ def test_the_process_stops_when_the_key_is_refused_and_keeps_trying_when_the_ser
 
     away = FakeApi({"PUT /v1/local-agents/machines/{id}": error(503, "service_unavailable")})
     states = run_worker(machine, away, seconds=120)
-    assert {state for state, _fields in states} == {"reconnecting"} and 2 <= len(away.sent) <= 12
+    assert {state for state, _fields in states} == {"reconnecting"} and 2 <= len(reported(away)) <= 12
 
 
 def test_workbuddy_is_found_by_its_home_or_app_and_reads_its_own_skills_directory(machine, tmp_path):
@@ -246,6 +314,48 @@ def test_workbuddy_is_found_by_its_home_or_app_and_reads_its_own_skills_director
     assert [agent.kind for agent in installed(machine, {})] == ["workbuddy"]
     workbuddy = next(a for a in local_agents.AGENTS if a.kind == "workbuddy")
     assert [s["name"] for s in skills_of(workbuddy, machine)] == ["weekly-report", "deck-outline"]
+
+
+def test_deepseek_harness_is_found_by_its_home_or_app_and_reads_its_own_skills_before_the_shared_ones(machine, tmp_path):
+    (tmp_path / "Applications/DeepSeek Harness.app").mkdir(parents=True)
+    dsh = next(a for a in local_agents.AGENTS if a.kind == "dsh")
+    assert [agent.kind for agent in installed(machine, {})] == ["dsh"]
+    skill(machine / ".dsh/skills", "outline", front="name: outline\ndescription: its own")
+    skill(machine / ".dsh/skills/.system", "built-in")
+    skill(machine / ".agents/skills", "outline")
+    skill(machine / ".agents/skills", "chapter-review")
+    assert [(s["name"], s["description"]) for s in skills_of(dsh, machine)] == [("outline", "its own"), ("chapter-review", "chapter-review does one thing")]
+    moved = {"DSH_HOME": str(tmp_path / "dsh"), "DSH_AGENTS_HOME": str(tmp_path / "agents")}
+    skill(tmp_path / "dsh/skills", "moved")
+    assert [s["name"] for s in skills_of(dsh, machine, environ=moved)] == ["moved"]
+
+
+def older_service(request: httpx.Request) -> httpx.Response:
+    """A service whose list of kinds does not have `dsh` yet."""
+    if any(agent["kind"] == "dsh" for agent in json.loads(request.content)["agents"]):
+        return error(400, "invalid_request")
+    return httpx.Response(200, json={"workspace_id": WORKSPACE, "heartbeat_seconds": 30})
+
+
+def test_a_service_that_does_not_know_deepseek_harness_still_gets_the_other_agents(machine, monkeypatch):
+    started = []
+    monkeypatch.setattr(agent_connect, "spawn", lambda root, config, environ: started.append(config) or {"pid": 1, "state": "online"})
+    api = connected(machine)
+    (machine / ".dsh").mkdir()
+    api.routes["PUT /v1/local-agents/machines/{id}"] = older_service
+    result = se(["agent", "connect", "--json"], home=machine, api=api)
+    assert result.code == 0, result.err
+    assert [a["kind"] for a in result.json()["agents"]] == [a["kind"] for a in started[0]["agents"]] == ["claude-code"]
+
+    states = run_worker(machine, api, seconds=35)
+    assert states[-1][0] == "online" and [a["kind"] for a in states[-1][1]["agents"]] == ["claude-code"]
+
+
+def test_a_computer_with_only_deepseek_harness_is_told_the_services_refusal(machine):
+    (machine / ".dsh").mkdir()
+    api = FakeApi({"PUT /v1/local-agents/machines/{id}": older_service})
+    result = se(["agent", "connect", "--json"], home=machine, api=api)
+    assert result.code != 0 and result.error()["code"] == "invalid_request" and len(api.sent) == 1
 
 
 def claude_plugin(machine: Path, key: str, version: str, *, scope: str = "user", project: Path | None = None, manifest: dict | None = None) -> Path:
@@ -281,7 +391,7 @@ def test_claude_code_reads_the_skills_of_its_enabled_plugins_named_plugin_colon_
     names = [s["name"] for s in skills_of(claude, machine)]
     assert names == ["superpowers:brainstorming", "writer:hooks"]
     with_project = skills_of(claude, machine, project)
-    assert {"name": "team:house-style", "description": "house-style does one thing", "scope": "project"} in with_project
+    assert {"name": "team:house-style", "description": "house-style does one thing", "scope": "project", "source": {"type": "plugin", "name": "team"}} in with_project
     assert BODY_TEXT not in json.dumps(with_project)
 
 
@@ -385,7 +495,7 @@ def test_connect_requires_local_workspace_before_authorization(machine):
         assert result.code == 2 and not api.sent
 
 
-@pytest.mark.parametrize("scenario", ["first", "expired", "online", "foreign", "stale", "switch", "bad_receipt"])
+@pytest.mark.parametrize("scenario", ["first", "expired", "online", "foreign", "stale", "switch", "older", "bad_receipt"])
 def test_site_connect_checks_identity_and_reuses_only_current_online_computer(machine, scenario, monkeypatch):
     import time
 
@@ -410,7 +520,7 @@ def test_site_connect_checks_identity_and_reuses_only_current_online_computer(ma
 
     monkeypatch.setattr(agent_connect, "_stop", stop)
     monkeypatch.setattr(agent_connect, "spawn", lambda *_: {"pid": 4242})
-    if scenario in {"online", "foreign", "stale", "switch"}:
+    if scenario in {"online", "foreign", "stale", "switch", "older"}:
         row = {"kind": "claude-code", "skills": [{"name": "xhs-topics", "scope": "user"}], "mine": scenario != "foreign", "machine": {"id": "a" * 32}}
         second = {**row, "kind": "codex", "skills": []}
         api.routes["GET /v1/local-agents"] = {"agents": [row, second], "offline_after_seconds": 90}
@@ -418,6 +528,7 @@ def test_site_connect_checks_identity_and_reuses_only_current_online_computer(ma
             "name": "Test", "pid": 1234, "state": "online", "workspace_id": "ws_old" if scenario == "switch" else WORKSPACE,
             "machine_id": row["machine"]["id"], "site": SITE, "api": SITE_ENV["SE_API"], "agents": presence.summary({"agents": [second, row]}),
             "reported_at": time.time() - (100 if scenario == "stale" else 0), "config_mtime": config.stat().st_mtime_ns,
+            "version": "0.4.3" if scenario == "older" else __version__,
         }
         monkeypatch.setattr(agent_connect, "read_status", lambda _: status)
     result = se(["connect", "--site", SITE, "--workspace", WORKSPACE, "--no-autostart", "--json"],
@@ -434,3 +545,61 @@ def test_site_connect_checks_identity_and_reuses_only_current_online_computer(ma
     if scenario == "online":
         again = se(["agent", "connect", "--workspace", WORKSPACE, "--no-autostart", "--json"], home=machine, api=api, env=SCREEN)
         assert again.code == 0 and again.json()["reused"] and not stops
+
+
+SVG = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><path d="M0 0h8v8z"/></svg>'
+PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 32
+
+
+def codex_plugin(home: Path, name: str, manifest: dict, files: dict[str, bytes]) -> Path:
+    root = home / ".codex/plugins/cache/market" / name / "1.0.0"
+    skill(root / "skills", "one")
+    (root / ".codex-plugin").mkdir()
+    (root / ".codex-plugin/plugin.json").write_text(json.dumps({"name": name, **manifest}))
+    for path, data in files.items():
+        (root / path).parent.mkdir(parents=True, exist_ok=True)
+        (root / path).write_bytes(data)
+    with (home / ".codex/config.toml").open("a") as config:
+        config.write(f'[plugins."{name}@market"]\nenabled = true\n')
+    return root
+
+
+def test_icons_are_the_ones_plugins_and_skills_declare_inside_their_own_directory(machine):
+    codex_plugin(machine, "cloud", {"interface": {"composerIcon": "./small.svg", "logo": "./logo.png", "brandColor": "#F6821F"}}, {"small.svg": SVG, "logo.png": PNG})
+    codex_plugin(machine, "big", {"interface": {"composerIcon": "./big.png", "logo": "./logo.png"}}, {"big.png": PNG + b"0" * ICON_LIMIT, "logo.png": PNG})
+    outside = codex_plugin(machine, "outside", {"logo": "../../../../../../secret.svg"}, {})
+    (machine / "secret.svg").write_bytes(SVG)
+    linked = codex_plugin(machine, "linked", {"logo": "./logo.svg"}, {})
+    (linked / "logo.svg").symlink_to(machine / "secret.svg")
+    codex_plugin(machine, "text", {"logo": "./notes.svg", "interface": "odd"}, {"notes.svg": b"token = 1"})
+    codex_plugin(machine, "remote", {"logo": "https://example.com/logo.svg"}, {})
+    assert outside.is_dir()
+    own = skill(machine / ".agents/skills", "drawer")
+    (own / "agents").mkdir()
+    (own / "agents/openai.yaml").write_text('interface:\n  display_name: "Drawer"\n  icon_small: "./missing.svg"\n  icon_large: ./large.png # the big one\n')
+    (own / "large.png").write_bytes(PNG)
+    skill(machine / ".agents/skills", "plain")
+    icons = {(icon["type"], icon["name"]): icon for icon in icons_of(machine, {})}
+    assert {key: (icon["media_type"], icon.get("brand_color")) for key, icon in icons.items()} == {
+        ("plugin", "cloud"): ("image/svg+xml", "#F6821F"), ("plugin", "big"): ("image/png", None), ("skill", "drawer"): ("image/png", None)}
+    assert base64.b64decode(icons["plugin", "cloud"]["data"]) == SVG
+
+
+def test_the_process_sends_icons_once_and_again_when_one_changes_and_an_older_service_does_not_stop_it(machine):
+    api = connected(machine)
+    route = "PUT /v1/local-agents/machines/{id}/icons"
+    root = codex_plugin(machine, "cloud", {"logo": "./logo.svg"}, {"logo.svg": SVG})
+    api.routes[route] = {"icons": 1}
+    sent = lambda: [json.loads(r.content) for r in api.sent if r.url.path.endswith("/icons")]  # noqa: E731
+    run_worker(machine, api, seconds=25, change=lambda: (root / "logo.svg").write_bytes(SVG + b"\n"))
+    assert [[icon["name"] for icon in body["icons"]] for body in sent()] == [["cloud"], ["cloud"]]
+
+    api.sent.clear()
+    api.routes[route] = error(404, "not_found")
+    states = run_worker(machine, api, seconds=70)
+    assert len(sent()) == 1 and {state for state, _fields in states} == {"online"}
+
+    api.sent.clear()
+    api.routes[route] = error(503, "service_unavailable")
+    states = run_worker(machine, api, seconds=20)
+    assert len(sent()) >= 2 and "failed" not in {state for state, _fields in states}

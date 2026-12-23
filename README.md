@@ -294,11 +294,13 @@ reuses a verified online connection. Use `--no-autostart` to skip starting at si
 For an older CLI that does not recognize `connect`, upgrade first. The separate
 `se login` and `se agent connect` commands remain available.
 
-`se agent connect` finds Claude Code, Codex, Cursor, Antigravity, WorkBuddy and Trae on this computer and the
+`se agent connect` finds Claude Code, Codex, Cursor, Antigravity, WorkBuddy, Trae and DeepSeek Harness on this computer and the
 skills each one reads (`~/.claude/skills`, `~/.agents/skills`, `~/.cursor/skills`,
-`~/.gemini/config/skills`, `~/.trae/skills` and the others each agent documents), and shows them in
-the web console of your workspace. Only each skill's `name` and `description` from its SKILL.md
-frontmatter leave the computer: never its instructions, scripts or other files. The SuperEvolve
+`~/.gemini/config/skills`, `~/.trae/skills`, `~/.dsh/skills` and the others each agent documents), and shows them in
+the web console of your workspace. Each skill's `name` and `description` from its SKILL.md
+frontmatter, where it was installed from and the icon it declares leave the computer. Its SKILL.md is
+sent only when you open that skill in the console, to you only, and deleted from the service after ten
+minutes. Scripts and other files never leave. The SuperEvolve
 skills `se skill install` put there are left out. `--project` also reports the skills of the project
 in the current directory.
 
@@ -307,7 +309,7 @@ directories every five seconds and reports a change at once, and otherwise tells
 30 seconds that the computer is still there. The console shows a computer as offline 90 seconds
 after it was last heard from, so a laptop that sleeps simply drops out and comes back. Run
 `se agent status` to see what was last reported and `se agent disconnect` to take the computer
-offline now. WorkBuddy is not looked for yet: its documentation names no skills directory.
+offline now.
 
 ## 🔒 Privacy
 
@@ -402,4 +404,4 @@ Set `title`, `title_zh` and `description` in a local benchmark's `benchmark.toml
 
 ### Plugin and runtime
 
-Build the plugin with `python3 scripts/build_se_plugin.py /tmp/se` (all CLI skills live under `skills/` and ship inside both the plugin and the Python package; `se skill install` installs them offline by default, or pass `--channel prod` to fetch the cloud bundle). In Codex, set `SE_CLIENT=codex` or inherit `CODEX_THREAD_ID` for website detail links and an `open_in=codex_browser` hint. The host handles the browser. The [static sandbox helper](runtime/README.md) builds independently of Python.
+Build the plugin with `python3 scripts/build_se_plugin.py /tmp/se`. The binary, wheel, and plugin ship all built-in skills (`se-cli`, `superevolve-benchmark`, `superevolve-starter-benchmark`, `superevolve-eval`, `superevolve-evolve`), and `se skill install` installs them offline by default (or pass `--channel prod` for the cloud bundle). Linux releases target Debian 12 (glibc 2.36). In Codex, set `SE_CLIENT=codex` or inherit `CODEX_THREAD_ID` for website detail links and an `open_in=codex_browser` hint. The host handles the browser. The [static sandbox helper](runtime/README.md) builds independently of Python.

@@ -1,6 +1,6 @@
 ---
 name: superevolve-evolve
-description: Evolve an agent, compare versions, submit and inspect held-out acceptance, download an approved version or roll back on SuperEvolve. Use for 进化、选优、验收、批准、驳回、下载和回滚。
+description: 用评测集进化智能体、比较版本、提交和查看验收、下载已批准的版本或按授权回退时使用。
 ---
 
 # 进化：让版本在评测集上自己变好
@@ -14,6 +14,8 @@ description: Evolve an agent, compare versions, submit and inspect held-out acce
 在 Codex 本地使用时用 `SE_CLIENT=codex` 调用 se。拿到编号就用同一次返回的 `console_url` 在 Codex 侧边栏内置浏览器打开网站进化详情，复用已有标签。轮询不重复打开。没有内置浏览器时，给出「查看进化结果」链接并提示在 Codex 侧边栏浏览器打开，不声称已经打开，不唤起系统浏览器。只有 `console_path` 时说明需配置 `SE_CONSOLE`，不猜域名。
 
 进化启动或提交验收时如未收到回执，原工作区原参数重试。命令行保留待确认的请求编号。创建进化项目时丢回执，重跑原命令：同名项目已经建好就会接着用它；如果返回 `scenario_exists`，按提示里的 `--scenario <项目编号>` 命令在它上面开始。启动进化或提交验收已取得幂等编号时，跨设备重试用同一项目编号和原请求的 `--request-id <编号>`。收到结果后用 `se evolve status` 或 `se evolve accept show` 查状态。遇到 `evaluation_incomplete` 时报告缺失评测并停止比较。
+
+命令使用当前 SE 插件提供的 `se`。独立唤起本技能时，若终端没有对应命令，见 [入口技能的路径规则](../se-cli/SKILL.md)。
 
 ## 进化怎么工作
 
@@ -99,7 +101,7 @@ description: Evolve an agent, compare versions, submit and inspect held-out acce
 谁的钥匙能批：
 
 - 能批：仅限开启了版本批准权限的账户密钥。新密钥默认不开启。能调用模型不代表能批准版本。
-- 不能批：未开启版本批准权限的账户密钥和平台发的钥匙。小火花在成员沙盒里用的沙盒钥匙不能批，进化引擎拿到的钥匙也不能。用这种钥匙批会被服务端拒绝（`member_key_required`），这是平台的规则，不要想办法绕开。
+- 不能批：未开启版本批准权限的账户密钥和平台发的钥匙。托管会话使用的沙盒钥匙不能批，进化引擎拿到的钥匙也不能。用这种钥匙批会被服务端拒绝（`member_key_required`），这是平台的规则，不要想办法绕开。
 
 什么时候由你来批：只在用户明确要你批这一次，或者事先定了规则（比如"新版本在 `test` 上更高就直接批"）时才运行 `se evolve accept approve`。否则出分后汇报结果，让用户决定。
 
