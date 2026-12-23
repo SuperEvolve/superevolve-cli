@@ -5,6 +5,11 @@ rename or remove commands, flags, error codes, exit codes and `--json` fields; e
 listed under **Breaking** with its old and new form. A patch release (0.3.0 → 0.3.1) only fixes and
 adds, and never breaks a command line that worked.
 
+## 0.4.4
+
+- Ship the SE entry skill and the benchmark, evaluation and evolution skills in both plugin formats.
+- Build Linux releases on Debian 12 for compatibility with hosted sandboxes.
+
 ## 0.4.3
 
 - Package native SE plugins with a private runtime, sign-in and bridge workers, and a checksum for each archive.

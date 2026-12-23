@@ -402,4 +402,4 @@ Set `title`, `title_zh` and `description` in a local benchmark's `benchmark.toml
 
 ### Plugin and runtime
 
-Build the plugin with `python3 scripts/build_se_plugin.py /tmp/se`. Optionally pass `--shared-skills /path/to/agent-packages/skills`. In Codex, set `SE_CLIENT=codex` or inherit `CODEX_THREAD_ID` for website detail links and an `open_in=codex_browser` hint. The host handles the browser. The [static sandbox helper](runtime/README.md) builds independently of Python.
+Build the plugin with `python3 scripts/build_se_plugin.py /tmp/se`. The binary and wheel plugins include the se-cli entry skill and the benchmark, evaluation and evolution skills. Linux releases target Debian 12 (glibc 2.36). In Codex, set `SE_CLIENT=codex` or inherit `CODEX_THREAD_ID` for website detail links and an `open_in=codex_browser` hint. The host handles the browser. The [static sandbox helper](runtime/README.md) builds independently of Python.

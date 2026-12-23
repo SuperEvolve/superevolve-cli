@@ -319,4 +319,4 @@ uv build --wheel
 
 ### 在 Codex 里查看结果
 
-运行 `python3 scripts/build_se_plugin.py /tmp/se` 打包本仓库的 CLI 和技能。可选 `--shared-skills /path/to/agent-packages/skills` 同时加入共享技能。插件的 `bin/se` 使用 uv 运行包含的 wheel，首次使用需要解析依赖。Codex 中用 `SE_CLIENT=codex` 或由宿主传入 `CODEX_THREAD_ID`。评测和进化返回 `open_in=codex_browser` 和网站详情链接，交给 Codex 的内置浏览器打开。没有浏览器工具时显示可点击链接，命令行本身不会启动桌面浏览器。
+运行 `python3 scripts/build_se_plugin.py /tmp/se` 打包本仓库的 CLI 和技能。二进制和 wheel 插件都包含 se-cli 入口技能及出题、评测、进化三个业务技能。Linux 二进制以 Debian 12（glibc 2.36）为兼容基线。插件的 `bin/se` 使用 uv 运行包含的 wheel，首次使用需要解析依赖。Codex 中用 `SE_CLIENT=codex` 或由宿主传入 `CODEX_THREAD_ID`。评测和进化返回 `open_in=codex_browser` 和网站详情链接，交给 Codex 的内置浏览器打开。没有浏览器工具时显示可点击链接，命令行本身不会启动桌面浏览器。
