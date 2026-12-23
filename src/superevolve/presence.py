@@ -8,6 +8,9 @@ network simply misses a beat and comes back with the next one, nothing has to no
 the report is the same request whether something changed or not, and the service keeps no
 per-connection state, so any of its instances answers.
 
+The icons the plugins and skills declare (icons.py) go in a request of their own, once at the start and
+again only when one changes. A service that does not take them leaves the rest as it is.
+
 What it is doing is in status.json beside it; it stops when the file `stop` appears there. The key
 reaches it once, on its standard input, and never its command line or the environment.
 
@@ -29,13 +32,15 @@ from typing import Any
 
 from superevolve_sdk import ApiConnectionError, ApiError, Client
 
-from . import CLIENT
+from . import CLIENT, __version__
 from .config import resolve
 from .errors import CliError
+from .icons import icons_digest, icons_of
 from .local_agents import report
 from .workers import check_pid
 
 ROUTE = "/v1/local-agents/machines/{machine_id}"
+ICONS_ROUTE = ROUTE + "/icons"
 LAUNCH = "launch.json"
 # How often the skills directories are looked at again: a new skill shows in the console within this.
 LOOK_SECONDS = 5.0
@@ -58,6 +63,18 @@ def summary(body: dict[str, Any]) -> list[dict[str, Any]]:
     return [{"kind": agent["kind"], "skills": [skill["name"] for skill in agent["skills"]]} for agent in body["agents"]]
 
 
+async def send_icons(client: Client, path: dict[str, str], icons: list[dict[str, str]]) -> bool:
+    """Whether the service has answered for these icons: taken, or refused in a way that sending
+    them again would not change. Never a reason to stop or to say the computer is offline."""
+    try:
+        await client.put(ICONS_ROUTE, path=path, json={"icons": icons})
+    except ApiError as error:
+        return not error.retryable and error.status is not None and 400 <= error.status < 500
+    except ApiConnectionError:
+        return False
+    return True
+
+
 async def keep_online(config: dict[str, Any], client: Client, notify: Callable[..., None], stopped: Callable[[], bool],
                       sleep: Callable[[float], Awaitable[None]] = asyncio.sleep, clock: Callable[[], float] = time.monotonic) -> None:
     """Reports until `stopped()`; returns early only when the service refuses the computer for good
@@ -68,10 +85,14 @@ async def keep_online(config: dict[str, Any], client: Client, notify: Callable[.
     heartbeat = float(config["heartbeat_seconds"])
     sent, sent_at, retry = config["digest"], clock(), FIRST_RETRY_SECONDS
     due = clock() + LOOK_SECONDS
+    icons_sent = icons_digest([])
     while not stopped():
         if clock() < due:
             await sleep(0.25)
             continue
+        icons = icons_of(home, os.environ, project)
+        if (icons_found := icons_digest(icons)) != icons_sent and await send_icons(client, path, icons):
+            icons_sent = icons_found
         body = report(home, os.environ, config["name"], project)
         found = digest(body)
         if found == sent and clock() - sent_at < heartbeat:
@@ -99,6 +120,7 @@ async def keep_online(config: dict[str, Any], client: Client, notify: Callable[.
 async def worker(config: dict[str, Any]) -> None:
     root = Path(config.pop("directory"))
     record: dict[str, Any] = {key: config[key] for key in ("machine_id", "name", "workspace_id", "project", "api")}
+    record["version"] = __version__
     record["site"] = config.get("site")
     record["config_mtime"] = config.get("config_mtime")
     record.update(pid=os.getpid(), state="online", agents=config.pop("agents"), reported_at=int(time.time()))
