@@ -10,6 +10,8 @@ import tempfile
 import tomllib
 from pathlib import Path
 
+from plugin_files import copy_skills
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -36,8 +38,9 @@ def main():
         (work / "dist/se").rename(package / "bin")
         for filename in ("LICENSE", "NOTICE", "plugin.json"):
             shutil.copy2(ROOT / filename, package / filename)
-        for folder in (".agents/plugins", ".claude-plugin", ".codex-plugin", "skills"):
+        for folder in (".agents/plugins", ".claude-plugin", ".codex-plugin"):
             shutil.copytree(ROOT / folder, package / folder, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+        copy_skills(ROOT, package)
         if system == "windows":
             archive = Path(shutil.make_archive(str(out / name), "zip", work, name))
         else:

@@ -5,6 +5,8 @@ on:
     paths:
       - '.github/workflows/plugin-binaries.yml'
       - 'scripts/*binary.py'
+      - 'scripts/plugin_files.py'
+      - 'skills/**'
       - 'src/superevolve/workers.py'
 
 permissions:
@@ -17,6 +19,8 @@ jobs:
       matrix:
         runner: [macos-15, macos-15-intel, ubuntu-24.04, ubuntu-24.04-arm, windows-2025]
     runs-on: ${{ matrix.runner }}
+    # Match the hosted sandbox's glibc baseline on both Linux architectures.
+    container: ${{ startsWith(matrix.runner, 'ubuntu-') && 'python:3.13-bookworm' || null }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4

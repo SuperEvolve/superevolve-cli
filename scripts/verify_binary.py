@@ -8,6 +8,8 @@ import tempfile
 import zipfile
 from pathlib import Path
 
+from plugin_files import FILES, check_skills
+
 
 def verify(directory):
     checksum, = directory.glob("se-*.sha256")
@@ -24,13 +26,18 @@ def verify(directory):
                 tar.extractall(tmp, filter="data")
         root, = Path(tmp).iterdir()
         for file in ("plugin.json", ".codex-plugin/plugin.json", ".claude-plugin/plugin.json",
-                     ".agents/plugins/marketplace.json", ".claude-plugin/marketplace.json", "skills/se-cli/SKILL.md"):
+                     ".agents/plugins/marketplace.json", ".claude-plugin/marketplace.json"):
             if not (root / file).is_file():
                 raise ValueError(f"missing plugin component: {file}")
+        check_skills(root)
+        if {p.relative_to(root).as_posix() for p in (root / "skills").rglob("*") if p.is_file()} != set(FILES):
+            raise ValueError("unexpected plugin skill files")
         exe = root / "bin" / ("se.exe" if os.name == "nt" else "se")
         version = subprocess.check_output([exe, "--version"], text=True).strip()
         if not archive.name.startswith("se-" + version.removeprefix("se ") + "-"):
             raise ValueError("version mismatch")
+        for args in (("agent", "skills"), ("benchmark", "author", "start"), ("eval", "run"), ("evolve", "accept", "install")):
+            subprocess.run([exe, *args, "--help"], check=True, stdout=subprocess.DEVNULL)
         subprocess.run([sys.executable, Path(__file__).with_name("test_binary.py"), exe], check=True)
 
 
