@@ -21,7 +21,15 @@ from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
-from .local_agents import NAME_LIMIT, _folders, _json, inside, installed, plugin_dirs, read_skill
+from .local_agents import (
+    NAME_LIMIT,
+    _folders,
+    _json,
+    inside,
+    installed,
+    plugin_dirs,
+    read_skill,
+)
 
 ICON_LIMIT = 64 * 1024
 # The most icons sent, and their total size, as the service takes them.
