@@ -297,8 +297,10 @@ For an older CLI that does not recognize `connect`, upgrade first. The separate
 `se agent connect` finds Claude Code, Codex, Cursor, Antigravity, WorkBuddy and Trae on this computer and the
 skills each one reads (`~/.claude/skills`, `~/.agents/skills`, `~/.cursor/skills`,
 `~/.gemini/config/skills`, `~/.trae/skills` and the others each agent documents), and shows them in
-the web console of your workspace. Only each skill's `name` and `description` from its SKILL.md
-frontmatter leave the computer: never its instructions, scripts or other files. The SuperEvolve
+the web console of your workspace. Each skill's `name` and `description` from its SKILL.md
+frontmatter, where it was installed from and the icon it declares leave the computer. Its SKILL.md is
+sent only when you open that skill in the console, to you only, and deleted from the service after ten
+minutes. Scripts and other files never leave. The SuperEvolve
 skills `se skill install` put there are left out. `--project` also reports the skills of the project
 in the current directory.
 

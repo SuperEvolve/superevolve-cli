@@ -177,7 +177,7 @@ se evolve start --name first-try --benchmark my-benchmark --agent my-agent@v1 --
 se connect --site https://your-site.example --workspace WORKSPACE_ID
 ```
 
-需要授权时在浏览器确认。命令核对在线设备归属后可复用连接，回执列出工作区和每个智能体的技能数。只同步技能名称、描述和范围。加 `--no-autostart` 可关闭登录系统后自动连接。旧版不识别命令时先升级，原来的 `se login` 和 `se agent connect` 仍可用。
+需要授权时在浏览器确认。命令核对在线设备归属后可复用连接，回执列出工作区和每个智能体的技能数。平时只同步技能名称、描述、范围、来源和图标；你在控制台点开一个技能时，才发送它的 `SKILL.md`。加 `--no-autostart` 可关闭登录系统后自动连接。旧版不识别命令时先升级，原来的 `se login` 和 `se agent connect` 仍可用。
 
 ## 🧭 命令一览
 

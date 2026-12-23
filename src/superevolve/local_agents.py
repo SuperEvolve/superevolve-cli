@@ -64,6 +64,8 @@ DESCRIPTION_LIMIT = 1024
 SKILL_LIMIT = 500
 # What of a SKILL.md is read: its frontmatter is at its top.
 READ_LIMIT = 64 * 1024
+# The most of a SKILL.md sent when its owner opens it, in UTF-16 units as the service counts them.
+TEXT_LIMIT = 256 * 1024
 RECORD = ".superevolve-skills.json"
 LOCK = ".agents/.skill-lock.json"
 # A GitHub repository, as the service takes it.
@@ -325,15 +327,13 @@ def plugin_dirs(agent: Agent, home: Path, environ: Mapping[str, str], project: P
     return []
 
 
-def skills_of(agent: Agent, home: Path, project: Path | None = None, environ: Mapping[str, str] | None = None) -> list[dict[str, Any]]:
-    """The skills an agent reads: the project's first (when one is given), then the home
-    directory's, then its plugins' (named `<plugin>:<skill>`); a name found again is the one found
-    first, as the agents themselves prefer it."""
+def _skills(agent: Agent, home: Path, project: Path | None, environ: Mapping[str, str] | None) -> dict[str, tuple[Path, dict[str, Any]]]:
+    """Each skill an agent reads, by name: its folder and what is reported of it."""
     places = [(project / name, "project", "") for name in agent.project_dirs] if project is not None else []
     places += [(home / name, "user", "") for name in agent.user_dirs]
     places += plugin_dirs(agent, home, environ or {}, project)
     installed_from = repositories(home)
-    found: dict[str, dict[str, Any]] = {}
+    found: dict[str, tuple[Path, dict[str, Any]]] = {}
     for directory, scope, plugin in places:
         for folder in _folders(directory):
             skill = read_skill(folder)
@@ -347,8 +347,35 @@ def skills_of(agent: Agent, home: Path, project: Path | None = None, environ: Ma
                     entry["source"] = {"type": "plugin", "name": plugin[:NAME_LIMIT]}
                 elif scope == "user" and folder.name in installed_from:
                     entry["source"] = {"type": "repository", "name": installed_from[folder.name]}
-                found[skill["name"]] = entry
-    return list(found.values())
+                found[skill["name"]] = (folder, entry)
+    return found
+
+
+def skills_of(agent: Agent, home: Path, project: Path | None = None, environ: Mapping[str, str] | None = None) -> list[dict[str, Any]]:
+    """The skills an agent reads: the project's first (when one is given), then the home
+    directory's, then its plugins' (named `<plugin>:<skill>`); a name found again is the one found
+    first, as the agents themselves prefer it."""
+    return [entry for _folder, entry in _skills(agent, home, project, environ).values()]
+
+
+def skill_text(kind: str, name: str, home: Path, project: Path | None = None, environ: Mapping[str, str] | None = None) -> tuple[str, bool] | None:
+    """The SKILL.md of one skill an agent here reads, and whether it was cut. The service names the
+    agent and the skill; which file that is, is found here as for the report. None when there is no
+    such skill, or its SKILL.md is a link to a file outside the skill's folder."""
+    agent = next((one for one in AGENTS if one.kind == kind), None)
+    found = _skills(agent, home, project, environ).get(name) if agent else None
+    if found is None:
+        return None
+    path = found[0] / "SKILL.md"
+    if not inside(found[0], path):
+        return None
+    try:
+        with path.open("rb") as file:
+            text = file.read(TEXT_LIMIT * 4 + 1).decode("utf-8", errors="replace").replace("\0", "")
+    except OSError:
+        return None
+    units = text.encode("utf-16-le")
+    return units[:TEXT_LIMIT * 2].decode("utf-16-le", errors="ignore"), len(units) > TEXT_LIMIT * 2
 
 
 def machine_name() -> str:

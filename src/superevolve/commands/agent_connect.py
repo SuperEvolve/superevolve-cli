@@ -62,7 +62,7 @@ def register(sub: argparse._SubParsersAction, common: argparse.ArgumentParser) -
     connect = sub.add_parser("connect", parents=[common], help=_("connect the agents on this computer to the workspace, with their skills, and keep them online in the background"),
                              description=_("Finds Claude Code, Codex, Cursor, Antigravity, Trae and WorkBuddy on this computer and the skills each one reads, "
                                            "plugins' included, reports them to the workspace and keeps them online in the background, also after a restart, "
-                                           "so the web console shows them. Only each skill's name, description and source (its plugin or GitHub repository) and the icon it declares are sent, never its other files. Connecting again replaces what runs."))
+                                           "so the web console shows them. Only each skill's name, description and source (its plugin or GitHub repository) and the icon it declares are sent, and its SKILL.md only when you open that skill in the console, never its other files. Connecting again replaces what runs."))
     connect.add_argument("--project", action="store_true", help=_("also report the skills of the project in the current directory (.claude/skills and so on)"))
     connect.add_argument("--name", help=_("the name the console shows for this computer; defaults to its host name"))
     connect.add_argument("--no-autostart", action="store_true", help=_("do not start keeping them online again when you sign in to this computer"))
@@ -205,7 +205,7 @@ def _receipt(status: dict[str, Any], rows: list[dict[str, Any]], started_at_sign
     return Result(data=data, brief=str(count), lines=[line for line in [
         ngettext("Connected {count} agent of {name} to workspace {workspace}: {agents}", "Connected {count} agents of {name} to workspace {workspace}: {agents}", count)
         .format(count=count, name=name, workspace=status["workspace_id"], agents=_agents_text(agents)),
-        _("Only each skill's name, description and source (its plugin or GitHub repository) and the icon it declares are sent. se keeps them online in the background and reports a changed skill within seconds; "
+        _("Only each skill's name, description and source (its plugin or GitHub repository) and the icon it declares are sent, and its SKILL.md only when you open that skill in the console. se keeps them online in the background and reports a changed skill within seconds; "
           "run se agent disconnect to stop."),
         _("It starts again when you sign in to this computer.") if started_at_sign_in else note,
     ] if line])

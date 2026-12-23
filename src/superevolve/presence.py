@@ -11,6 +11,9 @@ per-connection state, so any of its instances answers.
 The icons the plugins and skills declare (icons.py) go in a request of their own, once at the start and
 again only when one changes. A service that does not take them leaves the rest as it is.
 
+A skill's text stays here until its owner opens the skill in the console. The process asks every few
+seconds which skills are asked for, by agent and name, and answers each with its SKILL.md.
+
 What it is doing is in status.json beside it; it stops when the file `stop` appears there. The key
 reaches it once, on its standard input, and never its command line or the environment.
 
@@ -36,14 +39,20 @@ from . import CLIENT, __version__
 from .config import resolve
 from .errors import CliError
 from .icons import icons_digest, icons_of
-from .local_agents import report
+from .local_agents import report, skill_text
 from .workers import check_pid
 
 ROUTE = "/v1/local-agents/machines/{machine_id}"
 ICONS_ROUTE = ROUTE + "/icons"
+READS_ROUTE = ROUTE + "/skill-reads"
 LAUNCH = "launch.json"
 # How often the skills directories are looked at again: a new skill shows in the console within this.
 LOOK_SECONDS = 5.0
+# How often it asks which skills are opened in the console: somebody is waiting for the text.
+READ_SECONDS = 3.0
+# Asking again after the service did not answer, or does not have this yet.
+READ_RETRY_SECONDS = 30.0
+READ_ABSENT_SECONDS = 600.0
 # Waiting to try again after the service did not answer: doubling up to the heartbeat.
 FIRST_RETRY_SECONDS = 5.0
 
@@ -75,6 +84,25 @@ async def send_icons(client: Client, path: dict[str, str], icons: list[dict[str,
     return True
 
 
+async def answer_reads(client: Client, path: dict[str, str], home: Path, project: Path | None) -> float:
+    """Answers the skills asked for; the seconds until asking again. Like the icons, never a reason to
+    stop or to say the computer is offline: the report is what tells that."""
+    try:
+        reads = (await client.get(READS_ROUTE, path=path))["reads"]
+    except ApiError as error:
+        return READ_ABSENT_SECONDS if error.status == 404 else READ_RETRY_SECONDS
+    except (ApiConnectionError, KeyError, TypeError):
+        return READ_RETRY_SECONDS
+    for read in reads:
+        found = skill_text(str(read.get("kind")), str(read.get("name")), home, project, os.environ)
+        body = {"state": "unavailable"} if found is None else {"state": "ready", "text": found[0], "truncated": found[1]}
+        try:
+            await client.put(READS_ROUTE + "/{read_id}", path={**path, "read_id": read["id"]}, json=body)
+        except (ApiError, ApiConnectionError):  # asked again or past its time; what still waits is listed next time
+            continue
+    return READ_SECONDS
+
+
 async def keep_online(config: dict[str, Any], client: Client, notify: Callable[..., None], stopped: Callable[[], bool],
                       sleep: Callable[[float], Awaitable[None]] = asyncio.sleep, clock: Callable[[], float] = time.monotonic) -> None:
     """Reports until `stopped()`; returns early only when the service refuses the computer for good
@@ -86,7 +114,11 @@ async def keep_online(config: dict[str, Any], client: Client, notify: Callable[.
     sent, sent_at, retry = config["digest"], clock(), FIRST_RETRY_SECONDS
     due = clock() + LOOK_SECONDS
     icons_sent = icons_digest([])
+    read_due = clock() + READ_SECONDS
     while not stopped():
+        if clock() >= read_due:
+            wait = await answer_reads(client, path, home, project)
+            read_due = clock() + wait
         if clock() < due:
             await sleep(0.25)
             continue

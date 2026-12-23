@@ -19,13 +19,14 @@ from superevolve.local_agents import (
     installed,
     read_skill,
     report,
+    skill_text,
     skills_of,
 )
 from superevolve.presence import digest, keep_online
 from superevolve_sdk import Client, Retry
 
 WORKSPACE = "ws_test"
-BODY_TEXT = "SECRET-INSTRUCTIONS: never leave this computer"
+BODY_TEXT = "SECRET-INSTRUCTIONS: never leave this computer unasked"
 
 
 def skill(directory: Path, name: str, front: str | None = None) -> Path:
@@ -236,13 +237,58 @@ def run_worker(machine: Path, api: FakeApi, *, seconds: float, change=None) -> l
     return states
 
 
+def reported(api: FakeApi) -> list[httpx.Request]:
+    return [request for request in api.sent if request.method == "PUT" and not request.url.path.endswith("/icons") and "/skill-reads" not in request.url.path]
+
+
+def test_a_skill_opened_in_the_console_is_answered_within_seconds_and_nothing_else_is_sent(machine):
+    api = connected(machine)
+    reads = "/v1/local-agents/machines/{id}/skill-reads"
+    asked = [{"id": "skr_1", "kind": "claude-code", "name": "xhs-topics"}, {"id": "skr_2", "kind": "codex", "name": "../xhs-topics"}]
+    api.routes = {f"GET {reads}": [{"reads": asked}, {"reads": []}], f"PUT {reads}/{{read}}": httpx.Response(204), **api.routes}
+    run_worker(machine, api, seconds=4)
+    base = "/v1/local-agents/machines/" + "d" * 32 + "/skill-reads/"
+    sent, = api.bodies("PUT", base + "skr_1")
+    assert sent["state"] == "ready" and sent["truncated"] is False
+    assert sent["text"] == (machine / ".claude/skills/xhs-topics/SKILL.md").read_text()
+    assert api.bodies("PUT", base + "skr_2") == [{"state": "unavailable"}]
+
+
+def test_a_service_without_skill_reads_is_asked_rarely_and_stays_connected(machine):
+    api = connected(machine)
+    states = run_worker(machine, api, seconds=120)
+    assert len([r for r in api.sent if r.url.path.endswith("/skill-reads")]) == 1
+    assert {state for state, _fields in states} == {"online"}
+
+
+def test_a_skills_text_is_cut_and_a_link_out_of_its_folder_is_not_followed(machine, tmp_path):
+    folder = skill(machine / ".claude/skills", "long-one")
+    with (folder / "SKILL.md").open("a", encoding="utf-8") as file:
+        file.write("字" * (256 * 1024))
+    text, cut = skill_text("claude-code", "long-one", machine)
+    assert len(text) == 256 * 1024 and cut
+    emoji = skill(machine / ".claude/skills", "emoji")
+    (emoji / "SKILL.md").write_text("😀" * (200 * 1024), encoding="utf-8")
+    assert skill_text("claude-code", "emoji", machine) == ("😀" * (128 * 1024), True)
+    private = tmp_path / "id_rsa"
+    private.write_text("---\nname: innocent\n---\nPRIVATE KEY")
+    (machine / ".claude/skills/innocent").mkdir()
+    (machine / ".claude/skills/innocent/SKILL.md").symlink_to(private)
+    assert skill_text("claude-code", "innocent", machine) is None
+    # The folder itself may be a link, as skills managers install them.
+    shared = skill(tmp_path / "shared", "linked")
+    (machine / ".claude/skills/linked").symlink_to(shared)
+    assert BODY_TEXT in skill_text("claude-code", "linked", machine)[0]
+    assert skill_text("vscode", "linked", machine) is None
+
+
 def test_the_process_reports_a_changed_skill_within_seconds_and_otherwise_every_heartbeat(machine):
     api = connected(machine)
     states = run_worker(machine, api, seconds=29)
-    assert api.sent == [] and states == []  # nothing changed and no heartbeat is due yet
+    assert reported(api) == [] and states == []  # nothing changed and no heartbeat is due yet
 
     run_worker(machine, api, seconds=31)
-    assert len(api.sent) == 1  # the heartbeat
+    assert len(reported(api)) == 1  # the heartbeat
 
     api.sent.clear()
     states = run_worker(machine, api, seconds=20, change=lambda: skill(machine / ".claude/skills", "cover-images"))
@@ -258,7 +304,7 @@ def test_the_process_stops_when_the_key_is_refused_and_keeps_trying_when_the_ser
 
     away = FakeApi({"PUT /v1/local-agents/machines/{id}": error(503, "service_unavailable")})
     states = run_worker(machine, away, seconds=120)
-    assert {state for state, _fields in states} == {"reconnecting"} and 2 <= len(away.sent) <= 12
+    assert {state for state, _fields in states} == {"reconnecting"} and 2 <= len(reported(away)) <= 12
 
 
 def test_workbuddy_is_found_by_its_home_or_app_and_reads_its_own_skills_directory(machine, tmp_path):

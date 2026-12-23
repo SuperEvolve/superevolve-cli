@@ -12,6 +12,9 @@ adds, and never breaks a command line that worked.
   path on this computer, is not sent. `se agent skills --json` lists it as `source`.
 - It sends the icon a plugin or skill declares (SVG or PNG inside its own directory, at most 64 KB), so
   the console shows it. A service that does not take icons yet is connected to as before.
+- Opening one of your skills in the console shows its SKILL.md: the background process sends that one
+  file when you open it, to you only, and the service deletes it after ten minutes. A SKILL.md that is a
+  link to a file outside the skill's folder is not sent.
 - Connecting again after an update replaces the background process an older `se` left running.
 
 ## 0.4.4
