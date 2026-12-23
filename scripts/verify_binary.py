@@ -39,6 +39,8 @@ def verify(directory):
         for args in (("agent", "skills"), ("benchmark", "author", "start"), ("eval", "run"), ("evolve", "accept", "install")):
             subprocess.run([exe, *args, "--help"], check=True, stdout=subprocess.DEVNULL)
         subprocess.run([sys.executable, Path(__file__).with_name("test_binary.py"), exe], check=True)
+        if sys.platform == "linux":
+            subprocess.run([sys.executable, Path(__file__).with_name("test_se_plugin.py"), root], check=True)
 
 
 if __name__ == "__main__":
