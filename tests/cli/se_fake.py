@@ -212,9 +212,11 @@ def version(number: int = 1, **more: Any) -> dict[str, Any]:
 
 
 def benchmark_dir(root: Path) -> Path:
-    for task in ("task-1", "task-2"):
+    for idx, task in enumerate(("task-1", "task-2"), 1):
         (root / task / "tests").mkdir(parents=True)
-        (root / task / "task.toml").write_text('version = "1.0"\n')
-        (root / task / "instruction.md").write_text("do it\n")
-        (root / task / "tests" / "test.sh").write_text("#!/bin/bash\n")
+        (root / task / "task.toml").write_text('version = "1.0"\n\n[metadata]\nreward_type = "binary"\n')
+        (root / task / "instruction.md").write_text(f"Solve task {idx}: write result_{idx}.txt\n")
+        test_sh = root / task / "tests" / "test.sh"
+        test_sh.write_text("#!/usr/bin/env bash\nmkdir -p /logs/verifier\nif [ -f /app/out.txt ]; then echo 1 > /logs/verifier/reward.txt; else echo 0 > /logs/verifier/reward.txt; fi\n")
+        test_sh.chmod(0o755)
     return root

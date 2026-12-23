@@ -23,6 +23,7 @@ def task_files() -> dict[str, str]:
         "task.toml": """version = "1.0"
 
 [metadata]
+reward_type = "continuous"
 difficulty = "easy"
 category = "example"
 tags = ["example"]

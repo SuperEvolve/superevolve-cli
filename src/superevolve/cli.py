@@ -160,6 +160,35 @@ def _report(out: Output, error: CliError) -> int:
     return error.exit_code
 
 
+_CHECK_SUBCOMMANDS = frozenset({"static", "sandbox", "agent", "-h", "--help"})
+
+
+def _normalize_check_args(words: list[str]) -> list[str]:
+    """Allow `se benchmark check <dir>` as shorthand for `se benchmark check sandbox <dir>`."""
+    out = list(words)
+    i = 0
+    while i < len(out):
+        tok = out[i]
+        if tok in ("--workspace", "--api"):
+            i += 2
+            continue
+        if tok.startswith("-"):
+            i += 1
+            continue
+        if tok == "benchmark" and i + 1 < len(out) and out[i + 1] == "check":
+            j = i + 2
+            # Skip any options immediately after `check` that take values or flags
+            while j < len(out) and out[j].startswith("-") and out[j] not in ("-h", "--help"):
+                if out[j] in ("--workspace", "--api", "--request-id", "--check-id", "--target-driver", "--target-model", "--target-agent", "--max-target-score"):
+                    j += 2
+                else:
+                    j += 1
+            if j < len(out) and out[j] not in _CHECK_SUBCOMMANDS:
+                out.insert(i + 2, "sandbox")
+        break
+    return out
+
+
 def main(
     argv: Sequence[str] | None = None, *, environ: Mapping[str, str] | None = None, home: Path | None = None, cwd: Path | None = None,
     stdin: TextIO | None = None, stdout: TextIO | None = None, stderr: TextIO | None = None,
@@ -169,7 +198,7 @@ def main(
 ) -> int:
     """Runs one command and returns its exit code (errors.py lists them). The keyword arguments
     stand in for the process's own (tests give a fake API as `transport`, and shorter waits)."""
-    words = list(sys.argv[1:] if argv is None else argv)
+    words = _normalize_check_args(list(sys.argv[1:] if argv is None else argv))
     environment = os.environ if environ is None else environ
     out = Output(stdout or sys.stdout, stderr or sys.stderr, json_mode="--json" in words, quiet="--quiet" in words or "-q" in words)
     # What the version check needs, once there is a command to speak of and a context to call with,
