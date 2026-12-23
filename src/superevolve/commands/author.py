@@ -97,7 +97,7 @@ def register(benchmark: argparse._SubParsersAction, common: argparse.ArgumentPar
     start.add_argument("--quality-rounds", type=_rounds, help=_(
         "the most rounds the quality loop runs (author → four checks → send back for changes); default 5, 0 turns it off; "
         "trial runs and rework use credits"))
-    start.add_argument("--max-target-score", type=float, help=_("the highest mean score the target agent may get over all tasks (0–1); default 0.8"))
+    start.add_argument("--max-target-score", type=float, help=_("the highest mean score the target agent may get over all tasks (0–1); default 0.9"))
     start.add_argument("--no-verify", action="store_true", help=_("don't verify the tasks automatically for now"))
     start.add_argument("--description")
     start.add_argument("--runtime", help=_("optional: the benchmark's default sandbox runtime (names in se runtimes); put the tasks' environment versions in the requirements"))

@@ -3336,8 +3336,8 @@ msgid "the guidance is empty"
 msgstr "指导内容不能为空"
 
 #: commands/author.py
-msgid "the highest mean score the target agent may get over all tasks (0–1); default 0.8"
-msgstr "目标智能体全部题平均分的上限（0–1），默认 0.8"
+msgid "the highest mean score the target agent may get over all tasks (0–1); default 0.9"
+msgstr "目标智能体全部题平均分的上限（0–1），默认 0.9"
 
 #: commands/evolve.py
 msgid "the id of an existing scenario, in place of --benchmark and --name"
