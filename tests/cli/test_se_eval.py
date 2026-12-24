@@ -443,7 +443,7 @@ def test_check_says_the_pass_line_the_service_judged_by(tmp_path):
     })
     ran = se(["benchmark", "check", str(directory)], home=tmp_path, api=api)
     assert ran.code == 1, ran.err
-    assert "the reference solution scores under 0.3" in ran.out
+    assert "the reference solution must score above 0.3" in ran.out
 
     # A task its check did not run is not called broken: it is to be checked again.
     api.routes["GET /v1/checks/chk_1"] = check_view([("task-1", "passed"), ("task-2", "not_run")])

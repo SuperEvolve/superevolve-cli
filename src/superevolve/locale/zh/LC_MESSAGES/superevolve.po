@@ -1003,8 +1003,8 @@ msgid "Options"
 msgstr "选项"
 
 #: commands/check.py
-msgid "Oracle (>= 0.2)"
-msgstr "参考解（>= 0.2）"
+msgid "Oracle (> 0)"
+msgstr "参考解（> 0）"
 
 #: commands/check.py
 msgid "Oracle results drifted across repeated runs (> 0.05)"
@@ -2695,6 +2695,10 @@ msgstr ""
 msgid "optional anchor: a snapshot or candidate change id to branch the evolution from"
 msgstr "可选锚点：指定基于某个快照或候选改动编号继续分支进化"
 
+#: templates.py
+msgid "optional reference solution (when provided, Oracle must score > 0; < 0.2 warns with exemption for open-ended/subjective tasks; NOP must score 0)"
+msgstr "可选参考解（提供时 Oracle 须大于 0 分；小于 0.2 会给开放/主观任务豁免提示；NOP 必须 0 分）"
+
 #: commands/check.py
 msgid "optional target agent driver (paired with --target-model)"
 msgstr "可选：目标智能体驱动（需与 --target-model 同传）"
@@ -3631,14 +3635,10 @@ msgstr "拉取的版本记录与所选题集不一致"
 msgid "the random seed for splitting (with --auto-split; the service picks one by default)"
 msgstr "切分的随机种子（和 --auto-split 一起用；默认由服务端定）"
 
-#: templates.py
-msgid "the reference solution (Oracle must score at least 0.2, NOP must score 0)"
-msgstr "参考标准解（Oracle 至少 0.2 分，NOP 必须 0 分）"
-
 #: commands/check.py
 #, python-brace-format
-msgid "the reference solution scores under {min}"
-msgstr "标准解不到 {min} 分"
+msgid "the reference solution must score above {min}"
+msgstr "参考解得分必须大于 {min}"
 
 #: commands/agent.py
 #, python-brace-format
