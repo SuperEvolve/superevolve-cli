@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import io
+import tarfile
 from pathlib import Path
 
 import httpx
+import pytest
 from se_fake import FakeApi, benchmark_dir, eval_run, se
 
 
@@ -109,7 +112,7 @@ def test_static_check_enforces_reward_type_gpu_dind_perms_image_network_and_leak
     assert any(":latest" in w for w in warns5)
     assert any("COPY/ADD" in w for w in warns5)
 
-    # 6) allow_internet = false -> error (current sandbox baseline)
+    # 6) Use network_mode instead of the deprecated Internet switch.
     t6 = _make_clean_task(tmp_path / "no-net")
     (t6 / "task.toml").write_text((t6 / "task.toml").read_text() + "allow_internet = false\n", encoding="utf-8")
     r6 = se(["benchmark", "check", "static", str(t6), "--json"], home=tmp_path, env={})
@@ -127,8 +130,70 @@ def test_static_check_enforces_reward_type_gpu_dind_perms_image_network_and_leak
     assert any("hidden_golden.json" in e for e in r7.json()["tasks"][0]["errors"])
 
 
+def test_static_accepts_harbor_network_modes(tmp_path: Path) -> None:
+    task = _make_clean_task(tmp_path / "network")
+    config = task / "task.toml"
+    original = config.read_text()
+    for policy in (
+        'network_mode = "public"',
+        'network_mode = "no-network"',
+        'network_mode = "allowlist"\nallowed_hosts = ["*.example.org", "1.1.1.1"]',
+        'network_mode = "allowlist"\nallowed_hosts = []',
+        '[verifier.environment]\nnetwork_mode = "no-network"',
+    ):
+        config.write_text(original + policy + "\n")
+        result = se(["benchmark", "check", "static", str(task), "--json"], home=tmp_path)
+        assert result.code == 0, result.out + result.err
+        assert result.json()["passed"] is True
+
+
+@pytest.mark.parametrize(("policy", "field"), [
+    ('network_mode = "offline"', "environment.network_mode"),
+    ('network_mode = false', "environment.network_mode"),
+    ('network = {}', "environment.network"),
+    ('allow_internet = true\nnetwork_mode = "no-network"', "environment.allow_internet"),
+    ('allowed_hosts = ["example.org"]', "environment.allowed_hosts"),
+    ('network_mode = "public"\nallowed_hosts = ["example.org"]', "environment.allowed_hosts"),
+    ('network_mode = "allowlist"\nallowed_hosts = "example.org"', "environment.allowed_hosts"),
+    ('network_mode = "allowlist"\nallowed_hosts = [1]', "environment.allowed_hosts"),
+    ('network_mode = "allowlist"\nallowed_hosts = ["https://example.org/a"]', "environment.allowed_hosts"),
+    ('network_mode = "allowlist"\nallowed_hosts = ["example.org:443"]', "environment.allowed_hosts"),
+    ('network_mode = "allowlist"\nallowed_hosts = ["api.*.org"]', "environment.allowed_hosts"),
+    ('network_mode = "allowlist"\nallowed_hosts = ["*.1.1.1.1"]', "environment.allowed_hosts"),
+    ('network_mode = "allowlist"\nallowed_hosts = ["1.2.3.999"]', "environment.allowed_hosts"),
+    ('[verifier.environment]\nnetwork_mode = "invalid"', "verifier.environment.network_mode"),
+    ('[[steps]]\n[steps.agent]\nallowed_hosts = ["example.org"]', "steps[0].agent.allowed_hosts"),
+    ('[[steps]]\n[steps.verifier]\nnetwork_mode = "allowlist"\nallowed_hosts = [" "]', "steps[0].verifier.allowed_hosts"),
+])
+def test_bad_network_declaration_stops_before_upload(tmp_path: Path, policy: str, field: str) -> None:
+    task = _make_clean_task(tmp_path / "invalid")
+    with (task / "task.toml").open("a") as f:
+        f.write(policy + "\n")
+    api = FakeApi()
+    result = se(["benchmark", "check", str(task), "--no-wait", "--json"], home=tmp_path, api=api)
+    assert result.code == 1, result.out + result.err
+    assert any(field in message for message in result.json()["static"]["tasks"][0]["errors"])
+    assert not api.sent
+
+
+def test_bad_toml_does_not_hide_another_tasks_network_error(tmp_path: Path) -> None:
+    directory = benchmark_dir(tmp_path / "my-bench")
+    (directory / "task-1/task.toml").write_text("[environment\n")
+    (directory / "task-2/task.toml").write_text('[metadata]\nreward_type="binary"\n[agent]\nnetwork_mode="unknown"\n')
+    result = se(["benchmark", "check", "static", str(directory), "--json"], home=tmp_path)
+    assert result.code == 1
+    first, second = result.json()["tasks"]
+    assert any("parse error" in msg for msg in first["errors"])
+    assert any("agent.network_mode" in msg for msg in second["errors"])
+
+
 def test_sandbox_check_no_wait_and_agent_check_submit_and_poll(tmp_path: Path) -> None:
     directory = benchmark_dir(tmp_path / "my-bench")
+    config = directory / "task-1/task.toml"
+    with config.open("a") as f:
+        f.write('\n[environment]\nnetwork_mode = "allowlist"\nallowed_hosts = ["api.example.org"]\n'
+                '[verifier]\nenvironment_mode = "separate"\n[verifier.environment]\nnetwork_mode = "no-network"\n')
+    original = config.read_bytes()
     started = {
         "check_id": "chk_async_1",
         "tasks": ["task-1", "task-2"],
@@ -190,6 +255,10 @@ def test_sandbox_check_no_wait_and_agent_check_submit_and_poll(tmp_path: Path) -
     assert r_ag1.code == 0, r_ag1.err
     assert r_ag1.json()["check_id"] == "achk_1"
     assert r_ag1.json()["state"] == "running"
+    for client in (api, agent_api):
+        upload = next(req for req in client.sent if req.method == "POST")
+        with tarfile.open(fileobj=io.BytesIO(upload.content), mode="r:gz") as archive:
+            assert archive.extractfile("task-1/task.toml").read() == original
 
     r_ag2 = se(["benchmark", "check", "agent", "--check-id", "achk_1", "--json"], home=tmp_path, api=agent_api)
     assert r_ag2.code == 0, r_ag2.err

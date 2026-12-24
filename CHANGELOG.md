@@ -7,6 +7,11 @@ adds, and never breaks a command line that worked.
 
 ## Unreleased
 
+### Fixed
+
+- `se benchmark check` accepts Harbor's `public`, `no-network` and `allowlist` modes. It
+  reports invalid network declarations before uploading tasks for sandbox or agent checks.
+
 ## 0.4.9
 
 ### Fixed
