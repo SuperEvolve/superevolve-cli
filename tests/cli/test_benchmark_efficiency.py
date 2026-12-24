@@ -81,6 +81,7 @@ def test_list_prefers_localized_task_title_without_losing_reference(monkeypatch)
         monkeypatch.setattr(catalog, "spoken", lambda lang=lang: lang)
         assert catalog.bench_table([sample]).rows[0][0] == title + " (support-id)"
         assert catalog.bench_table([{**sample, "display_metadata": None}]).rows[0][0] == "support-id"
+        assert catalog.bench_table([{**sample, "version": 2, "version_tag": "0.2.0"}]).rows[0][1] == "0.2.0"
 
 
 def test_combined_preview_is_one_successful_call():

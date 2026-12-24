@@ -13,7 +13,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from superevolve_sdk import UploadProgress, download_dataset, models, upload_dataset
+from superevolve_sdk import Client, UploadProgress, download_dataset, models, upload_dataset
 
 from .. import text
 from ..context import Context, packed, write_whole
@@ -146,8 +146,18 @@ def _options(args: argparse.Namespace) -> dict[str, Any]:
     return {**options, **_split_options(args)}
 
 
+def _tag(version: models.DatasetVersion) -> str:
+    """The version as its publisher wrote it; the service's own number only for one that has none."""
+    return version.version_tag if isinstance(version.version_tag, str) and version.version_tag else f"v{version.version}"
+
+
+async def _tags(client: Client, name: str) -> dict[int, str]:
+    dataset = await client.get("/v1/datasets/{name}", path={"name": name}, model=models.Dataset)
+    return {version.version: _tag(version) for version in dataset.versions}
+
+
 def _version_label(version: models.DatasetVersion) -> str:
-    tag = version.version_tag if isinstance(version.version_tag, str) and version.version_tag else f"v{version.version}"
+    tag = _tag(version)
     is_default = bool(version.additional_properties.get("is_default"))
     return f"{tag} (default)" if is_default else tag
 
@@ -352,7 +362,7 @@ async def _refuse_lost_ratios(context: Context, benchmark: models.Benchmark) -> 
         dataset = await client.get("/v1/datasets/{name}", path={"name": benchmark.name}, model=models.Dataset)
     latest = max(dataset.versions, key=lambda item: item.version)
     if latest.split_source == "auto":
-        raise usage(_("version {version} of {name} was split by ratios, which the service does not return: give them again with --auto-split (and --stratify and --seed, if they were given)").format(version=latest.version, name=benchmark.name))
+        raise usage(_("version {version} of {name} was split by ratios, which the service does not return: give them again with --auto-split (and --stratify and --seed, if they were given)").format(version=_tag(latest), name=benchmark.name))
 
 
 async def sync_command(context: Context, args: argparse.Namespace) -> Result:
@@ -452,7 +462,7 @@ def _pushed(upload: models.DatasetUpload, name: str, *, based: bool) -> Result:
     if upload.state != "ready" or not isinstance(upload.result, models.DatasetVersion):
         raise CliError("invalid_answer", _("the upload stopped at {state}, which is neither ready nor failed").format(state=upload.state), UNAVAILABLE)
     version = upload.result
-    tag = version.version_tag if isinstance(version.version_tag, str) and version.version_tag else f"v{version.version}"
+    tag = _tag(version)
     head = (_("same content as version {version}, already registered; no new version:").format(version=tag) if upload.already_registered is True
             else _("✓ Registered benchmark {name}:").format(name=version.name))
     first_split = next(iter(version.splits.additional_properties), None)
@@ -491,6 +501,7 @@ async def pull_command(context: Context, args: argparse.Namespace) -> Result:
     try:
         package = scratch / "dataset.tar.gz"
         async with context.client() as client:
+            tags = await _tags(client, args.name)
             version = await download_dataset(client, args.name, package, version=args.version)
             unpacked = scratch / "dataset"
             _unpack(package, unpacked, args.name)
@@ -510,10 +521,11 @@ async def pull_command(context: Context, args: argparse.Namespace) -> Result:
     shutil.rmtree(scratch)
     splits = json.loads((into / "splits.json").read_text(encoding="utf-8"))["splits"]
     counts = {split: len(ids) for split, ids in splits.items()}
+    tag = tags.get(version, f"v{version}")
     lines = [
-        ngettext("✓ Pulled {name} v{version}: {count} task ({splits}), in {directory}", "✓ Pulled {name} v{version}: {count} tasks ({splits}), in {directory}", sum(counts.values())).format(
-            name=args.name, version=version, count=sum(counts.values()), splits=text.splits(counts), directory=into),
-        _("When you are done, push it back: se benchmark push {directory} --version <version>. It registers only while version {version} is still the latest; if someone pushed a newer version meanwhile, it does not (dataset_conflict)").format(directory=into, version=version),
+        ngettext("✓ Pulled {name} {version}: {count} task ({splits}), in {directory}", "✓ Pulled {name} {version}: {count} tasks ({splits}), in {directory}", sum(counts.values())).format(
+            name=args.name, version=tag, count=sum(counts.values()), splits=text.splits(counts), directory=into),
+        _("When you are done, push it back: se benchmark push {directory} --version <version>. It registers only while version {version} is still the latest; if someone pushed a newer version meanwhile, it does not (dataset_conflict)").format(directory=into, version=tag),
         _("Put new tasks in one of the splits in splits.json; the description and runtime are changed there too"),
     ]
     return Result(data={"workspace_id": workspace_id, "name": args.name, "version": version, "directory": str(into), "splits": counts}, lines=lines, brief=str(into))
@@ -546,9 +558,10 @@ async def remove_command(context: Context, args: argparse.Namespace) -> Result:
     if args.version is None and not args.all:
         raise usage(_("say what to delete: --version <version> for one version, or --all for the whole benchmark {name}").format(name=args.name))
     async with context.client() as client:
+        tags = await _tags(client, args.name)
         answer = await client.delete("/v1/datasets/{name}", path={"name": args.name}, query={"version": args.version}, model=models.DeleteDatasetResponse200)
-    deleted = _(", ").join(_("v{version}").format(version=number) for number in answer.deleted_versions)
-    remaining = _(", ").join(_("v{version}").format(version=number) for number in answer.remaining)
+    deleted = _(", ").join(tags.get(number, f"v{number}") for number in answer.deleted_versions)
+    remaining = _(", ").join(tags.get(number, f"v{number}") for number in answer.remaining)
     line = (_("✓ Deleted {deleted} of {name}; remaining: {remaining}").format(deleted=deleted, name=answer.name, remaining=remaining) if answer.remaining
             else _("✓ Deleted the whole benchmark {name} ({deleted})").format(name=answer.name, deleted=deleted))
     return Result(data=answer.to_dict(), lines=[line], brief=answer.name)

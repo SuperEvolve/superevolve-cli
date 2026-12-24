@@ -4019,11 +4019,6 @@ msgstr "第 {version} 版已登记，但写不了 {path}：{error}。下次推�
 msgid "version {version} of {name} was split by ratios, which the service does not return: give them again with --auto-split (and --stratify and --seed, if they were given)"
 msgstr "{name} 的版本 {version} 是按比例切分的，服务端不返回这些比例：请用 --auto-split 再给一次（当时给过 --stratify、--seed 的也一并给出）"
 
-#: commands/datasets.py
-#, python-brace-format
-msgid "v{version}"
-msgstr "第 {version} 版"
-
 #: commands/agent.py
 #, python-brace-format
 msgid "v{version} is saved in the cloud, but its digest could not be saved on this computer: pull it again"
@@ -4726,9 +4721,9 @@ msgstr "✓ 已登录 {api}，账户 {name}"
 
 #: commands/datasets.py
 #, python-brace-format
-msgid "✓ Pulled {name} v{version}: {count} task ({splits}), in {directory}"
-msgid_plural "✓ Pulled {name} v{version}: {count} tasks ({splits}), in {directory}"
-msgstr[0] "✓ 已拉下评测集 {name} 第 {version} 版：{count} 道题（{splits}），在 {directory}"
+msgid "✓ Pulled {name} {version}: {count} task ({splits}), in {directory}"
+msgid_plural "✓ Pulled {name} {version}: {count} tasks ({splits}), in {directory}"
+msgstr[0] "✓ 已拉下评测集 {name} {version}：{count} 道题（{splits}），在 {directory}"
 
 #: commands/datasets.py
 #, python-brace-format
