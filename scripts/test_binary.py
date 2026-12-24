@@ -29,6 +29,12 @@ class Endpoint(BaseHTTPRequestHandler):
         self.wfile.write(encoded)
         self.server.reports.append(body)
 
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        self.send_response(204)
+        self.end_headers()
+        self.server.commands.extend(body["commands"])
+
     def do_DELETE(self):
         self.send_response(204)
         self.end_headers()
@@ -76,6 +82,8 @@ def smoke(program, home, server, websocket):
         assert receipt["autostart"] and run("agent", "status")["connected"]
         assert any(s["name"] == "refund" for a in server.reports[0]["agents"] for s in a["skills"])
         wait_until(lambda: len(server.reports) >= 2)
+        wait_until(lambda: any(sent["command"] == "agent connect" for sent in server.commands))
+        assert not run("telemetry", "off")["enabled"]
         command = [str(program), "--se-worker-presence", "--resume", str(root)]
         if sys.platform == "darwin":
             entry = home / "Library/LaunchAgents/ai.superevolve.agent-connect.plist"
@@ -94,6 +102,7 @@ def smoke(program, home, server, websocket):
         assert run("agent", "disconnect")["disconnected"] and not entry.exists()
         resumed.wait(10)
         assert resumed.returncode == 0
+        settings["telemetry"] = False
         settings["services"] = {"eval": f"http://127.0.0.1:{websocket.socket.getsockname()[1]}"}
         path.write_text(json.dumps(settings))
         assert run("bridge", "start", "--model", "demo", "--base-url", settings["api"])["state"] == "online"
@@ -103,13 +112,13 @@ def smoke(program, home, server, websocket):
             (status.parent / "stop").touch()
         if resumed and resumed.poll() is None:
             resumed.wait(10)
-    print("OK: preview, agent, heartbeat, resume, disconnect, bridge")
+    print("OK: preview, agent, heartbeat, telemetry, resume, disconnect, bridge")
 
 
 if __name__ == "__main__":
     binary = Path(sys.argv[1]).resolve()
     with tempfile.TemporaryDirectory(prefix="se smoke ") as tmp, ThreadingHTTPServer(("127.0.0.1", 0), Endpoint) as api, serve(bridge, "127.0.0.1", 0) as ws:
-        api.reports = []
+        api.reports, api.commands = [], []
         for service in (api, ws):
             threading.Thread(target=service.serve_forever, daemon=True).start()
         try:

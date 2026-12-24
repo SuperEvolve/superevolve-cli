@@ -192,10 +192,11 @@ def report(recorder: Recorder, exit_code: int, words: Sequence[str], *, home: Pa
 
 
 def launch(config: dict[str, Any]) -> None:
-    """Starts the process that sends what waits; the key goes on its standard input."""
+    """Starts the process that sends what waits; the key goes on its standard input. It works from the
+    root: Windows does not let the directory a process works in be removed."""
     flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
     process = subprocess.Popen(worker_command("telemetry"), stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                               start_new_session=True, creationflags=flags, cwd=config["directory"])
+                               start_new_session=True, creationflags=flags, cwd=Path(config["directory"]).anchor)
     assert process.stdin is not None
     with process.stdin as pipe:
         pipe.write(json.dumps(config).encode())
