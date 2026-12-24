@@ -6,6 +6,7 @@ class PutLocalMachineBodyAgentsItemKind(StrEnum):
     CLAUDE_CODE = "claude-code"
     CODEX = "codex"
     CURSOR = "cursor"
+    DSH = "dsh"
     TRAE = "trae"
     WORKBUDDY = "workbuddy"
 

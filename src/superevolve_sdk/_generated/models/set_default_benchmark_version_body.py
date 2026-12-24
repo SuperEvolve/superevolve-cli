@@ -5,31 +5,26 @@ from typing import Any, Self, TypeVar
 
 from attrs import define as _attrs_define
 
-T = TypeVar("T", bound="CreateTeamAccountRequest")
+T = TypeVar("T", bound="SetDefaultBenchmarkVersionBody")
 
 
 @_attrs_define
-class CreateTeamAccountRequest:
+class SetDefaultBenchmarkVersionBody:
     """
     Attributes:
-        name (str):
-        slug (str):
+        version (str):
     """
 
-    name: str
-    slug: str
+    version: str
 
     def to_dict(self) -> dict[str, Any]:
-        name = self.name
-
-        slug = self.slug
+        version = self.version
 
         field_dict: dict[str, Any] = {}
 
         field_dict.update(
             {
-                "name": name,
-                "slug": slug,
+                "version": version,
             }
         )
 
@@ -38,13 +33,10 @@ class CreateTeamAccountRequest:
     @classmethod
     def from_dict(cls, src_dict: Mapping[str, Any]) -> Self:
         d = dict(src_dict)
-        name = d.pop("name")
+        version = d.pop("version")
 
-        slug = d.pop("slug")
-
-        create_team_account_request = cls(
-            name=name,
-            slug=slug,
+        set_default_benchmark_version_body = cls(
+            version=version,
         )
 
-        return create_team_account_request
+        return set_default_benchmark_version_body

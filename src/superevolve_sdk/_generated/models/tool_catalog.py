@@ -6,7 +6,10 @@ from typing import TYPE_CHECKING, Any, Self, TypeVar, cast
 from attrs import define as _attrs_define
 from attrs import field as _attrs_field
 
+from ..types import UNSET, Unset
+
 if TYPE_CHECKING:
+    from ..models.tool_catalog_platforms_item import ToolCatalogPlatformsItem
     from ..models.tool_summary import ToolSummary
 
 
@@ -18,15 +21,24 @@ class ToolCatalog:
     """
     Attributes:
         workspace_id (str):
-        total (int):
+        total (int): How many match. The pages can hold fewer: only the best matches among the suppliers' tools are
+            listed, and a narrower q finds the rest.
         next_offset (int | None):
         tools (list[ToolSummary]):
+        platforms (list[ToolCatalogPlatformsItem] | Unset): Without q, the platforms the suppliers' tools cover and how
+            many tools each has. Name one in q to list them. Absent where the site has no such tools.
+        status (str | Unset): Present when something is missing from the listing. The tools listed work.
+        missing (list[str] | Unset): What is missing, with status. tool_service is the suppliers' tools, away for the
+            moment.
     """
 
     workspace_id: str
     total: int
     next_offset: int | None
     tools: list[ToolSummary]
+    platforms: list[ToolCatalogPlatformsItem] | Unset = UNSET
+    status: str | Unset = UNSET
+    missing: list[str] | Unset = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -42,6 +54,19 @@ class ToolCatalog:
             tools_item = tools_item_data.to_dict()
             tools.append(tools_item)
 
+        platforms: list[dict[str, Any]] | Unset = UNSET
+        if not isinstance(self.platforms, Unset):
+            platforms = []
+            for platforms_item_data in self.platforms:
+                platforms_item = platforms_item_data.to_dict()
+                platforms.append(platforms_item)
+
+        status = self.status
+
+        missing: list[str] | Unset = UNSET
+        if not isinstance(self.missing, Unset):
+            missing = self.missing
+
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
         field_dict.update(
@@ -52,11 +77,18 @@ class ToolCatalog:
                 "tools": tools,
             }
         )
+        if platforms is not UNSET:
+            field_dict["platforms"] = platforms
+        if status is not UNSET:
+            field_dict["status"] = status
+        if missing is not UNSET:
+            field_dict["missing"] = missing
 
         return field_dict
 
     @classmethod
     def from_dict(cls, src_dict: Mapping[str, Any]) -> Self:
+        from ..models.tool_catalog_platforms_item import ToolCatalogPlatformsItem
         from ..models.tool_summary import ToolSummary
 
         d = dict(src_dict)
@@ -78,11 +110,27 @@ class ToolCatalog:
 
             tools.append(tools_item)
 
+        _platforms = d.pop("platforms", UNSET)
+        platforms: list[ToolCatalogPlatformsItem] | Unset = UNSET
+        if _platforms is not UNSET:
+            platforms = []
+            for platforms_item_data in _platforms:
+                platforms_item = ToolCatalogPlatformsItem.from_dict(platforms_item_data)
+
+                platforms.append(platforms_item)
+
+        status = d.pop("status", UNSET)
+
+        missing = cast(list[str], d.pop("missing", UNSET))
+
         tool_catalog = cls(
             workspace_id=workspace_id,
             total=total,
             next_offset=next_offset,
             tools=tools,
+            platforms=platforms,
+            status=status,
+            missing=missing,
         )
 
         tool_catalog.additional_properties = d

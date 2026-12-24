@@ -25,6 +25,7 @@ class BenchmarkCheckMatrix:
         benchmark (str):
         version (int):
         version_tag (str):
+        is_default (bool):
         version_id (str):
         commit_sha (None | str):
         commit_message (str):
@@ -39,6 +40,7 @@ class BenchmarkCheckMatrix:
     benchmark: str
     version: int
     version_tag: str
+    is_default: bool
     version_id: str
     commit_sha: None | str
     commit_message: str
@@ -55,6 +57,8 @@ class BenchmarkCheckMatrix:
         version = self.version
 
         version_tag = self.version_tag
+
+        is_default = self.is_default
 
         version_id = self.version_id
 
@@ -87,6 +91,7 @@ class BenchmarkCheckMatrix:
                 "benchmark": benchmark,
                 "version": version,
                 "version_tag": version_tag,
+                "is_default": is_default,
                 "version_id": version_id,
                 "commit_sha": commit_sha,
                 "commit_message": commit_message,
@@ -116,6 +121,8 @@ class BenchmarkCheckMatrix:
         version = d.pop("version")
 
         version_tag = d.pop("version_tag")
+
+        is_default = d.pop("is_default")
 
         version_id = d.pop("version_id")
 
@@ -162,6 +169,7 @@ class BenchmarkCheckMatrix:
             benchmark=benchmark,
             version=version,
             version_tag=version_tag,
+            is_default=is_default,
             version_id=version_id,
             commit_sha=commit_sha,
             commit_message=commit_message,

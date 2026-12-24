@@ -26,7 +26,7 @@ class Benchmark:
         name (str):
         owner (str): `builtin` for a platform preset, else the account id.
         description (str):
-        version (int): The latest version.
+        version (int): The default version's internal sequence number.
         version_id (str): The latest version's id. Named in place of the benchmark's name (`startEvalRun`,
             `listBenchmarkTasks`), it stays that version when another is published.
         versions (list[int]): The versions not deleted. A preset's version the plaza registry yanked is in no listing
@@ -35,7 +35,8 @@ class Benchmark:
         runtime (None | str):
         updated_at (datetime.datetime): When the latest version was registered.
         splits (BenchmarkSplits):
-        version_tag (str | Unset): The latest version's immutable cloud version tag (e.g. v0.1, v1.0).
+        version_tag (str | Unset): The default version string (e.g. 0.1.0, 0.12, v1.0).
+        default_version (str | Unset): The current default version string served when version is omitted.
         version_tags (list[str] | Unset):
         commit_sha (None | str | Unset):
         commit_message (str | Unset):
@@ -58,6 +59,7 @@ class Benchmark:
     updated_at: datetime.datetime
     splits: BenchmarkSplits
     version_tag: str | Unset = UNSET
+    default_version: str | Unset = UNSET
     version_tags: list[str] | Unset = UNSET
     commit_sha: None | str | Unset = UNSET
     commit_message: str | Unset = UNSET
@@ -95,6 +97,8 @@ class Benchmark:
         splits = self.splits.to_dict()
 
         version_tag = self.version_tag
+
+        default_version = self.default_version
 
         version_tags: list[str] | Unset = UNSET
         if not isinstance(self.version_tags, Unset):
@@ -145,6 +149,8 @@ class Benchmark:
         )
         if version_tag is not UNSET:
             field_dict["version_tag"] = version_tag
+        if default_version is not UNSET:
+            field_dict["default_version"] = default_version
         if version_tags is not UNSET:
             field_dict["version_tags"] = version_tags
         if commit_sha is not UNSET:
@@ -201,6 +207,8 @@ class Benchmark:
         splits = BenchmarkSplits.from_dict(d.pop("splits"))
 
         version_tag = d.pop("version_tag", UNSET)
+
+        default_version = d.pop("default_version", UNSET)
 
         version_tags = cast(list[str], d.pop("version_tags", UNSET))
 
@@ -266,6 +274,7 @@ class Benchmark:
             updated_at=updated_at,
             splits=splits,
             version_tag=version_tag,
+            default_version=default_version,
             version_tags=version_tags,
             commit_sha=commit_sha,
             commit_message=commit_message,

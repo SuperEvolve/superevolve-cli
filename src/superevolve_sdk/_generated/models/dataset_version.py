@@ -35,6 +35,7 @@ class DatasetVersion:
         stored (str):
         split_source (str):
         version_tag (str | Unset):
+        is_default (bool | Unset):
         version_id (str | Unset):
         commit_sha (None | str | Unset):
         commit_message (str | Unset):
@@ -57,6 +58,7 @@ class DatasetVersion:
     stored: str
     split_source: str
     version_tag: str | Unset = UNSET
+    is_default: bool | Unset = UNSET
     version_id: str | Unset = UNSET
     commit_sha: None | str | Unset = UNSET
     commit_message: str | Unset = UNSET
@@ -94,6 +96,8 @@ class DatasetVersion:
         split_source = self.split_source
 
         version_tag = self.version_tag
+
+        is_default = self.is_default
 
         version_id = self.version_id
 
@@ -142,6 +146,8 @@ class DatasetVersion:
         )
         if version_tag is not UNSET:
             field_dict["version_tag"] = version_tag
+        if is_default is not UNSET:
+            field_dict["is_default"] = is_default
         if version_id is not UNSET:
             field_dict["version_id"] = version_id
         if commit_sha is not UNSET:
@@ -194,6 +200,8 @@ class DatasetVersion:
         split_source = d.pop("split_source")
 
         version_tag = d.pop("version_tag", UNSET)
+
+        is_default = d.pop("is_default", UNSET)
 
         version_id = d.pop("version_id", UNSET)
 
@@ -251,6 +259,7 @@ class DatasetVersion:
             stored=stored,
             split_source=split_source,
             version_tag=version_tag,
+            is_default=is_default,
             version_id=version_id,
             commit_sha=commit_sha,
             commit_message=commit_message,

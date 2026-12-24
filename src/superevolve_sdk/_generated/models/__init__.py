@@ -9,6 +9,15 @@ from .activate_snapshot_request import ActivateSnapshotRequest
 from .adapter_spec import AdapterSpec
 from .add_job_comment_request import AddJobCommentRequest
 from .add_job_comment_request_severity import AddJobCommentRequestSeverity
+from .allow_every_connector_tool_body import AllowEveryConnectorToolBody
+from .answer_local_skill_read_body_type_0 import AnswerLocalSkillReadBodyType0
+from .answer_local_skill_read_body_type_0_state import (
+    AnswerLocalSkillReadBodyType0State,
+)
+from .answer_local_skill_read_body_type_1 import AnswerLocalSkillReadBodyType1
+from .answer_local_skill_read_body_type_1_state import (
+    AnswerLocalSkillReadBodyType1State,
+)
 from .applied_authoring_review import AppliedAuthoringReview
 from .approve_acceptance_request import ApproveAcceptanceRequest
 from .approve_acceptance_response_4xx import ApproveAcceptanceResponse4XX
@@ -75,6 +84,13 @@ from .candidate_notes import CandidateNotes
 from .candidate_objective_values import CandidateObjectiveValues
 from .candidate_provenance import CandidateProvenance
 from .candidate_provenance_train_objectives import CandidateProvenanceTrainObjectives
+from .change_session_prompt_preview_body import ChangeSessionPromptPreviewBody
+from .change_session_prompt_preview_body_action import (
+    ChangeSessionPromptPreviewBodyAction,
+)
+from .change_session_prompt_preview_body_files import (
+    ChangeSessionPromptPreviewBodyFiles,
+)
 from .check import Check
 from .check_started import CheckStarted
 from .checked_task import CheckedTask
@@ -82,6 +98,12 @@ from .cli_release import CliRelease
 from .clone_plaza_agent_request import ClonePlazaAgentRequest
 from .clone_plaza_agent_request_agent import ClonePlazaAgentRequestAgent
 from .connector import Connector
+from .connector_allowed import ConnectorAllowed
+from .connector_allowed_tools_item import ConnectorAllowedToolsItem
+from .connector_approval import ConnectorApproval
+from .connector_approval_arguments_type_0 import ConnectorApprovalArgumentsType0
+from .connector_client_metadata_response_200 import ConnectorClientMetadataResponse200
+from .connector_event import ConnectorEvent
 from .connector_list import ConnectorList
 from .connector_sign_in import ConnectorSignIn
 from .create_account_api_key_body import CreateAccountApiKeyBody
@@ -131,7 +153,6 @@ from .create_scenario_request_activation_rule import CreateScenarioRequestActiva
 from .create_scenario_request_agent import CreateScenarioRequestAgent
 from .create_scenario_request_seed_files import CreateScenarioRequestSeedFiles
 from .create_scenario_response_4xx import CreateScenarioResponse4XX
-from .create_team_account_request import CreateTeamAccountRequest
 from .create_topup_request import CreateTopupRequest
 from .create_topup_request_method import CreateTopupRequestMethod
 from .create_workspace_body import CreateWorkspaceBody
@@ -146,6 +167,9 @@ from .dataset import Dataset
 from .dataset_upload import DatasetUpload
 from .dataset_version import DatasetVersion
 from .dataset_version_splits import DatasetVersionSplits
+from .decide_connector_approval_body import DecideConnectorApprovalBody
+from .decide_connector_approval_body_decision import DecideConnectorApprovalBodyDecision
+from .decide_connector_approval_response_200 import DecideConnectorApprovalResponse200
 from .delete_dataset_response_200 import DeleteDatasetResponse200
 from .diff_line import DiffLine
 from .diff_scenario_snapshots_response_4xx import DiffScenarioSnapshotsResponse4XX
@@ -205,6 +229,7 @@ from .gate_summary import GateSummary
 from .get_draft_manifest_response_200 import GetDraftManifestResponse200
 from .get_evolution_run_response_4xx import GetEvolutionRunResponse4XX
 from .get_job_coverage_response_200 import GetJobCoverageResponse200
+from .get_local_agent_icon_response_200 import GetLocalAgentIconResponse200
 from .get_scenario_lineage_response_4xx import GetScenarioLineageResponse4XX
 from .get_scenario_response_4xx import GetScenarioResponse4XX
 from .harness import Harness
@@ -242,6 +267,7 @@ from .list_benchmark_tasks_response_200_items_item_metadata import (
 )
 from .list_benchmark_versions_response_200 import ListBenchmarkVersionsResponse200
 from .list_benchmarks_response_200 import ListBenchmarksResponse200
+from .list_connector_events_response_200 import ListConnectorEventsResponse200
 from .list_credit_ledger_response_200 import ListCreditLedgerResponse200
 from .list_datasets_response_200 import ListDatasetsResponse200
 from .list_drafts_response_200 import ListDraftsResponse200
@@ -257,6 +283,13 @@ from .list_harnesses_response_200 import ListHarnessesResponse200
 from .list_hosted_sessions_response_200 import ListHostedSessionsResponse200
 from .list_job_comments_response_200 import ListJobCommentsResponse200
 from .list_local_agents_response_200 import ListLocalAgentsResponse200
+from .list_local_agents_response_200_icons_item import (
+    ListLocalAgentsResponse200IconsItem,
+)
+from .list_local_skill_reads_response_200 import ListLocalSkillReadsResponse200
+from .list_local_skill_reads_response_200_reads_item import (
+    ListLocalSkillReadsResponse200ReadsItem,
+)
 from .list_member_keys_response_200 import ListMemberKeysResponse200
 from .list_member_keys_response_200_keys_item import ListMemberKeysResponse200KeysItem
 from .list_model_bridges_response_200 import ListModelBridgesResponse200
@@ -295,6 +328,8 @@ from .listed_account import ListedAccount
 from .local_agent import LocalAgent
 from .local_agent_machine import LocalAgentMachine
 from .local_agent_skills_item import LocalAgentSkillsItem
+from .local_agent_skills_item_source import LocalAgentSkillsItemSource
+from .local_skill_read import LocalSkillRead
 from .material_attachment import MaterialAttachment
 from .package_pointer import PackagePointer
 from .plaza_agent import PlazaAgent
@@ -311,8 +346,10 @@ from .plaza_submission_primary_evidence_type_0 import (
     PlazaSubmissionPrimaryEvidenceType0,
 )
 from .plaza_submission_review import PlazaSubmissionReview
-from .published_drafts import PublishedDrafts
-from .published_drafts_unreviewed_tasks_item import PublishedDraftsUnreviewedTasksItem
+from .prompt_preview import PromptPreview
+from .prompt_preview_history_item import PromptPreviewHistoryItem
+from .prompt_preview_next_runtime_type_0 import PromptPreviewNextRuntimeType0
+from .prompt_source import PromptSource
 from .published_session_file import PublishedSessionFile
 from .push_harness_version_agent import PushHarnessVersionAgent
 from .push_harness_version_source import PushHarnessVersionSource
@@ -326,6 +363,21 @@ from .put_local_machine_body_agents_item_skills_item import (
 from .put_local_machine_body_agents_item_skills_item_scope import (
     PutLocalMachineBodyAgentsItemSkillsItemScope,
 )
+from .put_local_machine_body_agents_item_skills_item_source import (
+    PutLocalMachineBodyAgentsItemSkillsItemSource,
+)
+from .put_local_machine_body_agents_item_skills_item_source_type import (
+    PutLocalMachineBodyAgentsItemSkillsItemSourceType,
+)
+from .put_local_machine_icons_body import PutLocalMachineIconsBody
+from .put_local_machine_icons_body_icons_item import PutLocalMachineIconsBodyIconsItem
+from .put_local_machine_icons_body_icons_item_media_type import (
+    PutLocalMachineIconsBodyIconsItemMediaType,
+)
+from .put_local_machine_icons_body_icons_item_type import (
+    PutLocalMachineIconsBodyIconsItemType,
+)
+from .put_local_machine_icons_response_200 import PutLocalMachineIconsResponse200
 from .put_local_machine_response_200 import PutLocalMachineResponse200
 from .read_scenario_snapshot_file_response_4xx import (
     ReadScenarioSnapshotFileResponse4XX,
@@ -335,10 +387,17 @@ from .read_scenario_snapshot_file_response_200 import (
 )
 from .read_task_files_response_200 import ReadTaskFilesResponse200
 from .read_task_files_response_200_files import ReadTaskFilesResponse200Files
+from .record_cli_usage_body import RecordCliUsageBody
+from .record_cli_usage_body_commands_item import RecordCliUsageBodyCommandsItem
+from .record_cli_usage_body_commands_item_requests_item import (
+    RecordCliUsageBodyCommandsItemRequestsItem,
+)
 from .redeem_invite_code_body import RedeemInviteCodeBody
 from .reject_acceptance_request import RejectAcceptanceRequest
 from .reject_acceptance_response_4xx import RejectAcceptanceResponse4XX
 from .rename_workspace_body import RenameWorkspaceBody
+from .request_local_skill_read_body import RequestLocalSkillReadBody
+from .request_local_skill_read_body_kind import RequestLocalSkillReadBodyKind
 from .rewind_session_body import RewindSessionBody
 from .sandbox import Sandbox
 from .scenario import Scenario
@@ -364,6 +423,10 @@ from .session_turn import SessionTurn
 from .session_turn_update import SessionTurnUpdate
 from .session_turn_update_update import SessionTurnUpdateUpdate
 from .session_turn_usage_type_0 import SessionTurnUsageType0
+from .set_default_benchmark_version_body import SetDefaultBenchmarkVersionBody
+from .set_default_benchmark_version_response_200 import (
+    SetDefaultBenchmarkVersionResponse200,
+)
 from .set_workspace_tool_access_body import SetWorkspaceToolAccessBody
 from .set_workspace_tool_access_response_200 import SetWorkspaceToolAccessResponse200
 from .sign_in_options import SignInOptions
@@ -409,6 +472,7 @@ from .task_check_detail_summary import TaskCheckDetailSummary
 from .task_result import TaskResult
 from .tool_call import ToolCall
 from .tool_catalog import ToolCatalog
+from .tool_catalog_platforms_item import ToolCatalogPlatformsItem
 from .tool_details import ToolDetails
 from .tool_details_example_input import ToolDetailsExampleInput
 from .tool_details_input_schema import ToolDetailsInputSchema
@@ -445,6 +509,11 @@ __all__ = (
     "AdapterSpec",
     "AddJobCommentRequest",
     "AddJobCommentRequestSeverity",
+    "AllowEveryConnectorToolBody",
+    "AnswerLocalSkillReadBodyType0",
+    "AnswerLocalSkillReadBodyType0State",
+    "AnswerLocalSkillReadBodyType1",
+    "AnswerLocalSkillReadBodyType1State",
     "AppliedAuthoringReview",
     "ApproveAcceptanceRequest",
     "ApproveAcceptanceResponse4XX",
@@ -501,6 +570,9 @@ __all__ = (
     "CandidateObjectiveValues",
     "CandidateProvenance",
     "CandidateProvenanceTrainObjectives",
+    "ChangeSessionPromptPreviewBody",
+    "ChangeSessionPromptPreviewBodyAction",
+    "ChangeSessionPromptPreviewBodyFiles",
     "Check",
     "CheckStarted",
     "CheckedTask",
@@ -508,6 +580,12 @@ __all__ = (
     "ClonePlazaAgentRequest",
     "ClonePlazaAgentRequestAgent",
     "Connector",
+    "ConnectorAllowed",
+    "ConnectorAllowedToolsItem",
+    "ConnectorApproval",
+    "ConnectorApprovalArgumentsType0",
+    "ConnectorClientMetadataResponse200",
+    "ConnectorEvent",
     "ConnectorList",
     "ConnectorSignIn",
     "CreateAccountApiKeyBody",
@@ -535,7 +613,6 @@ __all__ = (
     "CreateScenarioRequestAgent",
     "CreateScenarioRequestSeedFiles",
     "CreateScenarioResponse4XX",
-    "CreateTeamAccountRequest",
     "CreateTopupRequest",
     "CreateTopupRequestMethod",
     "CreateWorkspaceBody",
@@ -550,6 +627,9 @@ __all__ = (
     "DatasetUpload",
     "DatasetVersion",
     "DatasetVersionSplits",
+    "DecideConnectorApprovalBody",
+    "DecideConnectorApprovalBodyDecision",
+    "DecideConnectorApprovalResponse200",
     "DeleteDatasetResponse200",
     "DiffLine",
     "DiffScenarioSnapshotsResponse4XX",
@@ -599,6 +679,7 @@ __all__ = (
     "GetDraftManifestResponse200",
     "GetEvolutionRunResponse4XX",
     "GetJobCoverageResponse200",
+    "GetLocalAgentIconResponse200",
     "GetScenarioLineageResponse4XX",
     "GetScenarioResponse4XX",
     "Harness",
@@ -628,6 +709,7 @@ __all__ = (
     "ListBenchmarkTasksResponse200ItemsItemMetadata",
     "ListBenchmarkVersionsResponse200",
     "ListBenchmarksResponse200",
+    "ListConnectorEventsResponse200",
     "ListCreditLedgerResponse200",
     "ListDatasetsResponse200",
     "ListDraftsResponse200",
@@ -641,6 +723,9 @@ __all__ = (
     "ListHostedSessionsResponse200",
     "ListJobCommentsResponse200",
     "ListLocalAgentsResponse200",
+    "ListLocalAgentsResponse200IconsItem",
+    "ListLocalSkillReadsResponse200",
+    "ListLocalSkillReadsResponse200ReadsItem",
     "ListMemberKeysResponse200",
     "ListMemberKeysResponse200KeysItem",
     "ListModelBridgesResponse200",
@@ -669,6 +754,8 @@ __all__ = (
     "LocalAgent",
     "LocalAgentMachine",
     "LocalAgentSkillsItem",
+    "LocalAgentSkillsItemSource",
+    "LocalSkillRead",
     "MaterialAttachment",
     "PackagePointer",
     "PlazaAgent",
@@ -683,8 +770,10 @@ __all__ = (
     "PlazaSubmissionManifestErrorType1",
     "PlazaSubmissionPrimaryEvidenceType0",
     "PlazaSubmissionReview",
-    "PublishedDrafts",
-    "PublishedDraftsUnreviewedTasksItem",
+    "PromptPreview",
+    "PromptPreviewHistoryItem",
+    "PromptPreviewNextRuntimeType0",
+    "PromptSource",
     "PublishedSessionFile",
     "PushHarnessVersionAgent",
     "PushHarnessVersionSource",
@@ -694,15 +783,27 @@ __all__ = (
     "PutLocalMachineBodyAgentsItemKind",
     "PutLocalMachineBodyAgentsItemSkillsItem",
     "PutLocalMachineBodyAgentsItemSkillsItemScope",
+    "PutLocalMachineBodyAgentsItemSkillsItemSource",
+    "PutLocalMachineBodyAgentsItemSkillsItemSourceType",
+    "PutLocalMachineIconsBody",
+    "PutLocalMachineIconsBodyIconsItem",
+    "PutLocalMachineIconsBodyIconsItemMediaType",
+    "PutLocalMachineIconsBodyIconsItemType",
+    "PutLocalMachineIconsResponse200",
     "PutLocalMachineResponse200",
     "ReadScenarioSnapshotFileResponse4XX",
     "ReadScenarioSnapshotFileResponse200",
     "ReadTaskFilesResponse200",
     "ReadTaskFilesResponse200Files",
+    "RecordCliUsageBody",
+    "RecordCliUsageBodyCommandsItem",
+    "RecordCliUsageBodyCommandsItemRequestsItem",
     "RedeemInviteCodeBody",
     "RejectAcceptanceRequest",
     "RejectAcceptanceResponse4XX",
     "RenameWorkspaceBody",
+    "RequestLocalSkillReadBody",
+    "RequestLocalSkillReadBodyKind",
     "RewindSessionBody",
     "Sandbox",
     "Scenario",
@@ -728,6 +829,8 @@ __all__ = (
     "SessionTurnUpdate",
     "SessionTurnUpdateUpdate",
     "SessionTurnUsageType0",
+    "SetDefaultBenchmarkVersionBody",
+    "SetDefaultBenchmarkVersionResponse200",
     "SetWorkspaceToolAccessBody",
     "SetWorkspaceToolAccessResponse200",
     "SignInOptions",
@@ -769,6 +872,7 @@ __all__ = (
     "TaskResult",
     "ToolCall",
     "ToolCatalog",
+    "ToolCatalogPlatformsItem",
     "ToolDetails",
     "ToolDetailsExampleInput",
     "ToolDetailsInputSchema",

@@ -66,7 +66,7 @@ async def catalog_command(context: Context, args: argparse.Namespace) -> Result:
             return Result(data=data, lines=[
                 f"{tool.platform} {tool.title}  {tool.name}  {tool.description}",
                 _("{price} per call, at most {cap} for one call").format(price=_credits(tool.price_micro_credits), cap=_credits(tool.max_charge_micro_credits)),
-                json.dumps({k: data[k] for k in ("input_schema", "example_input", "output", "output_fields", "limits", "related", "last_call") if k in data},
+                json.dumps({k: data[k] for k in ("input_schema", "example_input", "output", "limits", "related", "last_call") if k in data},
                            ensure_ascii=False, indent=2),
             ], brief=tool.name)
         if args.offset < 0:

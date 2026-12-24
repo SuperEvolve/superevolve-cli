@@ -19,11 +19,13 @@ class ListBenchmarkVersionsResponse200:
     Attributes:
         benchmark (str):
         owner (str):
+        default_version (str):
         versions (list[BenchmarkVersionSummary]):
     """
 
     benchmark: str
     owner: str
+    default_version: str
     versions: list[BenchmarkVersionSummary]
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
@@ -31,6 +33,8 @@ class ListBenchmarkVersionsResponse200:
         benchmark = self.benchmark
 
         owner = self.owner
+
+        default_version = self.default_version
 
         versions = []
         for versions_item_data in self.versions:
@@ -43,6 +47,7 @@ class ListBenchmarkVersionsResponse200:
             {
                 "benchmark": benchmark,
                 "owner": owner,
+                "default_version": default_version,
                 "versions": versions,
             }
         )
@@ -58,6 +63,8 @@ class ListBenchmarkVersionsResponse200:
 
         owner = d.pop("owner")
 
+        default_version = d.pop("default_version")
+
         versions = []
         _versions = d.pop("versions")
         for versions_item_data in _versions:
@@ -68,6 +75,7 @@ class ListBenchmarkVersionsResponse200:
         list_benchmark_versions_response_200 = cls(
             benchmark=benchmark,
             owner=owner,
+            default_version=default_version,
             versions=versions,
         )
 

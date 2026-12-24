@@ -21,6 +21,7 @@ class BenchmarkVersionSummary:
     Attributes:
         version (int):
         version_tag (str):
+        is_default (bool):
         version_id (str):
         commit_sha (None | str):
         commit_message (str):
@@ -40,6 +41,7 @@ class BenchmarkVersionSummary:
 
     version: int
     version_tag: str
+    is_default: bool
     version_id: str
     commit_sha: None | str
     commit_message: str
@@ -60,6 +62,8 @@ class BenchmarkVersionSummary:
         version = self.version
 
         version_tag = self.version_tag
+
+        is_default = self.is_default
 
         version_id = self.version_id
 
@@ -103,6 +107,7 @@ class BenchmarkVersionSummary:
             {
                 "version": version,
                 "version_tag": version_tag,
+                "is_default": is_default,
                 "version_id": version_id,
                 "commit_sha": commit_sha,
                 "commit_message": commit_message,
@@ -135,6 +140,8 @@ class BenchmarkVersionSummary:
         version = d.pop("version")
 
         version_tag = d.pop("version_tag")
+
+        is_default = d.pop("is_default")
 
         version_id = d.pop("version_id")
 
@@ -200,6 +207,7 @@ class BenchmarkVersionSummary:
         benchmark_version_summary = cls(
             version=version,
             version_tag=version_tag,
+            is_default=is_default,
             version_id=version_id,
             commit_sha=commit_sha,
             commit_message=commit_message,
