@@ -11,7 +11,7 @@ adds, and never breaks a command line that worked.
 
 ### Fixed
 
-- `se tools <name>` works again on a service that no longer answers `output_fields`; the field is gone
+- `se tool show <name>` works again on a service that no longer answers `output_fields`; the field is gone
   from its `--json` too. Earlier versions fail there.
 - `se benchmark list`, `show`, `pull` and `rm` name a version as its publisher wrote it (`0.2.0`),
   no longer by the service's own number (`v2`). `--json` is unchanged.
