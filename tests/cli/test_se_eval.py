@@ -83,7 +83,10 @@ def test_push_without_splits_says_how_the_service_will_split_and_how_to_choose(t
 
 
 def test_rm_names_what_it_deletes(tmp_path):
-    api = FakeApi({"DELETE /v1/datasets/my-bench": {"name": "my-bench", "deleted_versions": [1, 2], "remaining": []}})
+    api = FakeApi({
+        "GET /v1/datasets/my-bench": {"name": "my-bench", "versions": [version(1), version(2, version_tag="0.2.0")]},
+        "DELETE /v1/datasets/my-bench": {"name": "my-bench", "deleted_versions": [1, 2], "remaining": []},
+    })
     bare = se(["benchmark", "rm", "my-bench", "--json"], home=tmp_path, api=api)
     assert (bare.code, bare.error()["code"], api.sent) == (2, "usage", [])
     assert "--all" in bare.error()["message"]
@@ -91,7 +94,7 @@ def test_rm_names_what_it_deletes(tmp_path):
     assert se(["benchmark", "rm", "my-bench", "--yes", "--json"], home=tmp_path, api=api).code == 2
     assert api.sent == []
     whole = se(["benchmark", "rm", "my-bench", "--all"], home=tmp_path, api=api)
-    assert whole.out == "✓ Deleted the whole benchmark my-bench (v1, v2)\n"
+    assert whole.out == "✓ Deleted the whole benchmark my-bench (v1, 0.2.0)\n"
     assert "version" not in api.sent[-1].url.params
 
 

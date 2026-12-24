@@ -5,6 +5,11 @@ rename or remove commands, flags, error codes, exit codes and `--json` fields; e
 listed under **Breaking** with its old and new form. A patch release (0.3.0 → 0.3.1) only fixes and
 adds, and never breaks a command line that worked.
 
+## Unreleased
+
+- `se benchmark list`, `show`, `pull` and `rm` name a version as its publisher wrote it (`0.2.0`),
+  no longer by the service's own number (`v2`). `--json` is unchanged.
+
 ## 0.4.8
 
 ### Added

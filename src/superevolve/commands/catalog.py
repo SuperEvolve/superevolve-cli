@@ -77,7 +77,7 @@ def bench_table(benchmarks: list[dict[str, Any]]) -> Table:
         title = metadata.get(keys[0]) or metadata.get(keys[1])
         name = str(benchmark.get("name", ""))
         display = f"{title} ({name})" if title and title != name else name
-        rows.append([display, f"v{benchmark.get('version')}", *cells, benchmark.get("description") or ""])
+        rows.append([display, benchmark.get("version_tag") or f"v{benchmark.get('version')}", *cells, benchmark.get("description") or ""])
     return Table(headers=[_("Benchmark"), _("Version"), *splits, _("Description")], rows=rows, right=frozenset(range(2, 2 + len(splits))),
                  notes=[_("* {note}").format(note=text.held_out_note())] if marked else [])
 

@@ -43,6 +43,14 @@ def download(body: bytes | httpx.AsyncByteStream, version_number: str | None = "
     return httpx.Response(200, headers=headers, stream=body) if isinstance(body, httpx.AsyncByteStream) else httpx.Response(200, headers=headers, content=body)
 
 
+def hosted(answer: httpx.Response) -> dict:
+    """The download of my-bench, and the versions the service lists for it."""
+    return {
+        "GET /v1/datasets/my-bench": {"name": "my-bench", "versions": [version(3, version_tag="0.3.0")]},
+        "GET /v1/datasets/my-bench/download": answer,
+    }
+
+
 def uploads(ready: dict) -> dict:
     return {
         "POST /v1/datasets/uploads": {"upload_id": "up_1", "state": "uploading", "parts": 1, "part_size": 8 << 20, "received": []},
@@ -53,26 +61,31 @@ def uploads(ready: dict) -> dict:
 
 
 def test_pull_downloads_the_requested_tag_without_git_history(tmp_path):
-    url = "GET /v1/datasets/my-bench/download"
-    api = FakeApi({url: download(archive(pulled()))})
+    api = FakeApi(hosted(download(archive(pulled()))))
     ran = se(["benchmark", "pull", "my-bench", "--version", "v0.3", "--json"], home=tmp_path, api=api)
     assert ran.code == 0, ran.err
-    assert api.sent[0].url.params["version"] == "v0.3"
-    assert len(api.sent) == 1
+    assert api.sent[-1].url.params["version"] == "v0.3"
+    assert [request.url.path for request in api.sent] == ["/v1/datasets/my-bench", "/v1/datasets/my-bench/download"]
     assert not (tmp_path / "my-bench" / ".git").exists()
-    bad = FakeApi({url: download(archive({**pulled(), "task-1/.git/config": "unexpected"}))})
+    bad = FakeApi(hosted(download(archive({**pulled(), "task-1/.git/config": "unexpected"}))))
     refused = se(["benchmark", "pull", "my-bench", "-o", "second", "--json"], home=tmp_path, api=bad)
     assert refused.error()["code"] == "dataset_archive_invalid"
     assert not (tmp_path / "second").exists()
 
 
+def test_pull_names_the_version_as_its_publisher_wrote_it(tmp_path):
+    ran = se(["benchmark", "pull", "my-bench"], home=tmp_path, api=FakeApi(hosted(download(archive(pulled())))))
+    assert ran.code == 0, ran.err
+    assert "Pulled my-bench 0.3.0: 2 tasks" in ran.out and "only while version 0.3.0 is still the latest" in ran.out
+
+
 def test_pull_puts_a_version_into_a_new_directory_and_a_push_of_it_goes_on_from_there(tmp_path):
-    api = FakeApi({"GET /v1/datasets/my-bench/download": download(archive(pulled()))})
+    api = FakeApi(hosted(download(archive(pulled()))))
     ran = se(["benchmark", "pull", "my-bench", "--version", "3", "-o", "work/bench", "--json"], home=tmp_path, api=api)
     assert ran.code == 0, ran.err
     directory = tmp_path / "work" / "bench"
     assert ran.json() == {"workspace_id": "ws_test", "name": "my-bench", "version": 3, "directory": str(directory), "splits": {"train": 1, "test": 1}}
-    assert api.sent[0].url.params["version"] == "3"
+    assert api.sent[-1].url.params["version"] == "3"
     assert (directory / "task-1" / "instruction.md").read_text() == "do it\n"
     assert json.loads((directory / BASE).read_text()) == {"workspace_id": "ws_test", "name": "my-bench", "version": 3}
     # Nothing but the version is left beside it.
@@ -94,7 +107,7 @@ def test_pull_puts_a_version_into_a_new_directory_and_a_push_of_it_goes_on_from_
 
 
 def test_a_pulled_directory_is_pushed_to_its_dataset_only_and_a_stale_one_says_what_to_do(tmp_path):
-    api = FakeApi({"GET /v1/datasets/my-bench/download": download(archive(pulled()))})
+    api = FakeApi(hosted(download(archive(pulled()))))
     assert se(["benchmark", "pull", "my-bench"], home=tmp_path, api=api).code == 0
     directory = tmp_path / "my-bench"
     # The service checks the base it carries: pushed under another name, or to another workspace,
@@ -140,7 +153,7 @@ def test_pull_takes_no_directory_with_something_in_it_and_leaves_nothing_when_th
         (download(b"not a tar.gz"), "dataset_archive_invalid", 6),
         (download(whole, version_number=None), "digest_mismatch", 6),
     ):
-        ran = se(["benchmark", "pull", "my-bench", "-o", "empty", "--json"], home=tmp_path, api=FakeApi({"GET /v1/datasets/my-bench/download": answer}))
+        ran = se(["benchmark", "pull", "my-bench", "-o", "empty", "--json"], home=tmp_path, api=FakeApi(hosted(answer)))
         assert (ran.code, ran.error()["code"]) == (exit_code, code), ran.err
         assert sorted(path.name for path in tmp_path.iterdir() if path.name not in {".config", ".cache"}) == ["empty", "my-bench"], code
         assert list(empty.iterdir()) == [], code
