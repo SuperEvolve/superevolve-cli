@@ -64,3 +64,4 @@ jobs:
       - run: bash scripts/publish_release.sh dist
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_WEBHOOK: ${{ secrets.RELEASE_WEBHOOK }}

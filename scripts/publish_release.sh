@@ -43,3 +43,16 @@ uploads=()
 for each in "${files[@]}" "${files[@]/%/.sha256}"; do upload "$each" & uploads+=($!); done
 for each in "${uploads[@]}"; do wait "$each"; done
 gh release create "v$version" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "SE $version" --notes "$notes" "${files[@]}" "${files[@]/%/.sha256}"
+
+# What is out now, for whoever follows the releases without asking GitHub. Last, so that it never names a
+# release that is not in both places.
+jq -n --arg version "$version" --arg commit "$GITHUB_SHA" '{version: $version, commit: $commit}' > latest.json
+aws s3 cp --no-progress --acl public-read --cache-control no-cache --content-type application/json \
+  --endpoint-url https://tos-s3-cn-beijing.volces.com latest.json "s3://$bucket/se/latest.json"
+[ "$(curl -fsS --retry 3 "https://$bucket.tos-cn-beijing.volces.com/se/latest.json" | jq -r .commit)" = "$GITHUB_SHA" ] \
+  || { echo "v$version is out, but latest.json does not name it" >&2; exit 1; }
+
+# Tell the site's test deployment, which takes the release from there. The address is a secret: whoever has it can start that deployment.
+if [ -z "${RELEASE_WEBHOOK:-}" ]; then echo "RELEASE_WEBHOOK is not set: nobody is told about v$version"; exit 0; fi
+printf 'url = "%s"\n' "$RELEASE_WEBHOOK" | curl -fsS --max-time 30 -o /dev/null -K - -H 'Content-Type: application/json' -d @latest.json 2>/dev/null \
+  || { echo "v$version is out, but the test deployment was not told; start it by hand" >&2; exit 1; }
