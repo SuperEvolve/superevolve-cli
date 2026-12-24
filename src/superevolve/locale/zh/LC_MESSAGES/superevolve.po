@@ -1165,8 +1165,8 @@ msgid "Runs in sandbox"
 msgstr "环境可跑"
 
 #: commands/runs.py
-msgid "Runs one split of a benchmark. nop does nothing, oracle runs the reference solution, agent has the chosen driver work the tasks. --driver, -m, --agent, --entrypoint or --ak make it an agent run; without any of them it is a nop run."
-msgstr "运行评测集的一个切分。nop 空跑，oracle 执行参考解，agent 用指定驱动做题。给了 --driver、-m、--agent、--entrypoint 或 --ak 即为 agent 运行；都不给时为 nop 运行。"
+msgid "Runs one split of a benchmark. nop does nothing, oracle runs the reference solution, agent has the chosen driver work the tasks. --driver, -m, --agent, --entrypoint or --ak make it an agent run; without any of them, name the type with -t."
+msgstr "运行评测集的一个切分。nop 空跑，oracle 执行参考解，agent 用指定驱动做题。给了 --driver、-m、--agent、--entrypoint 或 --ak 即为 agent 运行；都不给时用 -t 写明类型。"
 
 #: commands/benchmark_versions.py commands/catalog.py
 msgid "Runtime"
@@ -1668,10 +1668,6 @@ msgstr "试验编号、试验名，或题号（这道题只跑了一次时）"
 msgid "a trial tool can only be granted with -s train"
 msgstr "试跑工具仅可在 -s train 下授权"
 
-#: commands/catalog.py
-msgid "a version number or tag; defaults to the latest"
-msgstr "版本号或标签，默认最新"
-
 #: commands/datasets.py
 msgid "a version number, or latest for the latest version only"
 msgstr "版本号，或 latest 只删最新的一版"
@@ -1683,6 +1679,10 @@ msgstr "版本号（如 0.1.0、0.12）或 latest；省略时取当前默认版�
 #: commands/plaza.py
 msgid "a version tag, vN or latest; defaults to the latest version"
 msgstr "指定版本 tag、vN 或 latest（默认最新版）"
+
+#: commands/catalog.py
+msgid "a version; defaults to the benchmark's default version"
+msgstr "版本，不写用评测集的默认版本"
 
 #: commands/tools.py
 msgid "a word in the name or the description"
@@ -1713,6 +1713,10 @@ msgstr "附带每道题 task.toml 的 [metadata]"
 #: commands/check.py
 msgid "agent check service returned an unexpected response"
 msgstr "代理检查服务返回了异常响应"
+
+#: commands/runs.py
+msgid "agent run"
+msgstr "智能体运行"
 
 #: text.py
 #, python-brace-format
@@ -2559,6 +2563,10 @@ msgstr "请提供需求或参考材料"
 msgid "no split"
 msgstr "（无）"
 
+#: commands/runs.py
+msgid "nop run: nothing works the tasks"
+msgstr "空跑：不让任何智能体做题"
+
 #: config.py
 #, python-brace-format
 msgid "not JSON ({error})"
@@ -2614,6 +2622,10 @@ msgstr "没存进去（{code}）"
 #, python-brace-format
 msgid "nothing in {agent} shows which driver it is for; name one with --driver"
 msgstr "{agent} 里没有能认出驱动的文件，请用 --driver 指定"
+
+#: commands/runs.py
+msgid "nothing says what works the tasks: give --agent, --driver or -m; -t nop does nothing and -t oracle runs the reference solutions"
+msgstr "没有说明由谁做题：用 --agent、--driver 或 -m 指定；只想空跑写 -t nop，跑参考解写 -t oracle"
 
 #: commands/evolve.py
 #, python-brace-format
@@ -2708,6 +2720,10 @@ msgstr "可选，评测集默认沙盒运行时，名称见 se runtimes。题目
 #: commands/author.py
 msgid "optional: the workspace agent the tasks will evaluate, as NAME or NAME@vN"
 msgstr "可选：这些题要评测的工作区智能体，写成 名称 或 名称@vN"
+
+#: commands/runs.py
+msgid "oracle run: the reference solutions"
+msgstr "参考解运行"
 
 #: commands/evolve.py
 msgid "override the effort's limit on train trials (a task already scored for the same bundle in this run is not counted again)"
@@ -3329,8 +3345,8 @@ msgid "the benchmark's name"
 msgstr "评测集名称"
 
 #: commands/runs.py
-msgid "the benchmark's name; add @<version> for a version, otherwise the latest is used"
-msgstr "评测集名字，@ 后写版本号，不写用最新版"
+msgid "the benchmark's name; add @<version> for a version, otherwise its default is used"
+msgstr "评测集名字，@ 后写版本号，不写用默认版本"
 
 #: commands/datasets.py
 msgid "the benchmark's name; defaults to the directory's name (lowercase letters, digits, hyphens), or for a pulled directory the benchmark it came from"
@@ -3634,8 +3650,8 @@ msgid "the run failed"
 msgstr "运行出错"
 
 #: commands/runs.py
-msgid "the run type; agent when --driver, -m, --agent, --entrypoint or --ak is given, nop otherwise"
-msgstr "运行类型；给了 --driver、-m、--agent、--entrypoint 或 --ak 时为 agent，否则为 nop"
+msgid "the run type; agent when --driver, -m, --agent, --entrypoint or --ak is given, required otherwise"
+msgstr "运行类型；给了 --driver、-m、--agent、--entrypoint 或 --ak 时为 agent，否则必须写明"
 
 #: commands/check.py
 #, python-brace-format
@@ -4048,8 +4064,8 @@ msgid "why it is rejected"
 msgstr "为什么驳回"
 
 #: commands/catalog.py
-msgid "with TASK: a version number or tag; defaults to the latest"
-msgstr "配合 TASK：版本号或标签；默认最新版"
+msgid "with TASK: a version; defaults to the benchmark's default version"
+msgstr "与 TASK 一起用：版本，不写用评测集的默认版本"
 
 #: commands/datasets.py
 msgid "without splits.json, split by these ratios, e.g. train=0.6,dev=0.2,test=0.2 (train=1 keeps every task in train)"

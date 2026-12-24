@@ -1,6 +1,7 @@
 """What a person sees: the language follows the system, a wrong word gets a suggestion, `se` never
 asks for anything (agents drive it), and colour and tables appear only on a terminal."""
 
+import argparse
 import io
 import json
 import sys
@@ -9,7 +10,7 @@ from pathlib import Path
 import pytest
 from se_fake import KEY, QUICK_PATIENCE, QUICK_RETRY, FakeApi, account, error, se
 from superevolve import i18n
-from superevolve.cli import main
+from superevolve.cli import MOVED, build_parser, main
 from superevolve.output import Output, Table, plain_table
 
 ZH = {"LC_ALL": "zh_CN.UTF-8"}
@@ -73,6 +74,25 @@ def test_argparse_own_mistakes_are_said_in_the_language(tmp_path):
 def test_a_wrong_choice_names_the_closest_one(tmp_path):
     ran = se(["eval", "run", "bench", "--type", "agnet"], home=tmp_path, env={})
     assert ran.err.startswith("Error: -t/--type cannot be agnet; it is one of nop, oracle, agent (usage)\n  Did you mean agent?\n")
+
+
+def test_an_earlier_name_of_a_command_leads_to_the_one_that_does_its_work(tmp_path):
+    for argv, now in ((["dataset", "list"], "se benchmark"), (["run", "bench"], "se eval run"), (["skill", "install"], "se agent setup"),
+                      (["benchmark", "author", "publish", "job_1"], "se benchmark push")):
+        assert f"Did you mean {now}?" in se(argv, home=tmp_path, env={}).err
+    # Each leads to a command there is, from a name there is not.
+    for (prog, word), now in MOVED.items():
+        choices = {"se": build_parser()}
+        for path in (f"{prog} {word}", now):
+            parser = choices["se"]
+            words = path.split()[1:]
+            for number, part in enumerate(words):
+                found = next(dict(action.choices) for action in parser._actions if isinstance(action, argparse._SubParsersAction))
+                if path == now:
+                    assert part in found, now
+                elif number == len(words) - 1:
+                    assert part not in found, path
+                parser = found.get(part, parser)
 
 
 def test_login_refuses_a_key_with_spaces_before_asking_the_service(tmp_path):

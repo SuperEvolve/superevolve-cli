@@ -18,7 +18,7 @@ OUTAGE = [dropped] * 3
 def test_run_waits_through_dropped_connections_and_a_gateway_error(tmp_path):
     readings = [eval_run(), *OUTAGE, *OUTAGE, error(503, "eval_unavailable"), eval_run(state="finished", settled=True, finished=2, mean=1.0)]
     api = FakeApi({"POST /v1/eval-runs": httpx.Response(202, json=eval_run(state="queued")), "GET /v1/eval-runs/evr_1": readings})
-    ran = se(["eval", "run", "bench", "-s", "train", "--json"], home=tmp_path, api=api)
+    ran = se(["eval", "run", "bench", "-t", "nop", "-s", "train", "--json"], home=tmp_path, api=api)
     assert (ran.code, ran.json()["eval_run"]["state"]) == (0, "finished"), ran.err
     # The run was started once; only the reads were tried again.
     assert [request.method for request in api.sent].count("POST") == 1
@@ -26,7 +26,7 @@ def test_run_waits_through_dropped_connections_and_a_gateway_error(tmp_path):
 
 def test_a_wait_that_gives_up_names_the_run_and_how_to_wait_again(tmp_path):
     api = FakeApi({"POST /v1/eval-runs": httpx.Response(202, json=eval_run(state="queued")), "GET /v1/eval-runs/evr_1": [eval_run(), dropped]})
-    ran = se(["eval", "run", "bench", "-s", "train", "--json"], home=tmp_path, api=api)
+    ran = se(["eval", "run", "bench", "-t", "nop", "-s", "train", "--json"], home=tmp_path, api=api)
     assert (ran.code, ran.out) == (5, "")
     failure = ran.error()
     assert (failure["code"], failure["eval_run_id"], failure["resume"]) == ("connection_failed", "evr_1", ["se eval status evr_1 --watch"])
