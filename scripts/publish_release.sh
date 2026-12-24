@@ -29,13 +29,17 @@ echo "::add-mask::$AWS_SECRET_ACCESS_KEY"; echo "::add-mask::$AWS_SESSION_TOKEN"
 export AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN AWS_DEFAULT_REGION=cn-beijing
 export AWS_REQUEST_CHECKSUM_CALCULATION=when_required AWS_RESPONSE_CHECKSUM_VALIDATION=when_required
 AWS_CONFIG_FILE=$(mktemp); export AWS_CONFIG_FILE
-printf '[default]\ns3 =\n  addressing_style = virtual\n  multipart_threshold = 1GB\n' > "$AWS_CONFIG_FILE"
+# From GitHub's machines one connection to the store carries some 30 KB/s, so every file goes in
+# parts, all at once. Each part is signed with its SHA-256, which the store checks.
+printf '[default]\ns3 =\n  addressing_style = virtual\n  payload_signing_enabled = true\n  multipart_threshold = 5MB\n  multipart_chunksize = 5MB\n  max_concurrent_requests = 10\n' > "$AWS_CONFIG_FILE"
 
-for file in "${files[@]}"; do
-  for each in "$file" "$file.sha256"; do
-    aws s3 cp --no-progress --acl public-read --endpoint-url https://tos-s3-cn-beijing.volces.com "$each" "s3://$bucket/se/v$version/$each"
-    # As anyone downloads it.
-    curl -fsS --retry 3 "https://$bucket.tos-cn-beijing.volces.com/se/v$version/$each" | cmp - "$each"
-  done
-done
+upload() {
+  aws s3 cp --no-progress --acl public-read --endpoint-url https://tos-s3-cn-beijing.volces.com "$1" "s3://$bucket/se/v$version/$1"
+  # As anyone finds it.
+  held=$(curl -fsSI --retry 3 "https://$bucket.tos-cn-beijing.volces.com/se/v$version/$1" | tr -d '\r' | awk 'tolower($1) == "content-length:" {print $2}')
+  [ "$held" = "$(stat -c %s "$1")" ] || { echo "$1: the store holds ${held:-nothing}" >&2; return 1; }
+}
+uploads=()
+for each in "${files[@]}" "${files[@]/%/.sha256}"; do upload "$each" & uploads+=($!); done
+for each in "${uploads[@]}"; do wait "$each"; done
 gh release create "v$version" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "SE $version" --notes "$notes" "${files[@]}" "${files[@]/%/.sha256}"
