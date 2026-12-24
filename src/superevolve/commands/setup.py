@@ -97,7 +97,8 @@ def _link(context: Context, exe: Path) -> tuple[Path, bool]:
     `se` a terminal finds, and whether it is this one."""
     link = context.home / ".local/bin/se"
     ours = plugin.base(context.home, context.environ)
-    if link.is_symlink() and link.readlink().is_relative_to(ours) or not (link.exists() or link.is_symlink()):
+    # Resolved, for a home that is itself behind a link: the program knows its real path only.
+    if link.is_symlink() and (link.parent / link.readlink()).resolve().is_relative_to(ours.resolve()) or not (link.exists() or link.is_symlink()):
         link.parent.mkdir(parents=True, exist_ok=True)
         fresh = link.with_name(f".se.{exe.parent.parent.name}")
         fresh.unlink(missing_ok=True)

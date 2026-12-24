@@ -5,6 +5,10 @@ rename or remove commands, flags, error codes, exit codes and `--json` fields; e
 listed under **Breaking** with its old and new form. A patch release (0.3.0 → 0.3.1) only fixes and
 adds, and never breaks a command line that worked.
 
+## Unreleased
+
+- `se update` also moves `~/.local/bin/se` when the home directory is itself behind a symbolic link.
+
 ## 0.4.7
 
 This release removes commands although it is a patch release: almost nobody used them outside.

@@ -128,6 +128,19 @@ def test_setup_leaves_another_se_on_path_and_a_skill_of_the_persons_own(tmp_path
     assert (home / ".local/bin/se").resolve() == other.resolve()
 
 
+def test_setup_moves_its_own_link_in_a_home_behind_a_symbolic_link(tmp_path, binary, monkeypatch):
+    # The program knows its real path; the home is what the environment says.
+    old = unpacked(binary.parent / plugin.release("0.0.1")[0], "0.0.1")
+    link = tmp_path / "home/.local/bin/se"
+    link.parent.mkdir(parents=True)
+    link.symlink_to((old / "bin/se").resolve())
+    (tmp_path / "alias").symlink_to(tmp_path / "home")
+    monkeypatch.setattr(plugin, "root", lambda: binary.resolve())
+    ran = se(["agent", "setup", "--json"], home=tmp_path / "alias", env=programs_in(tmp_path), cwd=tmp_path)
+    assert ran.json()["on_path"] is not None
+    assert link.resolve() == (binary / "bin/se").resolve()
+
+
 def test_setup_needs_the_plugin_package(tmp_path, monkeypatch):
     for root in (None, unpacked(tmp_path / "claude/plugins/cache/superevolve/se/1")):
         monkeypatch.setattr(plugin, "root", lambda root=root: root)
