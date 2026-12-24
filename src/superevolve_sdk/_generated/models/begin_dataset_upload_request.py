@@ -24,10 +24,11 @@ class BeginDatasetUploadRequest:
         name (str):
         size (int): The package's size in bytes.
         sha256 (str):
+        version (str): Required immutable user-chosen version string (e.g. 0.1.0, 0.12, v1.0).
+        set_default (bool | Unset): When true, promotes this version to the benchmark's default version (the first
+            version is always default).
         description (None | str | Unset):
         runtime (None | str | Unset): A runtime of GET /v1/runtimes the tasks run on unless a run names another.
-        version_tag (None | str | Unset): Optional immutable lightweight SemVer tag (e.g. v0.1, v0.2-smoke, v1.0). Auto-
-            incremented when omitted.
         commit_sha (None | str | Unset): Optional source revision supplied by an importer. No local repository is
             required.
         commit_message (None | str | Unset): Optional changelog note for this version.
@@ -48,9 +49,10 @@ class BeginDatasetUploadRequest:
     name: str
     size: int
     sha256: str
+    version: str
+    set_default: bool | Unset = UNSET
     description: None | str | Unset = UNSET
     runtime: None | str | Unset = UNSET
-    version_tag: None | str | Unset = UNSET
     commit_sha: None | str | Unset = UNSET
     commit_message: None | str | Unset = UNSET
     source_repo: None | str | Unset = UNSET
@@ -71,6 +73,10 @@ class BeginDatasetUploadRequest:
 
         sha256 = self.sha256
 
+        version = self.version
+
+        set_default = self.set_default
+
         description: None | str | Unset
         if isinstance(self.description, Unset):
             description = UNSET
@@ -82,12 +88,6 @@ class BeginDatasetUploadRequest:
             runtime = UNSET
         else:
             runtime = self.runtime
-
-        version_tag: None | str | Unset
-        if isinstance(self.version_tag, Unset):
-            version_tag = UNSET
-        else:
-            version_tag = self.version_tag
 
         commit_sha: None | str | Unset
         if isinstance(self.commit_sha, Unset):
@@ -142,14 +142,15 @@ class BeginDatasetUploadRequest:
                 "name": name,
                 "size": size,
                 "sha256": sha256,
+                "version": version,
             }
         )
+        if set_default is not UNSET:
+            field_dict["set_default"] = set_default
         if description is not UNSET:
             field_dict["description"] = description
         if runtime is not UNSET:
             field_dict["runtime"] = runtime
-        if version_tag is not UNSET:
-            field_dict["version_tag"] = version_tag
         if commit_sha is not UNSET:
             field_dict["commit_sha"] = commit_sha
         if commit_message is not UNSET:
@@ -181,6 +182,10 @@ class BeginDatasetUploadRequest:
 
         sha256 = d.pop("sha256")
 
+        version = d.pop("version")
+
+        set_default = d.pop("set_default", UNSET)
+
         def _parse_description(data: object) -> None | str | Unset:
             if data is None:
                 return data
@@ -198,15 +203,6 @@ class BeginDatasetUploadRequest:
             return cast(None | str | Unset, data)
 
         runtime = _parse_runtime(d.pop("runtime", UNSET))
-
-        def _parse_version_tag(data: object) -> None | str | Unset:
-            if data is None:
-                return data
-            if isinstance(data, Unset):
-                return data
-            return cast(None | str | Unset, data)
-
-        version_tag = _parse_version_tag(d.pop("version_tag", UNSET))
 
         def _parse_commit_sha(data: object) -> None | str | Unset:
             if data is None:
@@ -297,9 +293,10 @@ class BeginDatasetUploadRequest:
             name=name,
             size=size,
             sha256=sha256,
+            version=version,
+            set_default=set_default,
             description=description,
             runtime=runtime,
-            version_tag=version_tag,
             commit_sha=commit_sha,
             commit_message=commit_message,
             source_repo=source_repo,

@@ -16,9 +16,8 @@ class ListedAccount:
         account_id (str):
         name (str):
         slug (str):
-        type_ (str): personal: a personal account, made with its user when they signed up; they are its only member
-            (inviting anyone into it is `personal_account_single_member`). team: a team account, made with `POST
-            /v1/accounts`; its owners invite others. Set when the account is made, never changed.
+        type_ (str): Always `personal`: an account is made with its user when they sign up, and they are its only member
+            (inviting anyone into it is `personal_account_single_member`). Kept because released `se` versions require it.
         role (str): The user's role in it (Better Auth's; a comma-separated list for more than one), such as owner,
             admin or member
     """

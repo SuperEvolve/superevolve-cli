@@ -6,6 +6,8 @@ from typing import TYPE_CHECKING, Any, Self, TypeVar, cast
 from attrs import define as _attrs_define
 from attrs import field as _attrs_field
 
+from ..types import UNSET, Unset
+
 if TYPE_CHECKING:
     from ..models.tool_result import ToolResult
 
@@ -23,6 +25,9 @@ class ToolCall:
         charged_micro_credits (int | None):
         error_code (None | str):
         result (None | ToolResult):
+        error_message (str | Unset): What went wrong, in the supplier's or the service's words. Present when a
+            supplier's tool brought no result.
+        next_ (str | Unset): What an agent should do now. Present with error_message.
     """
 
     call_id: str
@@ -31,6 +36,8 @@ class ToolCall:
     charged_micro_credits: int | None
     error_code: None | str
     result: None | ToolResult
+    error_message: str | Unset = UNSET
+    next_: str | Unset = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -54,6 +61,10 @@ class ToolCall:
         else:
             result = self.result
 
+        error_message = self.error_message
+
+        next_ = self.next_
+
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
         field_dict.update(
@@ -66,6 +77,10 @@ class ToolCall:
                 "result": result,
             }
         )
+        if error_message is not UNSET:
+            field_dict["error_message"] = error_message
+        if next_ is not UNSET:
+            field_dict["next"] = next_
 
         return field_dict
 
@@ -111,6 +126,10 @@ class ToolCall:
 
         result = _parse_result(d.pop("result"))
 
+        error_message = d.pop("error_message", UNSET)
+
+        next_ = d.pop("next", UNSET)
+
         tool_call = cls(
             call_id=call_id,
             workspace_id=workspace_id,
@@ -118,6 +137,8 @@ class ToolCall:
             charged_micro_credits=charged_micro_credits,
             error_code=error_code,
             result=result,
+            error_message=error_message,
+            next_=next_,
         )
 
         tool_call.additional_properties = d

@@ -53,7 +53,7 @@ def test_find_authorized_tool_inspect_parameters_read_page_and_run_registered_sc
               "price_micro_credits": 800} for item, description in [("feeds", "Query live data"), (name, "Stock data")]]
     api = FakeApi({
         "GET /v1/tools": {"workspace_id": workspace, "tools": [tools[1]], "total": 1, "next_offset": None},
-        "GET /v1/tools/" + name: {**tools[1], "workspace_id": workspace, "input_schema": schema, "related": [], "tags": [], "output_fields": []},
+        "GET /v1/tools/" + name: {**tools[1], "workspace_id": workspace, "input_schema": schema, "related": [], "tags": []},
         "GET /v1/tools/unknown": error(403, "forbidden"),
         "POST /v1/tools/web-read": done,
         "POST /v1/tools/" + name: done,

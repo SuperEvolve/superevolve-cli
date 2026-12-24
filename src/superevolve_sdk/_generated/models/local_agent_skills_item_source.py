@@ -6,32 +6,33 @@ from typing import Any, Self, TypeVar
 from attrs import define as _attrs_define
 from attrs import field as _attrs_field
 
-T = TypeVar("T", bound="PublishedDraftsUnreviewedTasksItem")
+T = TypeVar("T", bound="LocalAgentSkillsItemSource")
 
 
 @_attrs_define
-class PublishedDraftsUnreviewedTasksItem:
-    """
+class LocalAgentSkillsItemSource:
+    """The plugin or the GitHub repository (`owner/repo`) the skill was installed from. Absent when it is not known.
+
     Attributes:
-        task_id (str):
-        reason (str):
+        type_ (str):
+        name (str):
     """
 
-    task_id: str
-    reason: str
+    type_: str
+    name: str
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
-        task_id = self.task_id
+        type_ = self.type_
 
-        reason = self.reason
+        name = self.name
 
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
         field_dict.update(
             {
-                "task_id": task_id,
-                "reason": reason,
+                "type": type_,
+                "name": name,
             }
         )
 
@@ -40,17 +41,17 @@ class PublishedDraftsUnreviewedTasksItem:
     @classmethod
     def from_dict(cls, src_dict: Mapping[str, Any]) -> Self:
         d = dict(src_dict)
-        task_id = d.pop("task_id")
+        type_ = d.pop("type")
 
-        reason = d.pop("reason")
+        name = d.pop("name")
 
-        published_drafts_unreviewed_tasks_item = cls(
-            task_id=task_id,
-            reason=reason,
+        local_agent_skills_item_source = cls(
+            type_=type_,
+            name=name,
         )
 
-        published_drafts_unreviewed_tasks_item.additional_properties = d
-        return published_drafts_unreviewed_tasks_item
+        local_agent_skills_item_source.additional_properties = d
+        return local_agent_skills_item_source
 
     @property
     def additional_keys(self) -> list[str]:

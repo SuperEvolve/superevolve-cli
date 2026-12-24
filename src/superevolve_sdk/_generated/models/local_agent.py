@@ -23,8 +23,7 @@ class LocalAgent:
         id (str): `<machine id>:<kind>`
         kind (str):
         machine (LocalAgentMachine):
-        user_id (None | str): The member who connected it; null for a program key of a team account, which is no
-            member's.
+        user_id (None | str): The member who connected it.
         mine (bool): Whether the caller connected it.
         connected_at (datetime.datetime):
         last_seen_at (datetime.datetime):

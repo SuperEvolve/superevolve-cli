@@ -31,7 +31,6 @@ class ToolDetails:
         price_micro_credits (int):
         workspace_id (str):
         input_schema (ToolDetailsInputSchema): JSON Schema of the public input object.
-        output_fields (list[str]):
         tags (list[str]):
         related (list[ToolSummary]):
         output (str | Unset):
@@ -50,7 +49,6 @@ class ToolDetails:
     price_micro_credits: int
     workspace_id: str
     input_schema: ToolDetailsInputSchema
-    output_fields: list[str]
     tags: list[str]
     related: list[ToolSummary]
     output: str | Unset = UNSET
@@ -79,8 +77,6 @@ class ToolDetails:
         workspace_id = self.workspace_id
 
         input_schema = self.input_schema.to_dict()
-
-        output_fields = self.output_fields
 
         tags = self.tags
 
@@ -118,7 +114,6 @@ class ToolDetails:
                 "price_micro_credits": price_micro_credits,
                 "workspace_id": workspace_id,
                 "input_schema": input_schema,
-                "output_fields": output_fields,
                 "tags": tags,
                 "related": related,
             }
@@ -159,8 +154,6 @@ class ToolDetails:
         workspace_id = d.pop("workspace_id")
 
         input_schema = ToolDetailsInputSchema.from_dict(d.pop("input_schema"))
-
-        output_fields = cast(list[str], d.pop("output_fields"))
 
         tags = cast(list[str], d.pop("tags"))
 
@@ -209,7 +202,6 @@ class ToolDetails:
             price_micro_credits=price_micro_credits,
             workspace_id=workspace_id,
             input_schema=input_schema,
-            output_fields=output_fields,
             tags=tags,
             related=related,
             output=output,
