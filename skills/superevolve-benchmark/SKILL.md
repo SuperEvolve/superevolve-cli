@@ -22,7 +22,7 @@ description: Create, inspect, clarify, edit, verify and publish benchmark tasks 
    - 后台异步运行；返工或超时暂停时可随时拉取 `passed_tasks` 先发布可用版本，无需干等。
 2. **方式 B：小火花 / 本地 Agent 直接用 `se` CLI 拼题或现场生成题目并上传平台（`se benchmark init` / `pull` → `check` → `push`）**
    - 适合 1–5 分钟快速初版（从广场或工作区已有题组合，详见 `superevolve-starter-benchmark`），也适合小火花或本地 Agent 直接按 Harbor 规范在本地目录现场编写题目、经 `se benchmark check` 云端验证通过后，用 `se benchmark push --version <版本号> --default` 直接上传登记为平台 Benchmark。
-   - 现场生成题目同样必须遵守平台质量红线（区分输入载体与核心业务能力、禁止把 OOS/holdout/答案放进 `environment/`、补齐 `task.toml` `[metadata]` 展示字段、结构化 `PASS`/`FAIL` 判分输出、经云端 `se benchmark check` 通过 `nop=0` 与 `oracle>=0.2` 门槛，不拿本地试算代替平台验题）。
+   - 现场生成题目同样必须遵守平台质量红线（区分输入载体与核心业务能力、禁止把 OOS/holdout/答案放进 `environment/`、补齐 `task.toml` `[metadata]` 展示字段、结构化 `PASS`/`FAIL` 判分输出、经云端 `se benchmark check` 通过 `nop=0` 与 `oracle>0` 门槛——其中开放发现/主观审美题可省略 `solve.sh` 或提供轻量基线，`0 < oracle < 0.2` 会给出带豁免说明的 warning，不拿本地试算代替平台验题）。
 3. **两条路径无缝衔接**：成员可以先用方式 B（拼题或现场直出）几分钟内推上 `v1` 跑通摸底，后续随时通过 `se benchmark author start --name <原评测集名> --base-version 1 ...` 交给方式 A 在后台继续扩题与深度 Evolve。
 
 ## 开始前
@@ -89,7 +89,7 @@ se benchmark author start --title "CSV 加法" --name csv-add --count 8 \
 
 - **这套题要评谁**：先从当前会话和已有配置确认要评测的智能体，仍有歧义才询问，也就是用户自己的配置 × 模型，用 `--target-driver`、`--target-model`（同时给出）和可选的 `--target-agent <名称@vN>` 传入。`--driver`/`--model` 只是写题用的代理，和目标智能体是两回事。用户未指定被测智能体时不传。强模型得分只用来判断题目难度，不能报成用户智能体的实测成绩。
 - 出题方案包含自动质检和返工，默认最多 5 轮，`--quality-rounds 0` 关闭自动循环。用户同意开始出题前说明费用，执行中无需逐轮询问。基础验题通过后按平台已配置的模型策略试跑和独立审题。服务没配置深度质检或调用失败时，如实标明缺少的结论。
-- 试跑比较强弱模型，指定了被测智能体时再加一次目标试跑。单题层面关注有方差与梯度（避免必过 `all_one` 或必挂 `all_zero` 死题，不强求每道单题偏序防过拟合）；Benchmark 整体强模型均分须明显高于弱模型（默认差值至少 0.10），上限按 `task.toml [metadata].reward_type`（必填 `"binary"` 或 `"continuous"`）分流：`continuous` 默认 `0.15–0.90`，`binary` 未指定目标时强模型允许到 `1.0`（强模型低于 0.50 但保持有效方差属于健康难度余量，不是缺陷）。使用小火花/本地 Agent 自建题时，可独立运行三层验题命令：`se benchmark check static <目录>`（本地秒级静态检查：必填 `reward_type`、禁 GPU、禁 DinD、脚本 `+x`、超时预警、火山 CR/VCI 镜像规范与防静态泄露）、`se benchmark check sandbox <目录>`（云端双次 `nop×2` + `oracle×2` 波动 `<= 0.05` 且 `oracle >= 0.2`、容器 `/tests` 不可见探针）和 `se benchmark check agent <目录>`（强弱模型完整 rollout + 独立审题与轨迹防作弊审计，支持 `--no-wait` / `--check-id` 异步不阻塞）。只有题目、检查条件和目标配置都一致才能复用结论。报告按实际轮次、模型和费用回执说明。
+- 试跑比较强弱模型，指定了被测智能体时再加一次目标试跑。单题层面关注有方差与梯度（避免必过 `all_one` 或必挂 `all_zero` 死题，不强求每道单题偏序防过拟合）；Benchmark 整体强模型均分须明显高于弱模型（默认差值至少 0.10），上限按 `task.toml [metadata].reward_type`（必填 `"binary"` 或 `"continuous"`）分流：`continuous` 默认 `0.15–0.90`，`binary` 未指定目标时强模型允许到 `1.0`（强模型低于 0.50 但保持有效方差属于健康难度余量，不是缺陷）。使用小火花/本地 Agent 自建题时，可独立运行三层验题命令：`se benchmark check static <目录>`（本地秒级静态检查：必填 `reward_type`、禁 GPU、禁 DinD、脚本 `+x`、超时预警、火山 CR/VCI 镜像规范与防静态泄露）、`se benchmark check sandbox <目录>`（云端双次 `nop×2` + `oracle×2` 波动 `<= 0.05` 且 `oracle > 0`，`0 < oracle < 0.2` 给带开放/主观任务豁免条件的 warning，允许开放/主观题省略 `solve.sh`、容器 `/tests` 不可见探针）和 `se benchmark check agent <目录>`（强弱模型完整 rollout + 独立审题与轨迹防作弊审计，支持 `--no-wait` / `--check-id` 异步不阻塞）。只有题目、检查条件和目标配置都一致才能复用结论。报告按实际轮次、模型和费用回执说明。
 - **基于初版升级**：如果工作区已有快速拼出的初版评测集（例如 `v1`），想在其上扩充定制题或做深度 Evolve，传入 `--name <原初版名> --base-version <版本号>` 延续同一评测集的版本序列。
 
 - 需求可以是文字或 `@文件`。材料可用多个 `--file`，仅上传经授权的文件。写题沙盒读不到成员的个人目录。
@@ -125,7 +125,7 @@ AutoBench 只负责云端出题与四关质检，不直接发版；所有正式�
    - 针对单题提意见并立即触发返工：`se benchmark author send <job> "空值按零处理，保留行顺序" --task csv-5 --severity blocker --immediate --json`
    - 用 `se benchmark author comments <job> --json` 查看出题智能体对每条评论的处理回复。
 2. 需要精确手工修改文件时，先用 `se benchmark author pull <job> -o /tmp/edit-<job> --json` 导出干净目录，直接在本地改好并通过 `se benchmark check` 验题，再由 `se benchmark push /tmp/edit-<job> --name <评测集名> --version <新版本号> [--default] --json` 发版。
-3. 查 `se benchmark author tasks <job> --json`，核对 `checks` 里的状态。写好、校验通过、发版成功分开报告。空跑应得零分，参考解得分至少 0.2。失败的题可继续通过 `author send` 让 AutoBench 返工或导出后本地精修。
+3. 查 `se benchmark author tasks <job> --json`，核对 `checks` 里的状态。写好、校验通过、发版成功分开报告。空跑应得零分；有参考解时得分须大于 0（`0 < score < 0.2` 会给带豁免说明的 warning，开放发现/主观审美题可免高分参考解或省略 `solve.sh`）。失败的题可继续通过 `author send` 让 AutoBench 返工或导出后本地精修。
 
 ## 现场生成题目并上传平台（小火花 / 本地 Agent 直出路径）
 
@@ -140,7 +140,7 @@ my-benchmark/
     ├── task.toml          超时、资源、模型判分用的 [verifier.env]，以及前端渲染必填的 [metadata] 简介字段
     ├── instruction.md     给智能体的题目说明（只写目标和输入输出绝对路径，不写解题步骤）
     ├── environment/       输入文件，放进 /app；要预置环境时另有 se-environment.json（见下文"题目的运行环境"）
-    ├── solution/solve.sh  参考解，se benchmark check 要它至少 0.2 分
+    ├── solution/solve.sh  参考解（开放发现/主观审美题可选或写轻量基线，有则需得分 > 0）
     └── tests/test.sh      校验脚本，写 /logs/verifier/reward.txt（0 到 1）或 reward.json，并逐项打印检查结果（模板另有 tests/judge.py 调判分模型）
 ```
 
@@ -163,7 +163,7 @@ my-benchmark/
    - 不打印参考解，也不打印超出失败项所需、会让人猜出答案的内容：元智能体能看训练材料和训练轨迹，开发集由云端选优，留出集只用于验收。期望值只在不替智能体算出答案时才写，比如格式、路径、题目里点名的字段（例子第 2 行，金额本身已经对了）；否则只说哪里不对（例子第 3 行）。
    - 标准错误也会显示出来：不要用 `set -x`；pytest、diff、pip 等工具的输出丢到 `/dev/null` 或 `/tmp`，不要写进 `/logs/verifier`，只让检查行和分数行打出来。
    - 这些输出不改变写进 `reward.txt` 或 `reward.json` 的分数。
-4. **判分门槛**：`se benchmark check` 在云端各跑一遍 NOP（什么都不做）和标准解，NOP 必须 0 分、标准解至少 0.2 分才算通过（结论 `oracle_too_low` 表示标准解不到 0.2 分）；没有 `solution/solve.sh` 的题只验 NOP（结论 `no_solution`，也算通过）。结论由服务端判。云端出题作业的校验门槛相同，另外还要求标准解那次的判分脚本有输出。
+4. **判分门槛**：`se benchmark check` 在云端各跑两遍 NOP（什么都不做）和参考解（波动均需 `<= 0.05`），NOP 必须 0 分、有参考解时得分必须 `> 0` 才算通过（`oracle <= 0` 判 `oracle_too_low`；`0 < oracle < 0.2` 通过并给出带条件 warning：开放发现、主观审美/设计或创意类无确定性高分参考解任务可豁免，封闭确定性任务建议核查对齐性）；没有 `solution/solve.sh` 的题只验 NOP（结论 `no_solution`，也算通过）。结论由服务端判。云端出题作业的校验门槛相同，另外还要求参考解那次的判分脚本有输出。
 5. 云端验证与登记：`se benchmark check <评测集目录> --json`，通过后 `se benchmark push <评测集目录> --version <版本号> [--default] [--auto-split train=0.6,dev=0.2,test=0.2 [--stratify <字段>]] --json`。`--version` 必填（自由软件版本号如 `0.1.0`、`0.12`、`1.0`）；首个版本自动成为当前服务的默认版本，后续可加 `--default` 或随时运行 `se benchmark default <评测集名> <版本号>` 切换默认版本。未声明用途、说明中也没有回归或对比目标，且不写 `--auto-split`、目录里也没有 `splits.json` 时，默认按训练集、开发集和留出集切分（60%/20%/20%，留出 `test`）。
 
 ### 题目的运行环境

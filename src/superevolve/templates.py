@@ -116,7 +116,7 @@ def descriptions() -> dict[str, str]:
         "task.toml": _("task settings: time limits, the judge model's variables, and the [metadata] used for stratified splits"),
         "instruction.md": _("the task as the agent is given it"),
         "environment/": _("the input files, put in /app on the default runtime (no image of its own)"),
-        "solution/solve.sh": _("the reference solution (Oracle must score at least 0.2, NOP must score 0)"),
+        "solution/solve.sh": _("optional reference solution (when provided, Oracle must score > 0; < 0.2 warns with exemption for open-ended/subjective tasks; NOP must score 0)"),
         "tests/test.sh": _("the verifier script; it checks the sum and writes the score to /logs/verifier/reward.txt"),
         "tests/judge.py": _("asks the judge model whether the explanation holds"),
     }

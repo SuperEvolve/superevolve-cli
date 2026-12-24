@@ -38,7 +38,7 @@ def verdicts() -> dict[str, str]:
         "no_solution": _("passed (no solution/solve.sh, so only NOP was checked)"),
         "nop_scored": _("doing nothing scores, so the tests are too loose"),
         "nop_unstable": _("NOP results drifted across repeated runs"),
-        "oracle_too_low": _("the reference solution scores under {min}"),
+        "oracle_too_low": _("the reference solution must score above {min}"),
         "oracle_unstable": _("Oracle results drifted across repeated runs (> 0.05)"),
         "tests_visible_in_agent_container": _("/tests is visible inside the agent container (isolation leak)"),
         "error": _("the run failed"),
@@ -225,7 +225,7 @@ def table(check: models.Check) -> Table:
         words = known.get(task.verdict, task.verdict).format(min=f"{check.oracle_min_score:g}") if task.verdict is not None else _("not judged yet")
         conclusion = _("{verdict}: {error}").format(verdict=words, error=task.error) if task.error is not None else words
         rows.append([task.task_id, text.score(task.nop), text.score(task.oracle), conclusion])
-    return Table(headers=[_("Task"), _("NOP (should be 0)"), _("Oracle (>= 0.2)"), _("Verdict")], rows=rows, right=frozenset({1, 2}))
+    return Table(headers=[_("Task"), _("NOP (should be 0)"), _("Oracle (> 0)"), _("Verdict")], rows=rows, right=frozenset({1, 2}))
 
 
 @dataclass(frozen=True)
