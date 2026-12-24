@@ -171,6 +171,32 @@ def test_update_installs_nothing_it_could_not_check(tmp_path, binary):
         assert [path.name for path in binary.parent.iterdir()] == [binary.name]
 
 
+def test_update_takes_the_release_from_whichever_place_has_it(tmp_path, monkeypatch):
+    github = releases()
+    mirrored = {route.replace("/SuperEvolve/superevolve-cli/releases/download/", "/se/"): answer for route, answer in github.routes.items()}
+    broken = {**github.routes, **{route: httpx.Response(503) for route in github.routes if route.endswith((".gz", ".zip"))}}
+    tampered = {**releases(said="0" * 64).routes, **mirrored}
+    for number, routes in enumerate((mirrored, {**broken, **mirrored}, tampered, {**mirrored, **github.routes})):
+        home = tmp_path / str(number)
+        api = FakeApi(routes)
+        ran = se(["update", "--json"], home=home, api=api, env=programs_in(tmp_path), cwd=tmp_path, programs=Programs(printed("se 9.9.9\n"), setup_said()))
+        assert ran.code == 0, ran.err
+        assert (plugin.base(home, {}) / plugin.release("9.9.9")[0] / "bin/se").is_file()
+        assert {request.url.host for request in api.sent} >= {"github.com", "superevolve-releases.tos-cn-beijing.volces.com"}
+    # The one that answers sooner is the one downloaded from.
+    times = {"github.com": 2.0, "superevolve-releases.tos-cn-beijing.volces.com": 1.0}
+
+    async def timed(client, url):
+        return times[httpx.URL(url).host]
+
+    monkeypatch.setattr(plugin, "_time", timed)
+    for sooner in list(times):
+        times.update({host: 1.0 if host == sooner else 2.0 for host in times})
+        api = FakeApi({**mirrored, **github.routes})
+        assert se(["update"], home=tmp_path / sooner, api=api, env=programs_in(tmp_path), cwd=tmp_path, programs=Programs(printed("se 9.9.9\n"), setup_said())).code == 0
+        assert {request.url.host for request in api.sent[1:]} == {sooner}
+
+
 def test_update_has_the_new_se_keep_the_agents_online(tmp_path, monkeypatch):
     home = tmp_path / "home"
     agents = home / ".config/superevolve/agents"

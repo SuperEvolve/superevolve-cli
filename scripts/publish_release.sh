@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Publishes the archives in a directory as the release of the version in pyproject.toml: on GitHub,
+# and in the store in China that se and the website's installer download from as well. Runs in
+# .github/workflows/plugin-binaries.yml, on main. The store comes first, so that whoever learns of
+# the release finds it in both places. A version is published once: another build of it has other
+# digests, and installers pin them.
+set -euo pipefail
+cd "$1"
+root=$(git rev-parse --show-toplevel)
+version=$(python3 -c 'import sys, tomllib; print(tomllib.load(open(sys.argv[1], "rb"))["project"]["version"])' "$root/pyproject.toml")
+bucket=superevolve-releases
+role=trn:iam::2134684832:role/SuperEvolveCliRelease
+if gh release view "v$version" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "v$version is released already" >&2; exit 1; fi
+
+files=(se-"$version"-{macos-arm64,macos-x86_64,linux-arm64,linux-x86_64}.tar.gz se-"$version"-windows-x86_64.zip)
+for file in "${files[@]}"; do sha256sum --check "$file.sha256"; done
+notes=$(awk -v head="## $version" '$0 == head {on = 1; next} /^## / {on = 0} on' "$root/CHANGELOG.md")
+[ -n "$notes" ] || { echo "CHANGELOG.md says nothing about $version" >&2; exit 1; }
+
+token=$(curl -fsS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=volcengine" | jq -r .value)
+echo "::add-mask::$token"
+answer=$(curl -sS --data-urlencode "OIDCToken=$token" --data-urlencode "RoleTrn=$role" --data-urlencode "RoleSessionName=superevolve-cli-release" \
+  --data-urlencode "DurationSeconds=3600" "https://sts.cn-beijing.volcengineapi.com/?Action=AssumeRoleWithOIDC&Version=2018-01-01")
+AWS_ACCESS_KEY_ID=$(jq -r '.Result.Credentials.AccessKeyId // empty' <<<"$answer")
+AWS_SECRET_ACCESS_KEY=$(jq -r '.Result.Credentials.SecretAccessKey // empty' <<<"$answer")
+AWS_SESSION_TOKEN=$(jq -r '.Result.Credentials.SessionToken // empty' <<<"$answer")
+[ -n "$AWS_SESSION_TOKEN" ] || { echo "the store gave no credential: $(jq -c '.ResponseMetadata.Error' <<<"$answer")" >&2; exit 1; }
+echo "::add-mask::$AWS_SECRET_ACCESS_KEY"; echo "::add-mask::$AWS_SESSION_TOKEN"
+export AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN AWS_DEFAULT_REGION=cn-beijing
+export AWS_REQUEST_CHECKSUM_CALCULATION=when_required AWS_RESPONSE_CHECKSUM_VALIDATION=when_required
+AWS_CONFIG_FILE=$(mktemp); export AWS_CONFIG_FILE
+printf '[default]\ns3 =\n  addressing_style = virtual\n  multipart_threshold = 1GB\n' > "$AWS_CONFIG_FILE"
+
+for file in "${files[@]}"; do
+  for each in "$file" "$file.sha256"; do
+    aws s3 cp --no-progress --acl public-read --endpoint-url https://tos-s3-cn-beijing.volces.com "$each" "s3://$bucket/se/v$version/$each"
+    # As anyone downloads it.
+    curl -fsS --retry 3 "https://$bucket.tos-cn-beijing.volces.com/se/v$version/$each" | cmp - "$each"
+  done
+done
+gh release create "v$version" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "SE $version" --notes "$notes" "${files[@]}" "${files[@]/%/.sha256}"

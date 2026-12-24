@@ -12,7 +12,8 @@ This release removes commands although it is a patch release: almost nobody used
 ### Breaking
 
 - `se skill install`, `update`, `list` and `uninstall` are gone. The binary release holds the skills:
-  `se agent setup` puts it into the agents on the computer, and `se update` keeps it current. Skills an
+  `se agent setup` puts it into the agents on the computer, and `se update` keeps it current, from
+  GitHub or a copy of the release in China, whichever answers sooner. Skills an
   older `se` installed beside the plugin are removed by their install record.
 - `se benchmark push` and `se benchmark check` name things anew: `push` requires `--version VERSION`
   (it no longer counts versions up by itself), and `check` has three stages, `static`, `sandbox` and
