@@ -12,13 +12,13 @@ description: Quickly triage a user's evaluation need by discovering existing pla
 先用命令盘点当前可见的全部评测集：
 
 ```bash
-se bench --jsonl
+se benchmark list --jsonl
 ```
 
 用 `jq` 或 Python 按 `display_metadata.domain`、`display_metadata.tags`、`display_metadata.title_zh` 和 `description` 快速筛出最相关的 1–3 套候选，再用下列命令看候选里的题目列表与元数据：
 
 ```bash
-se bench <评测集名> --tasks --metadata --jsonl
+se benchmark tasks <评测集名> --metadata --jsonl
 ```
 
 根据匹配度与成员偏好，自由选择最合适的起步方式：
