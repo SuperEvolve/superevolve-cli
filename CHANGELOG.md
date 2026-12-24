@@ -28,6 +28,11 @@ This release removes commands although it is a patch release: almost nobody used
   `se benchmark author pull JOB`, edit them, and publish with `se benchmark push DIR --version VERSION`.
 - `--max-target-score` defaults to 0.9 (was 0.8).
 
+### Changed
+
+- `se agent setup` run by an `se` installed from source says how to add the plugin.
+- `se eval efficiency`, which scores benchmarks of `se` itself, is left out of the help; it still works.
+
 ### Added
 
 - A command under an earlier name (`se dataset`, `se run`, `se skill install`) is answered with the one that

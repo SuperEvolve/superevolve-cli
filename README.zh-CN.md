@@ -134,7 +134,7 @@ se eval run my-benchmark@v1 --split train --driver dsh --limit 3
 # 5. 自己写一道题，在云端检查，再推送成评测集。
 se benchmark init my-bench/task-001
 se benchmark check my-bench/task-001
-se benchmark push my-bench --auto-split train=1
+se benchmark push my-bench --version 0.1.0 --auto-split train=1
 
 # 6. 让 AutoBench 按你的需求出题，等到它需要你时返回。
 se benchmark author start --title "客服分流" --driver codex --count 8 --requirements @spec.md --wait
@@ -143,9 +143,7 @@ se benchmark author start --title "客服分流" --driver codex --count 8 --requ
 se evolve start --name first-try --benchmark my-benchmark --agent my-agent@v1 --effort fast
 ```
 
-同一个业务目标复用一套评测集。只改提示词或被测程序就重跑原版本，改题或判分器用同名新版本。上传前用 `se benchmark push my-bench --purpose regression --dry-run --json` 核对已有题目标识和切分。显式指定 regression 或 comparison 且未写 `--name` 时，若将新建一套同题评测集，命令会停止上传。题目标识相同不保证内容相同，分组冲突时不要改写留出题。
-
-单次查询回归用 `se eval efficiency RUN_ID --target-seconds 20 --json` 复算。判分器提供 `verifier/commands.json` 数组，每次调用记录 exit、query、explore。正确交付且有效查询才给分，基础 60 分、逐题速度 20 分、命令成功率 10 分、少探索和少重复 10 分。缺记录不出总分。seconds 为逐题耗时之和，并发整批耗时另计。
+同一个业务目标复用一套评测集。只改提示词或被测程序就重跑原版本，改题或判分器用同名新版本。上传前用 `se benchmark push my-bench --version 0.1.0 --purpose regression --dry-run --json` 核对已有题目标识和切分。显式指定 regression 或 comparison 且未写 `--name` 时，若将新建一套同题评测集，命令会停止上传。题目标识相同不保证内容相同，分组冲突时不要改写留出题。
 
 回归、横向对比和进化使用不同切分。新建时，`benchmark author start` 从标题和需求判断，`benchmark push` 与 `import` 从说明判断。全量回归和对比只用一组 train，进化保留 train/dev/test（60/20/20）。已有分组和手动比例优先，未识别用途沿用服务默认值。可用 `--purpose regression|comparison|evolution` 明确用途。
 

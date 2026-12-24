@@ -2942,10 +2942,6 @@ msgstr "请说明删除什么：--version <版本> 删除一个版本，或 --al
 msgid "scenario {name} ({id}) already exists, and its objectives were set when it was created: drop --objectives to start on it, or use another --name"
 msgstr "进化项目 {name}（{id}）已经有了，优化目标建的时候就定了：去掉 --objectives 在它上面开始，或换一个 --name"
 
-#: commands/files.py
-msgid "score one-query CLI trials with verifier command logs"
-msgstr "根据判分器记录的命令给单次查询任务计算效率分"
-
 #: commands/evolve.py
 msgid "scoring the starting version on this run's benchmark version"
 msgstr "在这次的评测集版本上给起点打分"
@@ -3885,8 +3881,8 @@ msgid "this se is the member sandbox's own copy, from {path}: a sandbox is not u
 msgstr "这份 se 是成员沙盒自带的，装在 {path}：沙盒不从里面升级。平台给的沙盒里就是它运行的那一版 se，版本变了平台会换一台沙盒；要升级请在自己的电脑上升"
 
 #: commands/setup.py
-msgid "this se was not installed as the plugin package, which is what holds the skills: install it from the website"
-msgstr "这个 se 不是用插件包安装的，而技能在插件包里：请从网站安装"
+msgid "this se was installed from source, without the skills. Get both from the website, or add only the plugin: claude plugin marketplace add SuperEvolve/superevolve-cli && claude plugin install se@superevolve (Codex: codex plugin marketplace add SuperEvolve/superevolve-cli && codex plugin add se@superevolve)"
+msgstr "这个 se 是从源码安装的，没有带技能。从网站安装可以两样都装上；只补插件运行：claude plugin marketplace add SuperEvolve/superevolve-cli && claude plugin install se@superevolve（Codex 用 codex plugin marketplace add SuperEvolve/superevolve-cli && codex plugin add se@superevolve）"
 
 #: commands/evolve.py
 msgid "this step failed and is queued to run again"

@@ -109,7 +109,7 @@ def _link(context: Context, exe: Path) -> tuple[Path, bool]:
 async def setup_command(context: Context, args: argparse.Namespace) -> Result:
     root = plugin.root()
     if root is None or not (root / ".claude-plugin/marketplace.json").is_file():
-        raise CliError("setup_needs_plugin", _("this se was not installed as the plugin package, which is what holds the skills: install it from the website"), REFUSED)
+        raise CliError("setup_needs_plugin", _("this se was installed from source, without the skills. Get both from the website, or add only the plugin: claude plugin marketplace add SuperEvolve/superevolve-cli && claude plugin install se@superevolve (Codex: codex plugin marketplace add SuperEvolve/superevolve-cli && codex plugin add se@superevolve)"), REFUSED)
     if "/plugins/cache/" in root.as_posix():
         raise CliError("setup_needs_plugin", _("this se is an agent's own copy of the plugin: run the se in {path} instead").format(
             path=plugin.base(context.home, context.environ)), REFUSED)
