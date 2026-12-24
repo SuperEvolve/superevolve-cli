@@ -5,7 +5,15 @@ rename or remove commands, flags, error codes, exit codes and `--json` fields; e
 listed under **Breaking** with its old and new form. A patch release (0.3.0 → 0.3.1) only fixes and
 adds, and never breaks a command line that worked.
 
-## Unreleased
+## 0.4.8
+
+### Added
+
+- `se` reports the commands it runs: the name, how it ended, how long it took and the services it called,
+  never arguments, paths, files, output or conversations. It says so once first. `se telemetry off`,
+  `SE_TELEMETRY=0` or `DO_NOT_TRACK=1` stops it; `se telemetry status` shows whether it is on.
+
+### Fixed
 
 - `se update` also moves `~/.local/bin/se` when the home directory is itself behind a symbolic link.
 

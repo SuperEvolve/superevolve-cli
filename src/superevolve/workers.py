@@ -1,11 +1,11 @@
-"""Launch only the two private workers, from either a Python install or a bundled executable."""
+"""Launch only the three private workers, from either a Python install or a bundled executable."""
 from __future__ import annotations
 
 import sys
 from typing import Literal
 
 
-def worker_command(name: Literal["presence", "bridge"], executable: str | None = None) -> list[str]:
+def worker_command(name: Literal["presence", "bridge", "telemetry"], executable: str | None = None) -> list[str]:
     program = executable or sys.executable
     if getattr(sys, "frozen", False):
         return [program, f"--se-worker-{name}"]

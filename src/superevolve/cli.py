@@ -14,7 +14,7 @@ import traceback
 import webbrowser
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING, NoReturn, TextIO
+from typing import TYPE_CHECKING, Any, NoReturn, TextIO
 
 from superevolve_sdk import (
     ApiConnectionError,
@@ -24,7 +24,7 @@ from superevolve_sdk import (
     Retry,
 )
 
-from . import __version__
+from . import __version__, telemetry
 from .commands import (
     agent,
     agent_connect,
@@ -39,6 +39,7 @@ from .commands import (
     plaza,
     runs,
     skills,
+    telemetry as telemetry_command,
     tools,
     trajectories,
     update,
@@ -62,7 +63,7 @@ if TYPE_CHECKING:
     import httpx
 
 # In the order `se --help` lists them.
-AREAS = (auth, workspace, benchmark, runs, agent, plaza, evolve, bridge, skills, tools, trajectories, catalog, doctor, update, completion, conversations)
+AREAS = (auth, workspace, benchmark, runs, agent, plaza, evolve, bridge, skills, tools, trajectories, catalog, doctor, update, telemetry_command, completion, conversations)
 
 
 # argparse's own messages, which it writes in English whatever the language: each is said again
@@ -167,7 +168,8 @@ def build_parser() -> Parser:
     return parser
 
 
-def _report(out: Output, error: CliError) -> int:
+def _report(out: Output, error: CliError, recorder: telemetry.Recorder) -> int:
+    recorder.error_code = error.code
     out.error(error)
     return error.exit_code
 
@@ -213,6 +215,17 @@ def main(
     words = _normalize_check_args(list(sys.argv[1:] if argv is None else argv))
     environment = os.environ if environ is None else environ
     out = Output(stdout or sys.stdout, stderr or sys.stderr, json_mode="--json" in words, quiet="--quiet" in words or "-q" in words)
+    recorder, code = telemetry.Recorder(), BUG
+    try:
+        code = _run(words, recorder, out, environ=environment, home=home or Path.home(), cwd=cwd or Path.cwd(), stdin=stdin or sys.stdin, transport=transport,
+                    poll=poll, retry=retry, patience=patience, browser=browser, sleep=sleep, runner=runner)
+        return code
+    finally:
+        telemetry.report(recorder, code, words, home=home or Path.home(), environ=environment, out=out)
+
+
+def _run(words: list[str], recorder: telemetry.Recorder, out: Output, *, environ: Mapping[str, str], home: Path, cwd: Path, stdin: TextIO, **given: Any) -> int:
+    environment = environ
     # What the version check needs, once there is a command to speak of and a context to call with,
     # and whether the person stopped this command: someone who pressed Ctrl-C wants se to stop now,
     # not to make one more call.
@@ -221,6 +234,7 @@ def main(
         activate(system_language(environment))
         parser = build_parser()
         completion.complete(parser)
+        recorder.command = telemetry.command_name(parser, words)
         with contextlib.redirect_stdout(out.stdout):  # --help and --version print where results go
             args = parser.parse_args(words)
         if args.command is None:
@@ -234,32 +248,32 @@ def main(
                 raise usage(_("the workspace id is empty"))
             environment = {**environment, "SE_WORKSPACE_ID": args.workspace}
         context = Context(
-            out=out, environ=environment, home=home or Path.home(), cwd=cwd or Path.cwd(),
-            stdin=stdin or sys.stdin, api_flag=args.api, transport=transport, poll=poll, retry=retry, patience=patience,
-            browser=browser, sleep=sleep, runner=runner,
+            out=out, environ=environment, home=home, cwd=cwd, stdin=stdin, api_flag=args.api, observe=recorder.observe, **given,
         )
         result = asyncio.run(args.handler(context, args))
         from .side_panel import link_result
         link_result(context, result)
     except CliError as error:
-        return _report(out, error)
+        return _report(out, error, recorder)
     except (ApiError, ApiConnectionError) as error:
-        return _report(out, from_failure(error))
+        return _report(out, from_failure(error), recorder)
     except IntegrityError as error:
-        return _report(out, from_integrity(error))
+        return _report(out, from_integrity(error), recorder)
     except KeyboardInterrupt:
         stopped = True
-        return _report(out, CliError("interrupted", _("interrupted: only the wait on this computer stopped; work already started in the cloud goes on"), INTERRUPTED))
+        return _report(out, CliError("interrupted", _("interrupted: only the wait on this computer stopped; work already started in the cloud goes on"), INTERRUPTED), recorder)
     except SystemExit as exit_:
+        recorder.help = True
         return exit_.code if isinstance(exit_.code, int) else 0
     except Exception as error:  # A fault in se itself: reported with a code, and its traceback for a person.
         if not out.json_mode:
             traceback.print_exc(file=out.stderr)
-        return _report(out, CliError("cli_bug", f"{type(error).__name__}: {error}", BUG))
+        return _report(out, CliError("cli_bug", f"{type(error).__name__}: {error}", BUG), recorder)
     else:
         out.result(result)
         return result.exit_code
     finally:
+        recorder.finish()
         # Last of all, after the result and after any error: once a day, whether the platform runs a
         # newer se than this one.
         if context is not None and not stopped:

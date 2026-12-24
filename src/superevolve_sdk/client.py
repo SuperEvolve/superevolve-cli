@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import platform
+import time
 import uuid
 from collections.abc import AsyncIterable, Callable, Mapping
 from dataclasses import dataclass
@@ -23,6 +24,11 @@ ENGINE_NAMES: tuple[Engine, ...] = ("autobench", "molt")
 # engines, and the platform (its sign-in routes under /api/auth, such as the device authorization grant).
 Native = Literal["autobench", "molt", "platform"]
 NATIVE_NAMES: tuple[Native, ...] = (*ENGINE_NAMES, "platform")
+
+
+# What one try of a request came to: its service, method and route (`/v1/eval-runs/{run_id}`, never the
+# values), the status (None when nothing answered), the seconds it took and the answer's request id.
+Observer = Callable[[str, str, str, int | None, float, str | None], None]
 
 
 class _Model(Protocol):
@@ -92,7 +98,8 @@ class Client:
     the system and machine: user_agent). A read, a part of an upload
     and a create that takes an Idempotency-Key are tried again (`retry`) when nothing answers or the
     error is retryable; a create that takes the key gets one, the same on every try. A refusal, a
-    401 (passed to `on_unauthenticated` first) and a cancellation are never tried again.
+    401 (passed to `on_unauthenticated` first) and a cancellation are never tried again. `observe` is
+    told of every try.
     """
 
     def __init__(
@@ -108,6 +115,7 @@ class Client:
         timeout: float = 60.0,
         transport: httpx.AsyncBaseTransport | None = None,
         on_unauthenticated: Callable[[ApiError], None] | None = None,
+        observe: Observer | None = None,
     ) -> None:
         self._bases = _base_urls(base_url, services or {})
         name = client or f"superevolve-py/{SDK_VERSION}"
@@ -120,6 +128,7 @@ class Client:
             self._headers["x-session-id"] = session_id
         self._retry = retry
         self._on_unauthenticated = on_unauthenticated
+        self._observe = observe
         self._http = httpx.AsyncClient(timeout=timeout, transport=transport)
 
     async def __aenter__(self) -> Client:
@@ -187,18 +196,24 @@ class Client:
         # A body read from a stream is read once, so a request that sends one is not repeated.
         # Replaying a conditional edit after losing its receipt could turn success into a false conflict.
         repeatable = (method == "GET" or (method == "PUT" and "if-match" not in request.headers) or keyed) and not isinstance(content, AsyncIterable)
+        service = engine or SERVICES[route.split("/")[2]]
         attempt = 1
         while True:
+            started = time.monotonic()
             try:
                 response = await self._http.send(request, stream=stream)
             # A SOCKS proxy that cuts or garbles its handshake reply comes through httpcore as
             # socksio's own error, not an httpx one; either way nothing answered.
             except (httpx.TransportError, SOCKSError) as error:
+                if self._observe is not None:
+                    self._observe(service, method, route, None, time.monotonic() - started, None)
                 if not repeatable or attempt >= self._retry.attempts:
                     raise ApiConnectionError(f"{method} {request.url}: no answer") from error
                 await asyncio.sleep(self._retry.delay * 2 ** (attempt - 1))
                 attempt += 1
                 continue
+            if self._observe is not None:
+                self._observe(service, method, route, response.status_code, time.monotonic() - started, response.headers.get("x-request-id"))
             if response.is_success:
                 return response
             await response.aread()

@@ -286,7 +286,7 @@ wheels = [
 
 [[package]]
 name = "superevolve"
-version = "0.4.7"
+version = "0.4.8"
 source = { editable = "." }
 dependencies = [
     { name = "argcomplete" },

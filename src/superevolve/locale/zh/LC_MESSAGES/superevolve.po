@@ -364,7 +364,7 @@ msgstr "，删掉了不再有的 {names}"
 
 #: commands/accept.py commands/agent.py commands/author.py
 #: commands/benchmark.py commands/bridge.py commands/evolve.py
-#: commands/plaza.py commands/runs.py commands/skills.py
+#: commands/plaza.py commands/runs.py commands/skills.py commands/telemetry.py
 #: commands/trajectories.py commands/workspace.py
 msgid "<action>"
 msgstr "<动作>"
@@ -2841,6 +2841,14 @@ msgstr "驳回，或撤回还在评测的"
 msgid "remove links, files that are not regular files, and environment credential files from the starting directory ({path})"
 msgstr "请从起始目录中移除链接、非普通文件和环境凭据文件（{path}）"
 
+#: commands/telemetry.py
+msgid "report nothing, and drop what was not sent yet"
+msgstr "停止上报，并丢弃还没发出的记录"
+
+#: commands/telemetry.py
+msgid "report the commands se runs"
+msgstr "上报 se 运行过的命令"
+
 #: commands/datasets.py
 msgid "required immutable version string (e.g. 0.1.0, 0.12, v1.0)"
 msgstr "必填，不可变版本号（如 0.1.0、0.12、v1.0）"
@@ -2974,6 +2982,27 @@ msgstr "se 装在 {path}，当前用户没有写权限：用当初安装它的�
 msgid "se is not on PATH, so se update cannot check which se your next command would run"
 msgstr "PATH 里没有 se，se update 无法核对你下一条命令会运行哪一份 se"
 
+#: commands/telemetry.py
+msgid "se reports each command's name, how it ended, how long it took and the services it called, with the agent it ran under and the version of se. It never reports arguments, paths, files, output or conversations."
+msgstr "se 上报每条命令的名称、结果、用时和调用过的服务，以及所在的智能体和 se 的版本。不上报参数、路径、文件、输出和对话内容。"
+
+#: commands/telemetry.py
+msgid "se reports nothing. Run se telemetry on to report"
+msgstr "se 不上报运行过的命令。运行 se telemetry on 可以打开"
+
+#: commands/telemetry.py
+#, python-brace-format
+msgid "se reports nothing: {variable} turns it off"
+msgstr "se 不上报运行过的命令：环境变量 {variable} 关闭了它"
+
+#: commands/telemetry.py
+msgid "se reports the commands it runs. Run se telemetry off to stop it"
+msgstr "se 正在上报运行过的命令。运行 se telemetry off 可以关闭"
+
+#: telemetry.py
+msgid "se reports which commands run, how long they take and how they end, never their arguments or content. Run se telemetry off to stop it"
+msgstr "se 会上报运行了哪些命令、用时和结果，不上报参数和内容。运行 se telemetry off 可以关闭"
+
 #: install.py
 #, python-brace-format
 msgid "se was installed with pip, but {python} has no pip to install with: install pip there, or install se with uv tool or pipx"
@@ -3017,6 +3046,10 @@ msgstr "se {version} 已装上，但 {path} --version 显示的是 {running}：�
 #: commands/tools.py
 msgid "search public web pages"
 msgstr "搜索公开网页"
+
+#: commands/telemetry.py
+msgid "see or change whether se reports the commands it runs"
+msgstr "查看或修改 se 是否上报运行过的命令"
 
 #: commands/author.py
 msgid "send a reply to clarifying questions or feedback on the draft/task"
@@ -3107,6 +3140,10 @@ msgstr "查看工具的用途、输入参数和价格"
 #: commands/benchmark_versions.py
 msgid "show where each task of a published version stands on the four quality checks (format, runs in sandbox, model trials, AI review)"
 msgstr "查看已发布版本每道题的四关质检状态（格式规范/环境可跑/模型试跑/AI审题）"
+
+#: commands/telemetry.py
+msgid "show whether se reports"
+msgstr "查看 se 是否上报"
 
 #: commands/auth.py
 msgid "sign in at this SuperEvolve website, the address of its console such as https://www.superevolve.ai, and use its services from now on"

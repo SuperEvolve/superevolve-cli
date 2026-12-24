@@ -28,6 +28,7 @@ SERVICES: Final[dict[str, Service]] = {
     "eval-runs": "eval",
     "packages": "eval",
     "local-agents": "eval",
+    "cli-usage": "eval",
     "scenarios": "molt",
     "acceptances": "molt",
     "evolve-runs": "molt",

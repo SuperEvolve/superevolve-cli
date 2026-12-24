@@ -1,6 +1,6 @@
 [project]
 name = "superevolve"
-version = "0.4.7"
+version = "0.4.8"
 description = "SuperEvolve CLI (se): author and verify benchmarks, run evaluations, evolve agents, import redacted trajectories, and install skills."
 readme = "README.md"
 license = "Apache-2.0"
@@ -51,3 +51,4 @@ test = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["telemetry: runs with the report of each command that other tests leave out"]
