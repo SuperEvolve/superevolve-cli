@@ -32,9 +32,7 @@ class CreateAuthoringJobRequest:
         model (None | str | Unset):
         total_count (int | Unset):
         max_concurrency (int | Unset):
-        plan_timeout_sec (float | Unset):
-        author_timeout_sec (float | Unset):
-        evolve_timeout_sec (float | Unset):
+        agent_timeout_sec (float | Unset):
         feedback_debounce_sec (float | Unset):
         dataset_name (None | str | Unset):
         base_version (int | None | Unset):
@@ -55,9 +53,7 @@ class CreateAuthoringJobRequest:
     model: None | str | Unset = UNSET
     total_count: int | Unset = UNSET
     max_concurrency: int | Unset = UNSET
-    plan_timeout_sec: float | Unset = UNSET
-    author_timeout_sec: float | Unset = UNSET
-    evolve_timeout_sec: float | Unset = UNSET
+    agent_timeout_sec: float | Unset = UNSET
     feedback_debounce_sec: float | Unset = UNSET
     dataset_name: None | str | Unset = UNSET
     base_version: int | None | Unset = UNSET
@@ -106,11 +102,7 @@ class CreateAuthoringJobRequest:
 
         max_concurrency = self.max_concurrency
 
-        plan_timeout_sec = self.plan_timeout_sec
-
-        author_timeout_sec = self.author_timeout_sec
-
-        evolve_timeout_sec = self.evolve_timeout_sec
+        agent_timeout_sec = self.agent_timeout_sec
 
         feedback_debounce_sec = self.feedback_debounce_sec
 
@@ -181,12 +173,8 @@ class CreateAuthoringJobRequest:
             field_dict["total_count"] = total_count
         if max_concurrency is not UNSET:
             field_dict["max_concurrency"] = max_concurrency
-        if plan_timeout_sec is not UNSET:
-            field_dict["plan_timeout_sec"] = plan_timeout_sec
-        if author_timeout_sec is not UNSET:
-            field_dict["author_timeout_sec"] = author_timeout_sec
-        if evolve_timeout_sec is not UNSET:
-            field_dict["evolve_timeout_sec"] = evolve_timeout_sec
+        if agent_timeout_sec is not UNSET:
+            field_dict["agent_timeout_sec"] = agent_timeout_sec
         if feedback_debounce_sec is not UNSET:
             field_dict["feedback_debounce_sec"] = feedback_debounce_sec
         if dataset_name is not UNSET:
@@ -258,11 +246,7 @@ class CreateAuthoringJobRequest:
 
         max_concurrency = d.pop("max_concurrency", UNSET)
 
-        plan_timeout_sec = d.pop("plan_timeout_sec", UNSET)
-
-        author_timeout_sec = d.pop("author_timeout_sec", UNSET)
-
-        evolve_timeout_sec = d.pop("evolve_timeout_sec", UNSET)
+        agent_timeout_sec = d.pop("agent_timeout_sec", UNSET)
 
         feedback_debounce_sec = d.pop("feedback_debounce_sec", UNSET)
 
@@ -357,9 +341,7 @@ class CreateAuthoringJobRequest:
             model=model,
             total_count=total_count,
             max_concurrency=max_concurrency,
-            plan_timeout_sec=plan_timeout_sec,
-            author_timeout_sec=author_timeout_sec,
-            evolve_timeout_sec=evolve_timeout_sec,
+            agent_timeout_sec=agent_timeout_sec,
             feedback_debounce_sec=feedback_debounce_sec,
             dataset_name=dataset_name,
             base_version=base_version,
