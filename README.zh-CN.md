@@ -159,6 +159,8 @@ se evolve start --name first-try --benchmark my-benchmark --agent my-agent@v1 --
 
 题目需要模型判分时，可在 `se eval run` 或新建项目的 `se evolve start` 中加 `--judge-model 供应商/模型名`，填写 `se models` 列出的平台模型完整标识。用平台默认模型或全靠规则判分时省略这个参数。进化和验收沿用项目创建时的判分模型。评测回执中的 `eval_run.manifest.judge_model_snapshot` 记录选定的模型，部分题目可能无需调用。判分脚本从平台注入的 `JUDGE_MODEL` 读取模型名。
 
+在 `task.toml` 的 `[environment]` 中设置 `network_mode`。`public` 使用普通联网，`no-network` 适合离线脚本，`allowlist` 配合 `allowed_hosts` 指定允许访问的主机，例如 `["api.example.org", "*.example.net"]`。在沙盒内调用模型的智能体需要访问推理中继。用 `se benchmark check static <目录>` 在本地检查配置，服务端在执行时落实网络限制。
+
 ## 接入本机智能体
 
 从工作区复制接入指南中的命令，站点和工作区编号以指南为准。

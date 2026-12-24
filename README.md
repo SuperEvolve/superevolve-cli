@@ -185,6 +185,12 @@ on the default runtime, and its grader asks a model judge through SuperEval's ma
 `--environment REF` the task names a prepared environment instead, written to
 `environment/se-environment.json`; `se environments` lists the refs your workspace can use.
 
+Set `network_mode` in the `[environment]` table of `task.toml`. Use `public` for ordinary
+internet access, `no-network` for offline scripts, or `allowlist` with an `allowed_hosts` list
+such as `["api.example.org", "*.example.net"]`. A model agent running inside the sandbox needs
+access to its inference relay. Run `se benchmark check static <dir>` to check the declarations
+locally. The service enforces access when it runs the task.
+
 For tasks that use model grading, pass `--judge-model PROVIDER/MODEL` to `se eval run` or to
 `se evolve start` when creating a scenario. Use a platform ID from `se models`. Omit the flag for the
 platform default or a run graded entirely by rules. A scenario keeps its judge through acceptance.

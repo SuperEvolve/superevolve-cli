@@ -7,7 +7,7 @@ Runs offline in < 2 seconds with zero cloud cost, aligned 1:1 with AutoBench's G
 - Reward output conventions (`/logs/verifier/reward.txt` or `reward.json`, consistent with reward_type & metric.py)
 - Image & environment hygiene (Volcengine CR/VCI + env-builder best practices: se-environment.json, OCI format,
   no Alpine/private registries/`# syntax=`/variable FROM; warnings for `:latest` and layer cache ordering)
-- Network policy (SuperEvolve sandbox baseline: allow_internet=false / custom network policy refused)
+- Harbor network declarations for the environment, agent, verifier and individual steps
 - Shell script hygiene & permissions (shebang, LF, `bash -n`, no `set -x`, executable `+x` on test.sh / solve.sh)
 - No Docker-in-Docker (forbids docker-compose, docker CLI/dockerd/docker.sock)
 - Anti-leakage (tests/ hidden files & grading refs must not appear in instruction.md; no OOS/holdout in environment/)
@@ -18,8 +18,8 @@ from __future__ import annotations
 
 import ast
 import codecs
+import ipaddress
 import json
-import os
 import re
 import stat
 import subprocess
@@ -276,6 +276,43 @@ def _check_dockerfile(dockerfile: Path, errors: list[str], warnings: list[str]) 
         )
 
 
+def _valid_host(value: object) -> bool:
+    if not isinstance(value, str):
+        return False
+    host = value.strip().lower().rstrip(".")
+    try:
+        ipaddress.IPv4Address(host)
+        return True
+    except ipaddress.AddressValueError:
+        pass
+    labels = host.removeprefix("*.").split(".")
+    return (
+        len(host) <= 253
+        and len(labels) >= 2
+        and labels[-1][:1].isalpha()
+        and all(re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label) for label in labels)
+    )
+
+
+def _check_network(table: dict[str, Any], path: str, errors: list[str]) -> None:
+    """Validate syntax offline. The service resolves phase permissions and relay access."""
+    if "network" in table:
+        errors.append(f"task.toml {path}.network is unsupported. Use network_mode instead.")
+    if "allow_internet" in table and (
+        table["allow_internet"] is not True or "network_mode" in table or "allowed_hosts" in table
+    ):
+        errors.append(f"task.toml {path}.allow_internet is deprecated. Use network_mode instead.")
+    mode = table.get("network_mode")
+    if "network_mode" in table and mode not in ("public", "no-network", "allowlist"):
+        errors.append(f"task.toml {path}.network_mode must be 'public', 'no-network' or 'allowlist'")
+    if "allowed_hosts" in table:
+        hosts = table["allowed_hosts"]
+        if mode != "allowlist":
+            errors.append(f"task.toml {path}.allowed_hosts requires network_mode = 'allowlist'")
+        elif not isinstance(hosts, list) or not all(_valid_host(host) for host in hosts):
+            errors.append(f"task.toml {path}.allowed_hosts must be a list of hostnames or IPv4 addresses")
+
+
 def _check_config(config: dict[str, Any], errors: list[str], warnings: list[str]) -> str | None:
     meta = config.get("metadata")
     reward_type: str | None = None
@@ -314,7 +351,7 @@ def _check_config(config: dict[str, Any], errors: list[str], warnings: list[str]
 
     _check_templates(config, "", errors)
 
-    # Timeouts across top-level and steps
+    # Phase declarations occur both at the top level and inside steps.
     steps = config.get("steps") if isinstance(config.get("steps"), list) else []
     owners = [("", config), *((f"steps[{i}].", s) for i, s in enumerate(steps) if isinstance(s, dict))]
     for prefix, owner in owners:
@@ -323,7 +360,12 @@ def _check_config(config: dict[str, Any], errors: list[str], warnings: list[str]
             ("verifier", VERIFIER_TIMEOUT_MIN_WARN, VERIFIER_TIMEOUT_MAX_WARN),
         ):
             table = owner.get(section)
-            if isinstance(table, dict) and "timeout_sec" in table:
+            if not isinstance(table, dict):
+                continue
+            _check_network(table, prefix + section, errors)
+            if section == "verifier" and isinstance(table.get("environment"), dict):
+                _check_network(table["environment"], prefix + "verifier.environment", errors)
+            if "timeout_sec" in table:
                 val = table["timeout_sec"]
                 if not _positive(val):
                     errors.append(f"task.toml {prefix}{section}.timeout_sec must be a positive number")
@@ -384,18 +426,7 @@ def _check_config(config: dict[str, Any], errors: list[str], warnings: list[str]
                 warnings.append(
                     f"task.toml environment.build_timeout_sec ({v}s) exceeds {int(BUILD_TIMEOUT_MAX_WARN)}s"
                 )
-        # Network policy (Harbor/SuperEval current sandbox requirement)
-        if env.get("allow_internet") is False:
-            errors.append(
-                "task.toml environment.allow_internet = false is not supported on current SuperEvolve sandboxes (cuts the agent off from its model); set allow_internet = true or omit it"
-            )
-        net_mode = env.get("network_mode")
-        if isinstance(net_mode, str) and net_mode.strip().lower() not in ("", "public"):
-            errors.append(
-                f"task.toml environment.network_mode = {net_mode!r} is not supported on current SuperEvolve sandboxes"
-            )
-        if "network" in env and env["network"]:
-            errors.append("task.toml environment.network restrictions are not supported on current SuperEvolve sandboxes")
+        _check_network(env, "environment", errors)
 
         image = env.get("docker_image")
         if image is not None:
@@ -633,9 +664,12 @@ def _detect_duplicates(task_dirs: list[Path], threshold: float = 0.80, min_chars
         tp = tdir / "task.toml"
         if tp.is_file():
             try:
-                summary = str((tomllib.loads(tp.read_bytes().decode("utf-8")).get("metadata") or {}).get("summary") or "")
-            except Exception:
-                summary = ""
+                metadata = tomllib.loads(tp.read_bytes().decode("utf-8")).get("metadata")
+            except (UnicodeDecodeError, tomllib.TOMLDecodeError):
+                # check_task_static already reports the parse error on this task.
+                metadata = None
+            if isinstance(metadata, dict):
+                summary = str(metadata.get("summary") or "")
         ip = tdir / "instruction.md"
         instr = ip.read_text(encoding="utf-8", errors="replace") if ip.is_file() else ""
         combined = f"{summary}\n{instr}".strip()
