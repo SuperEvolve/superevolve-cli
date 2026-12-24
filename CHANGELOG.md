@@ -5,6 +5,36 @@ rename or remove commands, flags, error codes, exit codes and `--json` fields; e
 listed under **Breaking** with its old and new form. A patch release (0.3.0 → 0.3.1) only fixes and
 adds, and never breaks a command line that worked.
 
+## 0.4.7
+
+This release removes commands although it is a patch release: almost nobody used them outside.
+
+### Breaking
+
+- `se skill install`, `update`, `list` and `uninstall` are gone. The binary release holds the skills:
+  `se agent setup` puts it into the agents on the computer, and `se update` keeps it current. Skills an
+  older `se` installed beside the plugin are removed by their install record.
+- `se benchmark push` and `se benchmark check` name things anew: `push` requires `--version VERSION`
+  (it no longer counts versions up by itself), and `check` has three stages, `static`, `sandbox` and
+  `agent`; `se benchmark check DIR` still means `sandbox`.
+- `se benchmark pull` without `--version` takes the benchmark's default version, not the latest; ask for
+  the latest with `--version latest`.
+- `se benchmark author answer` and `author feedback` are one command, `author send JOB TEXT`.
+- `se benchmark author review`, `push`, `restore` and `publish` are gone. Pull the finished tasks with
+  `se benchmark author pull JOB`, edit them, and publish with `se benchmark push DIR --version VERSION`.
+- `--max-target-score` defaults to 0.9 (was 0.8).
+
+### Added
+
+- `se agent setup` installs `se` and its skills in Claude Code, Codex, Cursor, Antigravity, Trae,
+  WorkBuddy and DeepSeek Harness, whichever are on the computer.
+- `se update` works for the binary release: it downloads the platform's version, checks its SHA-256,
+  puts it into the agents that have `se`, and has it take over the background process.
+- `se benchmark default NAME VERSION` sets the version served when none is named; `push --default` does
+  the same for the version pushed.
+- `se benchmark author pull` takes `--task` more than once, and `--passed`.
+- The skill `superevolve-starter-benchmark` makes a first benchmark in minutes.
+
 ## 0.4.6
 
 - `se agent connect` also finds DeepSeek Harness: `~/.dsh` (or `$DSH_HOME`) or its app, with the skills in

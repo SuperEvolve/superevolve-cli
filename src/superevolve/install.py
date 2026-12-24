@@ -1,9 +1,10 @@
 """Where this se is installed, and what would install another se over it.
 
 How se was installed is read from where this file sits: a uv tool's venv (`/uv/tools/`), a pipx
-venv (`/pipx/venvs/`), else whatever `pip` of the running interpreter put there. A member sandbox's
-copy (`/opt/superevolve/`) comes from the image and is never touched: the platform hands out a
-sandbox with the se it runs and replaces it when that changes.
+venv (`/pipx/venvs/`), else whatever `pip` of the running interpreter put there; the binary release
+(plugin.py) is a program of its own, and says so. A member sandbox's copy comes from the image
+(`/opt/superevolve/`) or from the plugin the platform chose for the turn, and is never touched: the
+platform hands out a sandbox with the se it runs and replaces it when that changes.
 
 What se installs always comes from `SOURCE`, se's own repository: the platform says which commit to
 install and nothing else, so no answer can point se at another repository. The commit itself still
@@ -23,6 +24,7 @@ from pathlib import Path
 
 import superevolve
 
+from . import plugin
 from .errors import REFUSED, USAGE, CliError
 from .i18n import _
 
@@ -30,12 +32,12 @@ SOURCE = "SuperEvolve/superevolve-cli"
 # What an installer's own venv has in its path, and where a member sandbox's se comes from.
 UV_TOOL = "/uv/tools/"
 PIPX = "/pipx/venvs/"
-SANDBOX = "/opt/superevolve/"
+SANDBOX = ("/opt/superevolve/", "/var/cache/superevolve/", "/mnt/se-plugins/")
 
 
 @dataclass(frozen=True)
 class Install:
-    """How this se is installed (`uv-tool`, `pipx` or `pip`) and the directory it is installed in."""
+    """How this se is installed (`binary`, `uv-tool`, `pipx` or `pip`) and the directory it is installed in."""
 
     manner: str
     path: Path
@@ -47,20 +49,20 @@ def installed_at() -> Path:
 
 
 def in_sandbox() -> bool:
-    """Whether this se is a member sandbox's own copy, which the image gives and the platform replaces."""
+    """Whether this se is a member sandbox's own copy, which the platform gives and replaces."""
     return installed_at().as_posix().startswith(SANDBOX)
 
 
 def where() -> Install:
     """How se was installed, read from the directory it is installed in. A sandbox's copy and an
     install this user cannot write to are refused here, before anything is installed."""
-    if getattr(sys, "frozen", False):
-        raise CliError("update_plugin", _("Update the SE plugin package to upgrade this bundled executable."), REFUSED)
     path = installed_at()
     if in_sandbox():
         raise CliError("update_in_sandbox", _(
             "this se is the member sandbox's own copy, from {path}: a sandbox is not updated from inside. The platform gives you a sandbox with the se it "
             "runs and replaces it when that se changes; update the se on your own computer instead").format(path=path), REFUSED)
+    if (root := plugin.root()) is not None:
+        return Install("binary", root)
     # What an installer writes is the directory se's package sits in (site-packages): pip replaces
     # the package there, and uv and pipx rewrite the venv that holds it.
     if not os.access(path.parent, os.W_OK):

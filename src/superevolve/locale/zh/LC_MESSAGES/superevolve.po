@@ -183,8 +183,8 @@ msgstr "* {note}"
 
 #: commands/accept_install.py commands/agent_connect.py commands/author.py
 #: commands/check.py commands/datasets.py commands/doctor.py commands/evolve.py
-#: commands/files.py commands/runs.py commands/skills.py text.py
-#: trajectories.py
+#: commands/files.py commands/runs.py commands/setup.py commands/skills.py
+#: text.py trajectories.py
 msgid ", "
 msgstr "、"
 
@@ -270,11 +270,6 @@ msgstr "--dry-run 要写 --split"
 msgid "--entrypoint is only for the custom driver with --agent"
 msgstr "--entrypoint 仅用于带 --agent 的 custom 驱动"
 
-#: commands/skills.py
-#, python-brace-format
-msgid "--from {path}: no such file or directory"
-msgstr "--from {path} 不存在"
-
 #: commands/tools.py
 msgid "--input must be a JSON object"
 msgstr "--input 必须是 JSON 对象"
@@ -327,14 +322,6 @@ msgstr "--scenario 不能和 --benchmark、--name、--judge-model、--prompt-fil
 #, python-brace-format
 msgid "--service {pair}: write it as <service>=<address>, where the service is one of {services}"
 msgstr "--service {pair}：要写成 <服务>=<地址>，服务是 {services} 之一"
-
-#: commands/skills.py
-msgid "--sha256 goes only with --from"
-msgstr "--sha256 只和 --from 一起用"
-
-#: commands/skills.py
-msgid "--sha256 is only for a tar.gz bundle; a directory has no digest"
-msgstr "--sha256 只用于 tar.gz 技能包，目录没有校验值"
 
 #: commands/auth.py
 msgid "--site finds the addresses and the key itself: leave out --key, --api, --service and --console"
@@ -541,10 +528,6 @@ msgid "Categories alone cannot establish business coverage. Use --plan to check 
 msgstr "题目分类不能代表业务覆盖，使用 --plan 检查缺失能力。"
 
 #: commands/skills.py
-msgid "Channel"
-msgstr "渠道"
-
-#: commands/skills.py
 #, python-brace-format
 msgid "Channel {channel} is still at sha256 {sha256}, which is installed; nothing changed"
 msgstr "渠道 {channel} 还是 sha256 {sha256}，已经装好，没有改动"
@@ -643,10 +626,6 @@ msgstr "你是想写 {choice} 吗？"
 msgid "Did you mean {command}?"
 msgstr "你是想用 {command} 吗？"
 
-#: commands/skills.py
-msgid "Directory"
-msgstr "目录"
-
 #: commands/agent_connect.py
 #, python-brace-format
 msgid "Disconnected {name}: its agents are offline in workspace {workspace}"
@@ -662,6 +641,11 @@ msgstr "已下载新版本的候选包到 {path}（{size}，sha256 {digest}，�
 msgid "Downloaded {count} file ({size}) to {path}"
 msgid_plural "Downloaded {count} files ({size}) to {path}"
 msgstr[0] "已下载 {count} 个文件（{size}）到 {path}"
+
+#: commands/update.py
+#, python-brace-format
+msgid "Downloading se {version}…"
+msgstr "正在下载 se {version}…"
 
 #: commands/agent.py commands/plaza.py
 msgid "Driver"
@@ -765,10 +749,6 @@ msgstr "已导入 {path}：{status}（{source}{steps}）"
 msgid "Incomplete command telemetry. No aggregate score."
 msgstr "命令记录不完整，无法计算总分。"
 
-#: commands/skills.py
-msgid "Installed"
-msgstr "安装时间"
-
 #: commands/accept_install.py
 #, python-brace-format
 msgid "Installed {acceptance} into {target} ({path}): {summary}"
@@ -790,6 +770,10 @@ msgstr[0] "已从 {origin} 装好 {count} 个技能（{names}）："
 #, python-brace-format
 msgid "Installing se {version} from {spec}…"
 msgstr "正在从 {spec} 安装 se {version}…"
+
+#: commands/setup.py
+msgid "Installs this se as a plugin in Claude Code and Codex, puts its skills into the skills directory of the other agents found here, and points the se in ~/.local/bin to it. Run again, it changes only what is out of date."
+msgstr "把这个 se 作为插件装进 Claude Code 和 Codex，把技能放进这里找到的其他智能体的技能目录，并让 ~/.local/bin 里的 se 指向它。再次运行只更新过时的部分。"
 
 #: commands/benchmark_policy.py
 msgid "Internal acceptance data cannot be registered as a benchmark. Run the acceptance checks locally."
@@ -894,6 +878,10 @@ msgstr "名称"
 #: commands/accept.py
 msgid "New version"
 msgstr "新版本"
+
+#: commands/setup.py
+msgid "No agent found on this computer to put se into."
+msgstr "这台电脑上没有找到可以装 se 的智能体。"
 
 #: commands/agent_connect.py
 msgid "No agent found on this computer: se looks for Claude Code, Codex, Cursor, Antigravity, Trae, WorkBuddy and DeepSeek Harness. Install one, then connect again."
@@ -1102,10 +1090,10 @@ msgstr "原因"
 msgid "Reason: {reason}"
 msgstr "原因：{reason}"
 
-#: commands/skills.py
+#: commands/setup.py
 #, python-brace-format
-msgid "Removed {names} from {directory}"
-msgstr "已从 {directory} 删除 {names}"
+msgid "Removed the skills an older se installed in {directory}"
+msgstr "已删除旧版 se 装在 {directory} 的技能"
 
 #: commands/author.py
 #, python-brace-format
@@ -1268,7 +1256,7 @@ msgstr "大小"
 msgid "Skill"
 msgstr "技能"
 
-#: commands/agent_connect.py commands/skills.py
+#: commands/agent_connect.py
 msgid "Skills"
 msgstr "技能"
 
@@ -1288,6 +1276,10 @@ msgstr "切分"
 #: commands/benchmark_versions.py commands/datasets.py
 msgid "Splits"
 msgstr "切分"
+
+#: commands/update.py
+msgid "Start a new session in your agents to use its skills."
+msgstr "在智能体里新开会话即可使用新技能。"
 
 #: commands/agent_connect.py
 msgid "Started again at sign-in: no"
@@ -1370,18 +1362,14 @@ msgstr "变更汇总：新增 {added} 题 · 修改 {modified} 题 · 删除 {re
 msgid "The SuperEvolve command line: author benchmarks in the cloud, upload them, run evaluations, evolve agents, accept new versions, install the SuperEvolve skills, and import agent trajectories."
 msgstr "SuperEvolve 的命令行：云端出题、上传评测集、评测、进化、验收新版本、安装 SuperEvolve 技能、导入智能体的轨迹。"
 
-#: commands/skills.py
-msgid "The SuperEvolve skills are not installed in any of these directories: se skill install"
-msgstr "这些位置还没装过 SuperEvolve 技能：se skill install"
-
-#: commands/skills.py
-msgid "The SuperEvolve skills are not installed in any of these directories; nothing was removed"
-msgstr "这些位置没有装过 SuperEvolve 技能；没有删除任何内容"
-
 #: commands/plaza.py
 #, python-brace-format
 msgid "The agent was built with {built}; the platform hasn't run it with {agent}. Evaluate it before you rely on it."
 msgstr "这个智能体是用 {built} 做的，平台没有用 {agent} 跑过它。用之前先自己评测。"
+
+#: commands/update.py
+msgid "The background process still runs the older se: run se agent connect"
+msgstr "后台进程还在用旧版 se：请运行 se agent connect"
 
 #: commands/agent_connect.py
 msgid "The connection receipt does not match this workspace or computer."
@@ -1392,8 +1380,8 @@ msgid "The detailed differences show only some of the tasks."
 msgstr "详细差异仅展示部分题目。"
 
 #: commands/update.py
-msgid "The platform says which version of se it runs and the commit it was built at: the se its member sandboxes hold. se installs that commit of its own repository the way this se was installed (uv tool, pipx, or pip), then checks that the se on your PATH says the new version. It asks the platform se already uses (from se login, or SE_API) and sends no API key, so a key that stopped working is no reason to be turned away."
-msgstr "平台会告诉 se 它当前运行的版本和对应的提交，也就是成员沙盒里那一份 se。se 从自己的仓库取那个提交，按这台电脑原来的安装方式（uv tool、pipx 或 pip）装上，再核对 PATH 上的 se 已经是新版本。它问的是你已经在用的那个平台地址（来自 se login 或 SE_API），不发 API 密钥，所以密钥失效也照样能升级。"
+msgid "The platform says which version of se it runs and the commit it was built at: the se its member sandboxes hold. se installs that commit of its own repository the way this se was installed (the binary release, uv tool, pipx, or pip), then checks that the se on your PATH says the new version. It asks the platform se already uses (from se login, or SE_API) and sends no API key, so a key that stopped working is no reason to be turned away."
+msgstr "平台会说明它运行哪一版 se、由哪个提交构建：成员沙盒里就是这一份。se 从自己的仓库取这一版，按当初的安装方式（二进制包、uv tool、pipx 或 pip）装上，再核对装好的 se 报出的是新版本。它问的是 se 已经在用的平台（来自 se login 或 SE_API），不发送 API 密钥，所以密钥失效也能升级。"
 
 #: commands/auth.py
 msgid "The saved key was no longer accepted; signed in again with a new key"
@@ -1477,10 +1465,6 @@ msgstr "试跑均分：目标 {target}分 · 强模型 {strong}分 · 弱模型 
 #: commands/runs.py
 msgid "Type"
 msgstr "类型"
-
-#: install.py
-msgid "Update the SE plugin package to upgrade this bundled executable."
-msgstr "请更新 SE 插件包以升级内置命令行。"
 
 #: commands/runs.py
 #, python-brace-format
@@ -1876,11 +1860,6 @@ msgstr "二进制文件"
 msgid "browse the public Agent Plaza, inspect an agent, and clone it into the workspace"
 msgstr "浏览公开智能体广场、查看详情并一键导入工作区"
 
-#: commands/skills.py
-#, python-brace-format
-msgid "built-in skills (se {version})"
-msgstr "内置技能（se {version}）"
-
 #: commands/tools.py
 msgid "call a tool by its name in the catalog; takes only registered tools and JSON input"
 msgstr "按目录名称调用工具，仅接收已登记的工具和 JSON 参数"
@@ -1964,6 +1943,11 @@ msgstr "{acceptance} 的包解不开：{error}"
 msgid "cannot unpack the skills bundle {path}: {error}"
 msgstr "{path} 不是能解开的技能包：{error}"
 
+#: plugin.py
+#, python-brace-format
+msgid "cannot unpack {path}: {error}"
+msgstr "无法解压 {path}：{error}"
+
 #: trajectories.py
 #, python-brace-format
 msgid "cannot write the imported files: {error}"
@@ -1995,10 +1979,6 @@ msgstr "三层题目质量检查：static（本地静态）、sandbox（双次�
 #: commands/doctor.py
 msgid "check that se can work from here: config, address and key, the key's validity, each service, the workspace, git, the version"
 msgstr "检查 se 在这里能否正常工作：配置、地址和密钥、密钥是否有效、各项服务、工作区、git、版本"
-
-#: commands/skills.py
-msgid "check the SHA-256 of the tar.gz given with --from"
-msgstr "--from 是 tar.gz 时核对它的 SHA-256"
 
 #: commands/runs.py
 msgid "check the benchmark, split and tasks and say how many trials it would make, without submitting"
@@ -2066,6 +2046,11 @@ msgstr "已转成 ATIF"
 #: trajectories.py
 msgid "converted to ATIF, with some records left out"
 msgstr "已转成 ATIF，有记录没转进去"
+
+#: plugin.py
+#, python-brace-format
+msgid "could not download {url}: {reason}"
+msgstr "无法下载 {url}：{reason}"
 
 #: commands/author.py
 #, python-brace-format
@@ -2303,14 +2288,6 @@ msgstr "按预览语言初始化本地样题（需要 --dry-run）"
 msgid "install an approved version into Claude Code, Codex or OpenCode, placed the way the evaluation placed it"
 msgstr "把已批准的版本装进 Claude Code、Codex 或 OpenCode，和评测时的放法一样"
 
-#: commands/skills.py
-msgid "install from a cloud channel (prod, beta) instead of the built-in skills shipped with se"
-msgstr "改为从云端渠道（prod、beta）安装，而不是使用 se 内置技能"
-
-#: commands/skills.py
-msgid "install from a skills bundle (tar.gz) or a directory on this computer; without it, install the skills built into se"
-msgstr "从本机的技能压缩包（tar.gz）或目录安装；不加时默认安装 se 内置技能"
-
 #: commands/accept_install.py
 msgid "install into this project directory (project level); by default into the agent's user directory"
 msgstr "装进这个项目目录（项目级），不写时装进这个智能体的用户目录"
@@ -2322,14 +2299,6 @@ msgstr "渠道指向的版本变了才装（小火花每轮开始前跑）"
 #: commands/accept_install.py
 msgid "install somewhere else (--project <directory>), or move them away first"
 msgstr "换一个目录装（--project <目录>），或先挪走它们"
-
-#: commands/skills.py
-msgid "install the SuperEvolve skills into Claude Code, Codex and Cursor"
-msgstr "把 SuperEvolve 技能装进 Claude Code、Codex、Cursor"
-
-#: commands/skills.py
-msgid "install the skills"
-msgstr "安装技能"
 
 #: commands/accept_install.py
 msgid "instructions"
@@ -2461,10 +2430,6 @@ msgstr "列出各题及校验结果"
 #: commands/workspace.py
 msgid "list the workspaces and which one is the default"
 msgstr "列出工作区和默认项"
-
-#: commands/skills.py
-msgid "list where the skills are installed: the skills, their channel and version"
-msgstr "列出技能装在哪里：技能、渠道和版本"
 
 #: commands/bridge.py
 msgid "manage bridges to models on this computer, for cloud OpenCode runs and evolutions to reuse"
@@ -2825,6 +2790,10 @@ msgstr "提出改动"
 msgid "pull a version into an empty directory, and note its version, digest and workspace beside the directory"
 msgstr "将某版拉到空目录，并在目录外记下它的版本、指纹和工作区"
 
+#: commands/setup.py
+msgid "put se and its skills into the agents on this computer"
+msgstr "把 se 和它的技能装进这台电脑上的智能体"
+
 #: text.py
 msgid "queued"
 msgstr "排队中"
@@ -2861,10 +2830,6 @@ msgstr "驳回，或撤回还在评测的"
 #, python-brace-format
 msgid "remove links, files that are not regular files, and environment credential files from the starting directory ({path})"
 msgstr "请从起始目录中移除链接、非普通文件和环境凭据文件（{path}）"
-
-#: commands/skills.py
-msgid "remove the skills se installed, and its install record"
-msgstr "删除 se 安装的技能及安装记录"
 
 #: commands/datasets.py
 msgid "required immutable version string (e.g. 0.1.0, 0.12, v1.0)"
@@ -2979,6 +2944,10 @@ msgstr "se 读不了 {path}，在修好之前每条命令结束后都会重新�
 msgid "se cannot write {path}, so it checks again on every command until that is fixed ({error})"
 msgstr "se 写不了 {path}，在修好之前每条命令都会重新检查一次（{error}）"
 
+#: commands/setup.py
+msgid "se could not be put into any agent."
+msgstr "没有一个智能体装上 se。"
+
 #: versions.py
 #, python-brace-format
 msgid "se could not check which se the platform runs ({code})"
@@ -3022,6 +2991,16 @@ msgstr "{directory} 里已有不是 se 装的 {names}，不覆盖；挪走它们
 #, python-brace-format
 msgid "se {current} is older than the se the platform runs ({platform}): run se update"
 msgstr "se {current} 比平台运行的 se {platform} 旧：运行 se update 升级"
+
+#: commands/setup.py
+#, python-brace-format
+msgid "se {version} is in {agents}"
+msgstr "se {version} 已装进 {agents}"
+
+#: commands/update.py
+#, python-brace-format
+msgid "se {version} is in {path}, but it could not be put into your agents: {output}"
+msgstr "se {version} 已在 {path}，但没能装进你的智能体：{output}"
 
 #: commands/update.py
 #, python-brace-format
@@ -3273,15 +3252,6 @@ msgstr "API 密钥；写 - 从标准输入读，免得留在命令历史里"
 msgid "the OpenAI-compatible base URL, e.g. http://127.0.0.1:11434/v1; used only on this computer"
 msgstr "OpenAI 兼容根地址，如 http://127.0.0.1:11434/v1，仅在本机使用"
 
-#: commands/skills.py
-#, python-brace-format
-msgid "the SHA-256 of {path} is {actual}, not {expected}"
-msgstr "{path} 的 SHA-256 是 {actual}，不是 {expected}"
-
-#: commands/skills.py
-msgid "the SuperEvolve skills are not installed in any of these directories: run se skill install first"
-msgstr "这些位置还没装过 SuperEvolve 技能：先运行 se skill install"
-
 #: commands/doctor.py
 msgid "the account has no default workspace"
 msgstr "账户没有默认工作区"
@@ -3509,11 +3479,6 @@ msgstr "跨设备重试同一请求时沿用的编号"
 #: templates.py
 msgid "the input files, put in /app on the default runtime (no image of its own)"
 msgstr "输入文件，在默认运行环境里放到 /app（不需要自己的镜像）"
-
-#: commands/skills.py
-#, python-brace-format
-msgid "the installed skills come from different channels ({channels}): choose one with --channel"
-msgstr "装过的位置用的渠道不同（{channels}），用 --channel 指定一个"
 
 #: commands/author.py
 msgid "the items to confirm are missing"
@@ -3866,13 +3831,14 @@ msgstr "{source} 格式的轨迹转不成 ATIF：{message}"
 msgid "there is no question to answer and no reason it is blocked"
 msgstr "缺少需要回答的问题或阻塞原因"
 
+#: plugin.py
+#, python-brace-format
+msgid "there is no se release for this system ({system}, {cpu})"
+msgstr "没有适用于这个系统的 se 发布包（{system}，{cpu}）"
+
 #: commands/datasets.py
 msgid "this directory was pulled from another workspace: push it back there with --workspace; to save it here as a new benchmark, delete its .superevolve/dataset.json first"
 msgstr "这个目录拉自另一个工作区：用 --workspace 推回它拉自的工作区；要在这里另存成新评测集，先删掉它的 .superevolve/dataset.json"
-
-#: commands/skills.py
-msgid "this installation of se has no built-in skills directory"
-msgstr "当前安装的 se 缺少内置技能目录"
 
 #: commands/runs.py
 msgid "this is a custom candidate; give its --entrypoint"
@@ -3892,10 +3858,19 @@ msgstr "这个平台不会说它运行的是哪一版 se（GET /v1/cli 返回 40
 msgid "this request's id; running the same command again after a dropped connection reuses it"
 msgstr "本次请求编号。断线后重试原命令可自动复用"
 
+#: commands/setup.py
+#, python-brace-format
+msgid "this se is an agent's own copy of the plugin: run the se in {path} instead"
+msgstr "这个 se 是智能体自己保存的一份插件：请改用 {path} 里的 se"
+
 #: install.py
 #, python-brace-format
 msgid "this se is the member sandbox's own copy, from {path}: a sandbox is not updated from inside. The platform gives you a sandbox with the se it runs and replaces it when that se changes; update the se on your own computer instead"
 msgstr "这份 se 是成员沙盒自带的，装在 {path}：沙盒不从里面升级。平台给的沙盒里就是它运行的那一版 se，版本变了平台会换一台沙盒；要升级请在自己的电脑上升"
+
+#: commands/setup.py
+msgid "this se was not installed as the plugin package, which is what holds the skills: install it from the website"
+msgstr "这个 se 不是用插件包安装的，而技能在插件包里：请从网站安装"
 
 #: commands/evolve.py
 msgid "this step failed and is queued to run again"
@@ -3957,10 +3932,6 @@ msgstr "先取消环境变量 {names}：它们优先于 --site 保存的设置"
 #: commands/update.py
 msgid "update se to the version the platform runs"
 msgstr "把 se 升级到平台当前运行的版本"
-
-#: commands/skills.py
-msgid "update the installed skills"
-msgstr "更新装过的技能"
 
 #: commands/datasets.py
 msgid "upload a benchmark directory as a new version (run it again to resume); a pulled directory registers only while the version it came from is still the latest, and changed tasks are checked in the cloud first"
@@ -4068,11 +4039,6 @@ msgstr "这次想改进什么；不写由进化引擎定"
 msgid "where to install: {targets}, or a directory; may be given more than once; defaults to claude and agents (all three tools read those)"
 msgstr "装到哪里：{targets} 或一个目录，可写多次；默认 claude 和 agents（三种工具都读得到）"
 
-#: commands/skills.py
-#, python-brace-format
-msgid "where to look: {targets}, or a directory; may be given more than once; defaults to every one of them"
-msgstr "查看哪里：{targets}，或一个目录；可多次指定；默认全部"
-
 #: commands/author.py
 msgid "whole draft"
 msgstr "整套"
@@ -4106,6 +4072,11 @@ msgstr "自带模型仅用于 OpenCode 作答"
 msgid "{agent} ({count} skill)"
 msgid_plural "{agent} ({count} skills)"
 msgstr[0] "{agent}（{count} 个技能）"
+
+#: commands/setup.py commands/update.py
+#, python-brace-format
+msgid "{agent} did not take it: {reason}"
+msgstr "{agent} 没有装上：{reason}"
 
 #: commands/tools.py text.py
 #, python-brace-format
@@ -4468,6 +4439,11 @@ msgstr "{path} 里没有题目：它没有 task.toml，也没有子目录"
 msgid "{path} in the repository links to a directory, to nothing, or out of the repository: only links to its files can be imported"
 msgstr "仓库中的 {path} 链接到目录、不存在的路径或仓库之外：只能导入指向仓库内文件的链接"
 
+#: commands/setup.py
+#, python-brace-format
+msgid "{path} is another se and was left as it is; this one is {exe}"
+msgstr "{path} 是另一份 se，没有改动；这一份在 {exe}"
+
 #: commands/author.py
 #, python-brace-format
 msgid "{path} is empty"
@@ -4518,10 +4494,20 @@ msgstr "{path} 不是 se 写的版本记录"
 msgid "{path} is not an install record se wrote: delete it and install again"
 msgstr "{path} 不是 se 写的安装记录；删掉它再装"
 
+#: plugin.py
+#, python-brace-format
+msgid "{path} is not an se release"
+msgstr "{path} 不是 se 的发布包"
+
 #: commands/agent.py commands/plaza.py
 #, python-brace-format
 msgid "{path} is not empty: give an empty directory"
 msgstr "{path} 已有文件，请指定空目录"
+
+#: commands/setup.py
+#, python-brace-format
+msgid "{path} is not on PATH: add it to run se in a terminal"
+msgstr "{path} 不在 PATH 里：加进去就能在终端里直接运行 se"
 
 #: commands/datasets.py
 #, python-brace-format
@@ -4634,6 +4620,11 @@ msgstr "共 {total} 项，继续查看请加 --offset {offset}"
 msgid "{trial}: {count} file"
 msgid_plural "{trial}: {count} files"
 msgstr[0] "{trial}：{count} 个文件"
+
+#: plugin.py
+#, python-brace-format
+msgid "{url} does not have the SHA-256 published with it: nothing was installed"
+msgstr "{url} 与随它发布的 SHA-256 不一致：没有安装任何内容"
 
 #: commands/__init__.py commands/author.py
 #, python-brace-format

@@ -45,7 +45,7 @@ skills command line recorded for its folder in `~/.agents/.skill-lock.json`
 
 A skill is a directory holding SKILL.md; a directory without one is looked into once more (Claude
 Code keeps the skills of a claude.ai account in `skills/synced/`, Antigravity versioned skills in
-`<skill>/<version>/`). The SuperEvolve skills `se skill install` put into a directory (its
+`<skill>/<version>/`). The SuperEvolve skills se put into a directory (its
 `.superevolve-skills.json` names them) are not the person's own and are left out.
 """
 
@@ -203,7 +203,7 @@ def read_skill(folder: Path) -> dict[str, str] | None:
 
 
 def _superevolve_skills(directory: Path) -> set[str]:
-    """The skills `se skill install` put into a directory, by its install record."""
+    """The skills se put into a directory, by its install record."""
     try:
         record = json.loads((directory / RECORD).read_text(encoding="utf-8"))
     except (OSError, ValueError):

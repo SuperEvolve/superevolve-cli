@@ -27,7 +27,7 @@ from ..context import Context, packed, write_whole
 from ..errors import REFUSED, UNAVAILABLE, USAGE, CliError, invalid_input
 from ..i18n import _, ngettext
 from ..output import Result, Table
-from . import agent_connect
+from . import agent_connect, setup
 from .datasets import _unpack
 from .runs import candidate_command
 
@@ -73,6 +73,7 @@ def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentP
     sync.add_argument("-m", "--message", help=_("the version's message"))
     sync.set_defaults(handler=sync_command)
     agent_connect.register(sub, common)
+    setup.register(sub, common)
 
 
 def version_of(ref: str) -> tuple[str, str]:
