@@ -159,10 +159,6 @@ msgstr[0] "  {version}  {tasks} 道题（{splits}）  {size}  {when}"
 msgid " (held out)"
 msgstr "（留出）"
 
-#: commands/auth.py
-msgid " (opened in your browser)"
-msgstr "（已在浏览器中打开）"
-
 #: commands/skills.py
 #, python-brace-format
 msgid " (read by {readers})"
@@ -183,8 +179,8 @@ msgstr "* {note}"
 
 #: commands/accept_install.py commands/agent_connect.py commands/author.py
 #: commands/check.py commands/datasets.py commands/doctor.py commands/evolve.py
-#: commands/files.py commands/runs.py commands/setup.py commands/skills.py
-#: text.py trajectories.py
+#: commands/files.py commands/runs.py commands/skills.py text.py
+#: trajectories.py
 msgid ", "
 msgstr "、"
 
@@ -579,12 +575,6 @@ msgstr "命令"
 #: commands/agent_connect.py
 msgid "Computer"
 msgstr "电脑"
-
-#: commands/agent_connect.py
-#, python-brace-format
-msgid "Connected {count} agent of {name} to workspace {workspace}: {agents}"
-msgid_plural "Connected {count} agents of {name} to workspace {workspace}: {agents}"
-msgstr[0] "已把 {name} 上的 {count} 个智能体连接到工作区 {workspace}：{agents}"
 
 #: commands/bridge.py
 #, python-brace-format
@@ -1277,7 +1267,7 @@ msgstr "切分"
 msgid "Splits"
 msgstr "切分"
 
-#: commands/update.py
+#: commands/setup.py commands/update.py
 msgid "Start a new session in your agents to use its skills."
 msgstr "在智能体里新开会话即可使用新技能。"
 
@@ -1437,11 +1427,6 @@ msgstr "时间"
 #: commands/author.py commands/plaza.py commands/tools.py
 msgid "Title"
 msgstr "标题"
-
-#: commands/auth.py
-#, python-brace-format
-msgid "To sign in, open {url}{opened} and check that the page shows the code {code}; waiting for you to approve…"
-msgstr "请打开 {url}{opened}，核对页面上的验证码是否为 {code}；正在等你确认……"
 
 #: commands/check.py
 #, python-brace-format
@@ -2697,6 +2682,15 @@ msgstr "只看指定切分；省略时查看全部有权限的切分"
 msgid "only this task's comments"
 msgstr "只看这一题的"
 
+#: commands/auth.py
+#, python-brace-format
+msgid ""
+"open this page to sign in. Check that it shows the code {code}, then approve.\n"
+"  {url}"
+msgstr ""
+"打开下面的页面授权。核对页面上的验证码是 {code}，然后点确认。\n"
+"  {url}"
+
 #: commands/evolve.py
 msgid "optional anchor: a snapshot or candidate change id to branch the evolution from"
 msgstr "可选锚点：指定基于某个快照或候选改动编号继续分支进化"
@@ -2956,10 +2950,6 @@ msgstr "se 读不了 {path}，在修好之前每条命令结束后都会重新�
 msgid "se cannot write {path}, so it checks again on every command until that is fixed ({error})"
 msgstr "se 写不了 {path}，在修好之前每条命令都会重新检查一次（{error}）"
 
-#: commands/setup.py
-msgid "se could not be put into any agent."
-msgstr "没有一个智能体装上 se。"
-
 #: versions.py
 #, python-brace-format
 msgid "se could not check which se the platform runs ({code})"
@@ -3003,11 +2993,6 @@ msgstr "{directory} 里已有不是 se 装的 {names}，不覆盖；挪走它们
 #, python-brace-format
 msgid "se {current} is older than the se the platform runs ({platform}): run se update"
 msgstr "se {current} 比平台运行的 se {platform} 旧：运行 se update 升级"
-
-#: commands/setup.py
-#, python-brace-format
-msgid "se {version} is in {agents}"
-msgstr "se {version} 已装进 {agents}"
 
 #: commands/update.py
 #, python-brace-format
@@ -3707,6 +3692,15 @@ msgid "the sign-in code expired before it was approved; run se login again for a
 msgstr "验证码在确认前已过期；重新运行 se login 获取新的验证码"
 
 #: commands/auth.py
+#, python-brace-format
+msgid ""
+"the sign-in page is open in your browser. Check that it shows the code {code}, then approve.\n"
+"  {url}"
+msgstr ""
+"授权页已在浏览器打开。核对页面上的验证码是 {code}，然后点确认。\n"
+"  {url}"
+
+#: commands/auth.py
 msgid "the sign-in service approved the sign-in but sent no access token"
 msgstr "登录服务确认了登录，但没有返回访问令牌"
 
@@ -4079,17 +4073,6 @@ msgstr "生成一道在默认运行环境上运行、能直接通过 se benchmar
 msgid "your own model (bridge/) can only be used by the opencode driver"
 msgstr "自带模型仅用于 OpenCode 作答"
 
-#: commands/agent_connect.py
-#, python-brace-format
-msgid "{agent} ({count} skill)"
-msgid_plural "{agent} ({count} skills)"
-msgstr[0] "{agent}（{count} 个技能）"
-
-#: commands/setup.py commands/update.py
-#, python-brace-format
-msgid "{agent} did not take it: {reason}"
-msgstr "{agent} 没有装上：{reason}"
-
 #: commands/tools.py text.py
 #, python-brace-format
 msgid "{amount} credits"
@@ -4188,7 +4171,7 @@ msgid "{count} setting"
 msgid_plural "{count} settings"
 msgstr[0] "设置 {count} 项"
 
-#: commands/accept_install.py
+#: commands/accept_install.py commands/agent_connect.py
 #, python-brace-format
 msgid "{count} skill"
 msgid_plural "{count} skills"
@@ -4678,6 +4661,12 @@ msgstr "共 {versions}，提出过 {changes}；分数只和同一评测集版本
 msgid "{word} could mean {names}; write it out in full"
 msgstr "{word} 可能是 {names}，请写全"
 
+#: commands/agent_connect.py
+#, python-brace-format
+msgid "✓ Connected {count} agent of {name} to workspace {workspace}"
+msgid_plural "✓ Connected {count} agents of {name} to workspace {workspace}"
+msgstr[0] "✓ 已把 {name} 上的 {count} 个智能体连到工作区 {workspace}"
+
 #: commands/benchmark_versions.py
 #, python-brace-format
 msgid "✓ Default version of {name} is now {version}"
@@ -4718,4 +4707,15 @@ msgstr "✓ 已登录为 {email}（账户 {name}），站点 {api}"
 #, python-brace-format
 msgid "✓ Updated se {old} → {new}"
 msgstr "✓ se 已从 {old} 换成平台运行的 {new}"
+
+#: commands/setup.py
+#, python-brace-format
+msgid "✓ se is in {count} agent"
+msgid_plural "✓ se is in {count} agents"
+msgstr[0] "✓ se 已装进 {count} 个智能体"
+
+#: commands/setup.py
+#, python-brace-format
+msgid "✗ {agent} did not take it: {reason}"
+msgstr "✗ {agent} 没有装上：{reason}"
 

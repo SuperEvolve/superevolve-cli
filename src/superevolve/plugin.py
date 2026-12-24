@@ -22,7 +22,7 @@ import tarfile
 import tempfile
 import time
 import zipfile
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 
 import httpx
@@ -39,6 +39,8 @@ MIRROR = "https://superevolve-releases.tos-cn-beijing.volces.com/se"
 PROBE_BYTES, PROBE_SECONDS = 256 * 1024, 5
 # Reaching a place, and each wait for more of the archive (some 40 MB).
 TIMEOUT = httpx.Timeout(60, connect=15)
+# Told the bytes that came so far, and how many there are when the place says so.
+Told = Callable[[int, int | None], None]
 
 
 def root() -> Path | None:
@@ -72,17 +74,21 @@ def _failed(url: str, reason: object) -> CliError:
     return CliError("update_failed", _("could not download {url}: {reason}").format(url=url, reason=reason), UNAVAILABLE)
 
 
-async def _fetch(client: httpx.AsyncClient, url: str, into: Path) -> str:
+async def _fetch(client: httpx.AsyncClient, url: str, into: Path, told: Told | None = None) -> str:
     """Saves what `url` answers and gives its SHA-256."""
     digest = hashlib.sha256()
     try:
         async with client.stream("GET", url) as answer:
             if answer.status_code != 200:
                 raise _failed(url, f"HTTP {answer.status_code}")
+            size, got = answer.headers.get("content-length", ""), 0
             with into.open("wb") as file:
                 async for part in answer.aiter_bytes():
                     digest.update(part)
                     file.write(part)
+                    got += len(part)
+                    if told is not None:
+                        told(got, int(size) if size.isdecimal() else None)
     except httpx.HTTPError as error:
         raise _failed(url, str(error) or type(error).__name__) from error
     return digest.hexdigest()
@@ -104,23 +110,23 @@ async def _time(client: httpx.AsyncClient, url: str) -> float:
     return time.monotonic() - started
 
 
-async def _fetch_checked(client: httpx.AsyncClient, url: str, archive: Path) -> str:
+async def _fetch_checked(client: httpx.AsyncClient, url: str, archive: Path, told: Told | None) -> str:
     """Saves the archive at `url` and gives its SHA-256, the one published beside it."""
     said = archive.with_name("sha256")
     await _fetch(client, url + ".sha256", said)
-    digest = await _fetch(client, url, archive)
+    digest = await _fetch(client, url, archive, told)
     if said.read_text(encoding="utf-8", errors="replace").split() != [digest, archive.name]:
         raise CliError("digest_mismatch", _("{url} does not have the SHA-256 published with it: nothing was installed").format(url=url), INTEGRITY)
     return digest
 
 
-async def _fetch_any(client: httpx.AsyncClient, urls: list[str], archive: Path) -> str:
+async def _fetch_any(client: httpx.AsyncClient, urls: list[str], archive: Path, told: Told | None) -> str:
     """The same from the place that answers sooner, then from the next when that one fails."""
     times = await asyncio.gather(*(_time(client, url) for url in urls))
     failed: CliError | None = None
     for _took, url in sorted(zip(times, urls, strict=True), key=lambda pair: pair[0]):
         try:
-            return await _fetch_checked(client, url, archive)
+            return await _fetch_checked(client, url, archive, told)
         except CliError as error:
             failed = failed or error
     assert failed is not None
@@ -136,7 +142,7 @@ def _unpack(archive: Path, into: Path) -> None:
             packed.extractall(into, filter="data")
 
 
-async def download(version: str, source: str, into: Path, transport: httpx.AsyncBaseTransport | None = None) -> Path:
+async def download(version: str, source: str, into: Path, transport: httpx.AsyncBaseTransport | None = None, told: Told | None = None) -> Path:
     """The directory of that version in `into`, downloaded from MIRROR or the releases of `source` and checked
     against its SHA-256 unless it is there already. It appears whole or not at all."""
     name, archive_name = release(version)
@@ -148,7 +154,7 @@ async def download(version: str, source: str, into: Path, transport: httpx.Async
     with tempfile.TemporaryDirectory(prefix=".update.", dir=into) as scratch:
         archive = Path(scratch) / archive_name
         async with httpx.AsyncClient(follow_redirects=True, timeout=TIMEOUT, transport=transport) as client:
-            digest = await _fetch_any(client, urls, archive)
+            digest = await _fetch_any(client, urls, archive, told)
         unpacked = Path(scratch) / "unpacked"
         try:
             _unpack(archive, unpacked)

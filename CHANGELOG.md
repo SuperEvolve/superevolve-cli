@@ -32,6 +32,8 @@ This release removes commands although it is a patch release: almost nobody used
 
 - `se agent setup` run by an `se` installed from source says how to add the plugin.
 - `se eval efficiency`, which scores benchmarks of `se` itself, is left out of the help; it still works.
+- Installing and updating show where they are: a bar while `se update` downloads, the agents one to a line
+  with how many skills each has, and the sign-in code on a line of its own above the link.
 
 ### Added
 

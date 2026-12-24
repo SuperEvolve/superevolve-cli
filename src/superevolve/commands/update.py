@@ -32,6 +32,7 @@ from ..output import Result
 from ..presence import LAUNCH
 from ..versions import Published, newer, platform_se
 from . import agent_connect
+from .setup import agent_lines
 
 
 def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentParser) -> None:
@@ -86,8 +87,8 @@ def _reconnect(context: Context, exe: str) -> bool | None:
 
 
 async def _update_binary(context: Context, how: install.Install, wanted: Published, data: dict[str, Any]) -> Result:
-    context.out.progress(_("Downloading se {version}…").format(version=wanted.version))
-    root = await plugin.download(wanted.version, install.SOURCE, plugin.base(context.home, context.environ), context.transport)
+    with context.out.download(_("Downloading se {version}…").format(version=wanted.version)) as told:
+        root = await plugin.download(wanted.version, install.SOURCE, plugin.base(context.home, context.environ), context.transport, told)
     exe = str(plugin.program(root))
     said = _ran(context, [exe, "--version"])
     running = said.stdout.strip().removeprefix("se ").strip()
@@ -103,11 +104,9 @@ async def _update_binary(context: Context, how: install.Install, wanted: Publish
         raise CliError("update_failed", _("se {version} is in {path}, but it could not be put into your agents: {output}").format(
             version=wanted.version, path=root, output=(setup.stderr or setup.stdout).strip()), UNAVAILABLE, extra={"command": [exe, "agent", "setup"]})
     connected = _reconnect(context, exe)
-    failed = [item for item in placed["agents"] if item["error"]]
     return Result(
         data={**data, "updated": True, "install": {"manner": how.manner, "path": str(root), "se": exe}, "agents": placed["agents"], "reconnected": connected},
-        lines=[_("✓ Updated se {old} → {new}").format(old=__version__, new=wanted.version), f"  {root}",
-               *(_("{agent} did not take it: {reason}").format(agent=item["label"], reason=item["error"]) for item in failed),
+        lines=[_("✓ Updated se {old} → {new}").format(old=__version__, new=wanted.version), *agent_lines(placed["agents"]),
                *([_("The background process still runs the older se: run se agent connect")] if connected is False else []),
                _("Start a new session in your agents to use its skills.")],
         brief=wanted.version,

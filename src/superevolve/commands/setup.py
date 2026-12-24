@@ -20,7 +20,7 @@ from typing import Any
 from .. import __version__, plugin
 from ..context import Context
 from ..errors import FAILED, REFUSED, CliError
-from ..i18n import _
+from ..i18n import _, ngettext
 from ..local_agents import Agent, installed, user_dirs
 from ..output import Result
 from .skills import RECORD, Bundle, place, plan, read_record, skills_in
@@ -106,6 +106,13 @@ def _link(context: Context, exe: Path) -> tuple[Path, bool]:
     return link, link.resolve() == exe.resolve()
 
 
+def agent_lines(agents: list[dict[str, Any]]) -> list[str]:
+    """Which agents have se now, one to a line, then those that did not take it and why."""
+    ready = [item["label"] for item in agents if not item["error"]]
+    lines = [ngettext("✓ se is in {count} agent", "✓ se is in {count} agents", len(ready)).format(count=len(ready)), *(f"    {label}" for label in ready)] if ready else []
+    return lines + [_("✗ {agent} did not take it: {reason}").format(agent=item["label"], reason=item["error"]) for item in agents if item["error"]]
+
+
 async def setup_command(context: Context, args: argparse.Namespace) -> Result:
     root = plugin.root()
     if root is None or not (root / ".claude-plugin/marketplace.json").is_file():
@@ -140,9 +147,7 @@ async def setup_command(context: Context, args: argparse.Namespace) -> Result:
         str(directory): names for directory in (context.home / name for name in FORMER) if str(directory) not in kept and (names := _clear(directory))}
     exe = plugin.program(root)
     on_path = None
-    lines = [_("se {version} is in {agents}").format(version=__version__, agents=_(", ").join(item["label"] for item in ready))] if ready else [
-        _("No agent found on this computer to put se into.") if not done else _("se could not be put into any agent.")]
-    lines += [_("{agent} did not take it: {reason}").format(agent=item["label"], reason=item["error"]) for item in done if item["error"]]
+    lines = agent_lines(done) or [_("No agent found on this computer to put se into.")]
     lines += [_("Removed the skills an older se installed in {directory}").format(directory=directory) for directory in removed]
     if sys.platform != "win32":
         link, mine = _link(context, exe)
@@ -151,5 +156,7 @@ async def setup_command(context: Context, args: argparse.Namespace) -> Result:
             lines.append(_("{path} is another se and was left as it is; this one is {exe}").format(path=link, exe=exe))
         elif str(link.parent) not in (context.environ.get("PATH") or "").split(":"):
             lines.append(_("{path} is not on PATH: add it to run se in a terminal").format(path=link.parent))
+    if ready:
+        lines.append(_("Start a new session in your agents to use its skills."))
     return Result(data={"version": __version__, "root": str(root), "agents": done, "removed": removed, "se": str(exe), "on_path": on_path},
                   lines=lines, brief=str(len(ready)), exit_code=FAILED if done and not ready else 0)

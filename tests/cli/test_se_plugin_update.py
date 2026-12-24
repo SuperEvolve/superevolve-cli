@@ -85,6 +85,14 @@ def test_setup_puts_the_plugin_in_every_agent_that_takes_one_and_the_skills_in_t
     assert se(["agent", "setup"], home=home, env=env, cwd=tmp_path, programs=Programs(*[printed()] * 5)).code == 0
 
 
+def test_setup_lists_the_agents_that_have_it_and_says_why_another_does_not(tmp_path):
+    env = programs_in(tmp_path, "claude", "codex")
+    broken = Programs(printed(), printed(), printed(), printed(code=1), printed(), printed(code=1, stderr="config.toml is broken"))
+    ran = se(["agent", "setup"], home=tmp_path / "home", env=env, cwd=tmp_path, programs=broken)
+    assert ran.out.startswith("✓ se is in 1 agent\n    Claude Code\n✗ Codex did not take it: config.toml is broken\n")
+    assert ran.out.endswith("Start a new session in your agents to use its skills.\n")
+
+
 def test_setup_removes_only_what_an_older_se_put_beside_the_plugin(tmp_path):
     home = tmp_path / "home"
     for directory in (home / ".claude/skills", home / ".agents/skills"):

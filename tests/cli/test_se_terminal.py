@@ -170,6 +170,16 @@ def test_colour_and_drawn_tables_only_on_a_terminal():
     assert "\x1b[" in terminal.getvalue() and "Error: " in terminal.getvalue() and "Did you mean se login?" in terminal.getvalue()
 
 
+def test_a_download_draws_a_bar_only_on_a_terminal():
+    piped, terminal = io.StringIO(), Terminal()
+    for stream in (piped, terminal):
+        with Output(stream, stream, json_mode=False, quiet=False).download("Downloading se 9.9.9…") as told:
+            if told is not None:
+                told(5, 10)
+    assert piped.getvalue() == "Downloading se 9.9.9…\n"
+    assert "\x1b[" in terminal.getvalue() and "5/10 bytes" in terminal.getvalue()
+
+
 def test_the_catalog_is_in_step_with_the_source():
     import subprocess
 

@@ -65,8 +65,8 @@ def test_login_without_a_key_signs_in_through_the_browser_and_saves_a_new_person
     assert api.sent[-1].headers["authorization"] == f"Bearer {NEW_KEY}"
     saved = json.loads(config_of(tmp_path).read_text())
     assert (saved["api"], saved["key"]) == ("https://platform.superevolve.ai", NEW_KEY)
-    assert ("To sign in, open https://www.superevolve.ai/device?user_code=WDJB-MJHT (opened in your browser)"
-            " and check that the page shows the code WDJB-MJHT; waiting") in ran.err
+    assert ("Notice: the sign-in page is open in your browser. Check that it shows the code WDJB-MJHT, then approve.\n"
+            "  https://www.superevolve.ai/device?user_code=WDJB-MJHT\n") in ran.err
     # Who approved the sign-in comes first, so a code someone else approved shows an unfamiliar email;
     # the account shows its name only: no type, slug or id.
     assert ran.out.startswith("✓ Signed in as ada@example.com (account Acme) at https://platform.superevolve.ai\n")
@@ -93,12 +93,12 @@ def test_a_browser_that_does_not_open_leaves_the_link_to_open_by_hand(tmp_path):
     assert ran.code == 0, ran.err
     assert waits.opened == [CODE["verification_uri_complete"]]
     # The link to open carries the code; the code is shown too, to compare with the page.
-    assert "open https://www.superevolve.ai/device?user_code=WDJB-MJHT and check that the page shows the code WDJB-MJHT; waiting" in ran.err
-    assert "opened in your browser" not in ran.err
+    assert "open this page to sign in. Check that it shows the code WDJB-MJHT, then approve.\n  https://www.superevolve.ai/device?user_code=WDJB-MJHT\n" in ran.err
+    assert "is open in your browser" not in ran.err
     over_ssh = se(["login"], home=tmp_path / "ssh", api=device_api({"access_token": ACCESS, "token_type": "Bearer", "expires_in": 600}),
                   env={"SSH_CONNECTION": "10.0.0.1 22 10.0.0.2 22", "LC_ALL": "zh_CN.UTF-8"})
     assert over_ssh.code == 0, over_ssh.err
-    assert "请打开 https://www.superevolve.ai/device?user_code=WDJB-MJHT，核对页面上的验证码是否为 WDJB-MJHT；正在等你确认" in over_ssh.err
+    assert "提示：打开下面的页面授权。核对页面上的验证码是 WDJB-MJHT，然后点确认。\n  https://www.superevolve.ai/device?user_code=WDJB-MJHT\n" in over_ssh.err
     assert over_ssh.out.startswith("✓ 已登录为 ada@example.com（账户 Acme），站点 https://platform.superevolve.ai\n")
 
 

@@ -26,7 +26,7 @@ from ..context import Context
 from ..errors import AUTH, FAILED, UNAVAILABLE, CliError, usage
 from ..i18n import _, ngettext
 from ..local_agents import LABELS, machine_name, report
-from ..output import Result, Table
+from ..output import Result, Table, width
 from ..presence import LAUNCH, ROUTE, digest, send_report, summary
 from ..workers import check_pid, worker_command
 from .auth import login_command
@@ -128,11 +128,6 @@ async def _stop(root: Path) -> dict[str, Any] | None:
     raise CliError("agent_stop_timeout", _("the background process did not confirm that it stopped: check se agent status again"), UNAVAILABLE)
 
 
-def _agents_text(agents: list[dict[str, Any]]) -> str:
-    return _(", ").join(ngettext("{agent} ({count} skill)", "{agent} ({count} skills)", len(a["skills"])).format(agent=LABELS.get(a["kind"], a["kind"]), count=len(a["skills"]))
-                        for a in agents)
-
-
 async def connect_command(context: Context, args: argparse.Namespace) -> Result:
     if context.environ.get("SE_SESSION_ID"):
         raise usage(_("connect the agents from a terminal on your own computer, not from a hosted session"))
@@ -202,9 +197,13 @@ def _receipt(status: dict[str, Any], rows: list[dict[str, Any]], started_at_sign
     data = {"machine_id": machine_id, "name": name, "workspace_id": status["workspace_id"], "agents": agents,
             "pid": status["pid"], "autostart": started_at_sign_in, "reused": reused}
     count = len(agents)
+    labels = [LABELS.get(agent["kind"], agent["kind"]) for agent in agents]
+    column = max(map(width, labels), default=0)
     return Result(data=data, brief=str(count), lines=[line for line in [
-        ngettext("Connected {count} agent of {name} to workspace {workspace}: {agents}", "Connected {count} agents of {name} to workspace {workspace}: {agents}", count)
-        .format(count=count, name=name, workspace=status["workspace_id"], agents=_agents_text(agents)),
+        ngettext("✓ Connected {count} agent of {name} to workspace {workspace}", "✓ Connected {count} agents of {name} to workspace {workspace}", count)
+        .format(count=count, name=name, workspace=status["workspace_id"]),
+        *(f"    {label}{' ' * (column - width(label))}  " + ngettext("{count} skill", "{count} skills", len(agent["skills"])).format(count=len(agent["skills"]))
+          for label, agent in zip(labels, agents, strict=True)),
         _("Only each skill's name, description and source (its plugin or GitHub repository) and the icon it declares are sent, and its SKILL.md only when you open that skill in the console. se keeps them online in the background and reports a changed skill within seconds; "
           "run se agent disconnect to stop."),
         _("It starts again when you sign in to this computer.") if started_at_sign_in else note,
