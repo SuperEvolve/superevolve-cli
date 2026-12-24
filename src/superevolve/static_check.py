@@ -1,17 +1,22 @@
-"""Local Harbor benchmark static checker (`se benchmark check static`).
+"""Canonical, zero-dependency Harbor task & benchmark static validator.
 
-Runs offline in < 2 seconds with zero cloud cost, aligned 1:1 with AutoBench's Gate 1 static checks:
-- Harbor task layout, UTF-8, task.toml schema, and required `[metadata].reward_type` ("binary" | "continuous")
-- Resource limits (cpus / memory_mb / storage_mb bounds; GPU explicitly refused as unsupported)
-- Timeout sanity (non-positive -> error; too short or > 7200s agent / > 3600s verifier -> warning only)
-- Reward output conventions (`/logs/verifier/reward.txt` or `reward.json`, consistent with reward_type & metric.py)
-- Image & environment hygiene (Volcengine CR/VCI + env-builder best practices: se-environment.json, OCI format,
-  no Alpine/private registries/`# syntax=`/variable FROM; warnings for `:latest` and layer cache ordering)
-- Harbor network declarations for the environment, agent, verifier and individual steps
-- Shell script hygiene & permissions (shebang, LF, `bash -n`, no `set -x`, executable `+x` on test.sh / solve.sh)
-- No Docker-in-Docker (forbids docker-compose, docker CLI/dockerd/docker.sock)
-- Anti-leakage (tests/ hidden files & grading refs must not appear in instruction.md; no OOS/holdout in environment/)
-- Benchmark-level near-duplicate detection and `metric.py` syntax validation
+Single source of truth shared by:
+  - `se benchmark check static` (local offline lint, < 2s, zero cloud cost)
+  - `autobench` Gate 1 static preflight (synced verbatim via `scripts/sync_static_check.py`)
+
+Checks:
+  - Harbor 0.26.0 layout & `task.toml` schema (including `metadata.reward_type`, display metadata,
+    BCP 47 `metadata.language` script consistency, `environment/se-environment.json`, multi-step tasks)
+  - Resource bounds (cpus, memory_mb, storage_mb) & GPU prohibition
+  - Timeout warnings (agent / verifier / build_timeout_sec; non-blocking)
+  - Network policy (`network_mode`, `allowed_hosts`, deprecated `allow_internet`)
+  - Image & Dockerfile hygiene (Alpine ban, `# syntax=` ban, variable `FROM`, local/private registry ban,
+    `:latest` / unpinned tag warning, `COPY/ADD` before heavy `RUN` cache warning, DinD ban)
+  - Shell script hygiene (shebang, LF line endings, `bash -n`, no `set -x`, no `../environment`,
+    executable `+x`, reward file writes across `tests/`, fractional binary reward warning)
+  - Anti-leakage (`instruction.md` grading path/file leaks without false-flagging nested reference fixtures,
+    `solution/solve.sh` writing `/logs/verifier`, `environment/` OOS/holdout data leakage)
+  - Cross-artifact BenchGuard warnings & benchmark-level near-duplicate detection (`detect_duplicate_tasks`)
 """
 
 from __future__ import annotations
@@ -30,33 +35,29 @@ from pathlib import Path
 from typing import Any
 
 MAX_TASK_TOML_BYTES = 256 * 1024
-_CHUNK = 1024 * 1024
-
+REQUIRED_TASK_METADATA_FIELDS = ("summary", "task_description", "scoring_criteria")
+TASK_TAG_METADATA_FIELDS = (
+    "dimension",
+    "category",
+    "subject",
+    "use_case",
+    "type",
+    "topic",
+    "title",
+    "tags",
+)
 VALID_REWARD_TYPES = frozenset({"binary", "continuous"})
 MIN_CPUS, MAX_CPUS = 0.25, 32.0
 MIN_MEMORY_MB, MAX_MEMORY_MB = 256, 131072
 MIN_STORAGE_MB, MAX_STORAGE_MB = 512, 102400
+AGENT_TIMEOUT_MIN_WARN, AGENT_TIMEOUT_MAX_WARN = 60.0, 7200.0
+VERIFIER_TIMEOUT_MIN_WARN, VERIFIER_TIMEOUT_MAX_WARN = 15.0, 3600.0
+BUILD_TIMEOUT_MIN_WARN, BUILD_TIMEOUT_MAX_WARN = 30.0, 3600.0
+MAX_METADATA_CJK_CHARS = 200
+MAX_METADATA_WORDS = 150
+_CHUNK = 1024 * 1024
 
-AGENT_TIMEOUT_MIN_WARN = 60.0
-AGENT_TIMEOUT_MAX_WARN = 7200.0
-VERIFIER_TIMEOUT_MIN_WARN = 15.0
-VERIFIER_TIMEOUT_MAX_WARN = 3600.0
-BUILD_TIMEOUT_MIN_WARN = 30.0
-BUILD_TIMEOUT_MAX_WARN = 3600.0
-
-_LANGUAGE_TAG_RE = re.compile(r"^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$")
-_ENV_REF_RE = re.compile(r"^[a-z][a-z0-9-]*@v[1-9][0-9]*$")
-_IMAGE_PART = r"[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*"
-_IMAGE_RE = re.compile(
-    rf"^(?:[a-z0-9.-]+(?::[0-9]+)?/)?{_IMAGE_PART}(?:/{_IMAGE_PART})*"
-    r"(?::[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?(?:@sha256:[0-9a-f]{64})?$"
-)
-_PRIVATE_REGISTRY_RE = re.compile(
-    r"^(?:localhost(?::\d+)?/|127\.0\.0\.1(?::\d+)?/|0\.0\.0\.0(?::\d+)?/|"
-    r"10\.\d+\.\d+\.\d+(?::\d+)?/|192\.168\.\d+\.\d+(?::\d+)?/|"
-    r"172\.(?:1[6-9]|2\d|3[0-1])\.\d+\.\d+(?::\d+)?/)",
-    re.IGNORECASE,
-)
+_GPU_KEYS = frozenset({"gpus", "gpu", "gpu_count", "gpu_type", "gpu_types"})
 _MANAGED_VERIFIER_KEYS = frozenset(
     {
         "OPENAI_API_KEY",
@@ -67,10 +68,22 @@ _MANAGED_VERIFIER_KEYS = frozenset(
         "SE_RESPONSE_FILE",
     }
 )
-_COMPOSE_NAMES = frozenset({"docker-compose.yaml", "docker-compose.yml", "compose.yaml", "compose.yml"})
-_XTRACE_RE = re.compile(r"^\s*(?:set\s+-[A-Za-z]*x|set\s+-o\s+xtrace)", re.MULTILINE)
-_OOS_LEAK_RE = re.compile(
-    r"(?:^|[/_-])(oos|out_of_sample|holdout|future_test|test_labels|ground_truth)(?:[._/-]|$)",
+_LLM_JUDGE_KEYS = frozenset(
+    {"OPENAI_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_BASE_URL", "ANTHROPIC_BASE_URL", "JUDGE_MODEL"}
+)
+_COMPOSE_NAMES = frozenset(
+    {"docker-compose.yaml", "docker-compose.yml", "compose.yaml", "compose.yml"}
+)
+
+_IMAGE_PART = r"[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*"
+_IMAGE_RE = re.compile(
+    rf"^(?:[a-z0-9.-]+(?::[0-9]+)?/)?{_IMAGE_PART}(?:/{_IMAGE_PART})*"
+    r"(?::[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?(?:@sha256:[0-9a-f]{64})?$"
+)
+_PRIVATE_REGISTRY_RE = re.compile(
+    r"^(?:localhost(?::\d+)?/|127\.0\.0\.1(?::\d+)?/|0\.0\.0\.0(?::\d+)?/|"
+    r"10\.\d+\.\d+\.\d+(?::\d+)?/|192\.168\.\d+\.\d+(?::\d+)?/|"
+    r"172\.(?:1[6-9]|2\d|3[0-1])\.\d+\.\d+(?::\d+)?/)",
     re.IGNORECASE,
 )
 _DIND_RE = re.compile(
@@ -84,53 +97,74 @@ _REWARD_WRITE_RE = re.compile(
 _FRACTIONAL_REWARD_ECHO_RE = re.compile(
     r"echo\s+['\"]?0?\.\d+['\"]?\s*>{1,2}\s*[^\n]*reward\.txt"
 )
+_HEAVY_RUN_RE = re.compile(
+    r"^\s*RUN\s+.*(?:apt-get|apt\s+install|pip3?\s+install|uv\s+pip|npm\s+install|pnpm\s+install|yarn\s+add)",
+    re.IGNORECASE,
+)
+_COPY_LOCAL_RE = re.compile(r"^\s*(?:COPY|ADD)\s+", re.IGNORECASE)
+_XTRACE = re.compile(r"^\s*(?:set\s+-[A-Za-z]*x|set\s+-o\s+xtrace)", re.MULTILINE)
+_OOS_LEAK_RE = re.compile(
+    r"(?:^|[/_-])(oos|out_of_sample|holdout|future_test|test_labels|ground_truth)(?:[._/-]|$)",
+    re.IGNORECASE,
+)
 _REAL_GRADER_LOGIC_RE = re.compile(
     r"(?:\bif\b|\btest\b|\[\s|\bcase\b|python3?|node\b|jq\b|grep\b|awk\b|pytest\b|diff\b|cmp\b|curl\b|uvx?\b)"
 )
 _APP_OUTPUT_REF_RE = re.compile(
     r'(?:/app|\$APP_DIR|\$\{APP_DIR\}|app_dir\s*/\s*["\'])/?([A-Za-z0-9_./-]+\.(?:json|txt|md|csv|tsv|yaml|yml|xml|sql|py|html))'
 )
-_HEAVY_RUN_RE = re.compile(r"^\s*RUN\s+.*(?:apt-get|apt\s+install|pip3?\s+install|uv\s+pip|npm\s+install|pnpm\s+install|yarn\s+add)", re.IGNORECASE)
-_COPY_LOCAL_RE = re.compile(r"^\s*(?:COPY|ADD)\s+", re.IGNORECASE)
-_GPU_KEYS = frozenset({"gpus", "gpu", "gpu_count", "gpu_type", "gpu_types"})
-
-MAX_METADATA_CJK_CHARS = 200
-MAX_METADATA_WORDS = 150
-_LATIN_LANGUAGES = frozenset(
-    {"ca", "cs", "da", "de", "en", "es", "et", "eu", "fi", "fr", "gl", "hr", "hu", "id", "it",
-     "lt", "lv", "ms", "nb", "nl", "nn", "no", "pl", "pt", "ro", "sk", "sl", "sv", "tl", "tr", "vi"}
+_LANGUAGE_TAG_RE = re.compile(r"^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$")
+_GRADER_NAME_KEYWORDS = (
+    "test",
+    "grade",
+    "verify",
+    "rubric",
+    "judge",
+    "score",
+    "check",
+    "expected",
+    "oracle",
+    "golden",
 )
-
-
-def _is_cjk(ch: str) -> bool:
-    cp = ord(ch)
-    return (0x3400 <= cp <= 0x4DBF or 0x4E00 <= cp <= 0x9FFF or 0xF900 <= cp <= 0xFAFF
-            or 0x3040 <= cp <= 0x30FF or 0x1100 <= cp <= 0x11FF or 0x3130 <= cp <= 0x318F
-            or 0xAC00 <= cp <= 0xD7AF)
-
-
-def _is_han(ch: str) -> bool:
-    cp = ord(ch)
-    return 0x3400 <= cp <= 0x4DBF or 0x4E00 <= cp <= 0x9FFF or 0xF900 <= cp <= 0xFAFF
-
-
-def _is_latin(ch: str) -> bool:
-    return ch.isalpha() and "LATIN" in unicodedata.name(ch, "")
-
-
-def _text_matches_language(text: str, language: str) -> bool:
-    if not any(ch.isalpha() for ch in text):
-        return True
-    primary = language.lower().split("-", 1)[0]
-    if primary == "zh":
-        return any(_is_han(ch) for ch in text)
-    if primary in _LATIN_LANGUAGES:
-        return any(_is_latin(ch) for ch in text) and not any(_is_cjk(ch) for ch in text)
-    return True
-
-
-def _positive(value: object) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0
+_SCRIPT_SUFFIXES = (".py", ".sh", ".js", ".ts", ".mjs", ".cjs", ".rb", ".pl")
+_LATIN_LANGUAGES = frozenset(
+    {
+        "ca",
+        "cs",
+        "da",
+        "de",
+        "en",
+        "es",
+        "et",
+        "eu",
+        "fi",
+        "fr",
+        "gl",
+        "hr",
+        "hu",
+        "id",
+        "it",
+        "lt",
+        "lv",
+        "ms",
+        "nb",
+        "nl",
+        "nn",
+        "no",
+        "pl",
+        "pt",
+        "ro",
+        "sk",
+        "sl",
+        "sv",
+        "tl",
+        "tr",
+        "vi",
+    }
+)
+_CYRILLIC_LANGUAGES = frozenset({"be", "bg", "kk", "mk", "mn", "ru", "sr", "uk"})
+_ARABIC_LANGUAGES = frozenset({"ar", "fa", "ur"})
+_DEVANAGARI_LANGUAGES = frozenset({"hi", "mr", "ne"})
 
 
 @dataclass(frozen=True)
@@ -170,6 +204,166 @@ class BenchmarkStaticReport:
         }
 
 
+def _is_han(ch: str) -> bool:
+    cp = ord(ch)
+    return 0x3400 <= cp <= 0x4DBF or 0x4E00 <= cp <= 0x9FFF or 0xF900 <= cp <= 0xFAFF
+
+
+def _is_kana(ch: str) -> bool:
+    cp = ord(ch)
+    return 0x3040 <= cp <= 0x30FF
+
+
+def _is_hangul(ch: str) -> bool:
+    cp = ord(ch)
+    return 0x1100 <= cp <= 0x11FF or 0x3130 <= cp <= 0x318F or 0xAC00 <= cp <= 0xD7AF
+
+
+def _is_cjk(ch: str) -> bool:
+    return _is_han(ch) or _is_kana(ch) or _is_hangul(ch)
+
+
+def _is_latin(ch: str) -> bool:
+    return ch.isalpha() and "LATIN" in unicodedata.name(ch, "")
+
+
+def _is_cyrillic(ch: str) -> bool:
+    return 0x0400 <= ord(ch) <= 0x052F
+
+
+def _is_arabic(ch: str) -> bool:
+    cp = ord(ch)
+    return 0x0600 <= cp <= 0x06FF or 0x0750 <= cp <= 0x077F
+
+
+def _is_hebrew(ch: str) -> bool:
+    return 0x0590 <= ord(ch) <= 0x05FF
+
+
+def _is_thai(ch: str) -> bool:
+    return 0x0E00 <= ord(ch) <= 0x0E7F
+
+
+def _is_devanagari(ch: str) -> bool:
+    return 0x0900 <= ord(ch) <= 0x097F
+
+
+def _is_greek(ch: str) -> bool:
+    return 0x0370 <= ord(ch) <= 0x03FF
+
+
+def _is_non_latin_script(ch: str) -> bool:
+    return (
+        _is_cjk(ch)
+        or _is_cyrillic(ch)
+        or _is_arabic(ch)
+        or _is_hebrew(ch)
+        or _is_thai(ch)
+        or _is_devanagari(ch)
+    )
+
+
+def validate_metadata_language_code(value: object) -> tuple[str | None, str | None]:
+    """Validate `task.toml [metadata].language`; return `(normalized_tag, error)`."""
+    if not isinstance(value, str) or not _LANGUAGE_TAG_RE.fullmatch(value.strip()):
+        return (
+            None,
+            "task.toml [metadata].language is required and must be a BCP 47 language code (e.g. 'zh', 'en', 'ja')",
+        )
+    return value.strip(), None
+
+
+def _text_matches_language(text: str, language: str) -> bool:
+    if not any(ch.isalpha() for ch in text):
+        return True
+    primary = language.lower().split("-", 1)[0]
+    if primary == "zh":
+        return any(_is_han(ch) for ch in text)
+    if primary == "ja":
+        return any(_is_kana(ch) or _is_han(ch) for ch in text) and not any(
+            _is_hangul(ch) for ch in text
+        )
+    if primary == "ko":
+        return any(_is_hangul(ch) for ch in text)
+    if primary in _LATIN_LANGUAGES:
+        return any(_is_latin(ch) for ch in text) and not any(
+            _is_non_latin_script(ch) for ch in text
+        )
+    if primary in _CYRILLIC_LANGUAGES:
+        return any(_is_cyrillic(ch) for ch in text)
+    if primary in _ARABIC_LANGUAGES:
+        return any(_is_arabic(ch) for ch in text)
+    if primary in ("he", "iw"):
+        return any(_is_hebrew(ch) for ch in text)
+    if primary == "th":
+        return any(_is_thai(ch) for ch in text)
+    if primary in _DEVANAGARI_LANGUAGES:
+        return any(_is_devanagari(ch) for ch in text)
+    if primary == "el":
+        return any(_is_greek(ch) for ch in text)
+    return True
+
+
+def validate_metadata_field_language(field: str, value: object, language: str) -> list[str]:
+    """Check that a display text field matches `task.toml [metadata].language`.
+
+    ASCII technical identifiers/tags (e.g. `tags = ["python", "sql"]`, `category = "backend"`)
+    are permitted in non-English tasks; prose fields (`summary`, `task_description`,
+    `scoring_criteria`, `title`) still enforce the declared language.
+    """
+    primary = language.split("-", 1)[0].lower()
+    allow_ascii_tech = field in ("tags", "category") and primary != "en"
+
+    def _is_ascii_tech(text: str) -> bool:
+        return all(ch.isascii() for ch in text)
+
+    if isinstance(value, str):
+        text = value.strip()
+        if (
+            text
+            and not (allow_ascii_tech and _is_ascii_tech(text))
+            and not _text_matches_language(text, language)
+        ):
+            return [
+                f"task.toml [metadata].{field} ({text!r}) does not match [metadata].language={language!r}"
+            ]
+        return []
+    if field == "tags" and isinstance(value, list):
+        errs: list[str] = []
+        for idx, item in enumerate(value):
+            if (
+                isinstance(item, str)
+                and item.strip()
+                and not (allow_ascii_tech and _is_ascii_tech(item.strip()))
+                and not _text_matches_language(item.strip(), language)
+            ):
+                errs.append(
+                    f"task.toml [metadata].tags[{idx}] ({item.strip()!r}) does not match [metadata].language={language!r}"
+                )
+        return errs
+    return []
+
+
+def validate_task_metadata_text(field: str, value: object) -> str | None:
+    """Validate that a required `[metadata]` frontend display field is non-empty and within <=200 CJK chars / <=150 words."""
+    if not isinstance(value, str) or not value.strip():
+        return f"task.toml [metadata].{field} is required and must be a non-empty string"
+    text = value.strip()
+    cjk_count = sum(1 for ch in text if _is_cjk(ch))
+    non_cjk = "".join(" " if _is_cjk(ch) else ch for ch in text)
+    word_count = len([tok for tok in non_cjk.split() if any(ch.isalnum() for ch in tok)])
+    if (
+        cjk_count > MAX_METADATA_CJK_CHARS
+        or word_count > MAX_METADATA_WORDS
+        or (cjk_count / MAX_METADATA_CJK_CHARS + word_count / MAX_METADATA_WORDS) > 1.0 + 1e-9
+    ):
+        return (
+            f"task.toml [metadata].{field} exceeds length limit "
+            f"(got {cjk_count} CJK chars and {word_count} words; max {MAX_METADATA_CJK_CHARS} Chinese chars or {MAX_METADATA_WORDS} words)"
+        )
+    return None
+
+
 @dataclass(frozen=True)
 class _FileFacts:
     blank: bool
@@ -198,82 +392,89 @@ def _read_facts(path: Path) -> _FileFacts:
     return _FileFacts(blank=blank, not_utf8=not_utf8, has_cr=has_cr)
 
 
-def _check_templates(value: object, path: str, errors: list[str]) -> None:
+def _positive(value: object) -> bool:
+    return isinstance(value, int | float) and not isinstance(value, bool) and value > 0
+
+
+def _check_templates(value: object, path: str, issues: list[str]) -> None:
     if isinstance(value, dict):
         for key, entry in value.items():
-            _check_templates(entry, f"{path}.{key}" if path else key, errors)
+            _check_templates(entry, f"{path}.{key}" if path else key, issues)
     elif isinstance(value, list):
-        for idx, entry in enumerate(value):
-            _check_templates(entry, f"{path}[{idx}]", errors)
+        for index, entry in enumerate(value):
+            _check_templates(entry, f"{path}[{index}]", issues)
     elif isinstance(value, str):
         match = re.fullmatch(r"(?:steps\[\d+\]\.)?verifier\.env\.([A-Z_]+)", path)
         if match and match[1] in _MANAGED_VERIFIER_KEYS:
             if value != "${" + match[1] + "}":
-                errors.append(f"{path}: managed verifier fields require matching placeholders")
+                issues.append(f"{path}: managed verifier fields require matching placeholders")
         elif "${" in value:
-            errors.append(f"{path}: unsupported environment reference")
+            issues.append(f"{path}: unsupported environment reference")
 
 
-def _validate_image_ref(image: str, source: str, errors: list[str], warnings: list[str]) -> None:
+def reward_type_of(task_dir: Path) -> str | None:
+    """Return normalized `task.toml [metadata].reward_type` ('binary' | 'continuous') or None."""
+    toml_path = task_dir / "task.toml"
+    if not toml_path.is_file() or toml_path.is_symlink():
+        return None
+    try:
+        parsed = tomllib.loads(toml_path.read_bytes().decode("utf-8"))
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
+        return None
+    meta = parsed.get("metadata")
+    if not isinstance(meta, dict):
+        return None
+    raw = meta.get("reward_type")
+    if isinstance(raw, str) and raw.strip() in VALID_REWARD_TYPES:
+        return raw.strip()
+    return None
+
+
+def uses_judge(task_dir: Path) -> bool:
+    """Return True when a task declares managed LLM/Agent judge credentials or a judge config."""
+    toml_path = task_dir / "task.toml"
+    if toml_path.is_file() and not toml_path.is_symlink():
+        try:
+            parsed = tomllib.loads(toml_path.read_bytes().decode("utf-8"))
+        except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
+            parsed = {}
+        ver_env = (parsed.get("verifier") or {}).get("env") or {}
+        if isinstance(ver_env, dict) and any(k in _LLM_JUDGE_KEYS for k in ver_env):
+            return True
+        for step in parsed.get("steps") or []:
+            if not isinstance(step, dict):
+                continue
+            step_env = (step.get("verifier") or {}).get("env") or {}
+            if isinstance(step_env, dict) and any(k in _LLM_JUDGE_KEYS for k in step_env):
+                return True
+    tests_dir = task_dir / "tests"
+    if tests_dir.is_dir():
+        for p in tests_dir.rglob("*.toml"):
+            if p.name == "judge.toml" or "[judge]" in p.read_text(encoding="utf-8", errors="ignore"):
+                return True
+        test_sh = tests_dir / "test.sh"
+        if test_sh.is_file():
+            content = test_sh.read_text(encoding="utf-8", errors="ignore")
+            if "JUDGE_MODEL" in content or "chat/completions" in content:
+                return True
+    return False
+
+
+def _validate_image_ref(image: str, source: str, issues: list[str], warnings: list[str]) -> None:
     ref = image.strip()
     if not ref or ".." in ref or not _IMAGE_RE.fullmatch(ref):
-        errors.append(f"{source}: invalid OCI image reference {image!r}")
+        issues.append(f"{source}: invalid OCI image reference {image!r}")
         return
     if "alpine" in ref.lower():
-        errors.append(f"{source}: Alpine (musl) base image {ref!r} is not supported; use Debian or Ubuntu")
+        issues.append(f"{source}: Alpine (musl) base; use an official Debian or Ubuntu image")
     if _PRIVATE_REGISTRY_RE.match(ref):
-        errors.append(f"{source}: local/private registry image {ref!r} is unreachable from cloud builders")
-    # Warn on mutable :latest or missing tag/digest
+        issues.append(f"{source}: local/private registry image {ref!r} is unreachable from cloud builders")
     if "@sha256:" not in ref:
-        last_segment = ref.rsplit("/", 1)[-1]
-        if ":" not in last_segment or last_segment.endswith(":latest"):
+        last_seg = ref.rsplit("/", 1)[-1]
+        if ":" not in last_seg or last_seg.endswith(":latest"):
             warnings.append(
-                f"{source}: image {ref!r} uses ':latest' or omits a tag; pin a specific version or @sha256: digest for Volcengine CR/VCI cache reproducibility"
+                f"{source}: image {ref!r} uses ':latest' or omits a tag; pin a version or @sha256: digest for Volcengine CR/VCI cache reproducibility"
             )
-
-
-def _check_dockerfile(dockerfile: Path, errors: list[str], warnings: list[str]) -> None:
-    text = dockerfile.read_bytes()[:_CHUNK].decode("utf-8", errors="replace")
-    lines = text.splitlines()
-    saw_from = False
-    saw_copy_before_heavy_run = False
-    saw_copy = False
-    for lineno, raw in enumerate(lines, 1):
-        stripped = raw.strip()
-        if not stripped:
-            continue
-        if stripped.startswith("#"):
-            if re.match(r"^#\s*syntax\s*=", stripped, re.IGNORECASE):
-                errors.append(
-                    f"environment/Dockerfile:{lineno}: '# syntax=' directive is not supported by env-builder"
-                )
-            continue
-        upper = stripped.upper()
-        if upper.startswith("FROM "):
-            saw_from = True
-            tokens = stripped.split()
-            # Handle optional flags like --platform=...
-            img = next((tok for tok in tokens[1:] if not tok.startswith("--")), "")
-            if "$" in img:
-                errors.append(
-                    f"environment/Dockerfile:{lineno}: variable FROM {img!r} is not supported by env-builder"
-                )
-            elif img.lower() != "scratch":
-                _validate_image_ref(img, f"environment/Dockerfile:{lineno}", errors, warnings)
-        elif _COPY_LOCAL_RE.match(stripped):
-            saw_copy = True
-        elif _HEAVY_RUN_RE.match(stripped) and saw_copy:
-            saw_copy_before_heavy_run = True
-        if _DIND_RE.search(stripped):
-            errors.append(
-                f"environment/Dockerfile:{lineno}: Docker-in-Docker (docker CLI/dockerd/docker.sock) is not supported"
-            )
-    if not saw_from:
-        errors.append("environment/Dockerfile: missing FROM instruction")
-    if saw_copy_before_heavy_run:
-        warnings.append(
-            "environment/Dockerfile: COPY/ADD appears before heavy RUN package install; move stable RUN dependency layers first to maximize env-builder/VCI cache reuse"
-        )
 
 
 def _valid_host(value: object) -> bool:
@@ -294,66 +495,34 @@ def _valid_host(value: object) -> bool:
     )
 
 
-def _check_network(table: dict[str, Any], path: str, errors: list[str]) -> None:
-    """Validate syntax offline. The service resolves phase permissions and relay access."""
+def _check_network(table: dict[str, Any], path: str, issues: list[str]) -> None:
+    """Check declarations only. SuperEval resolves phases and enforces the effective policy."""
     if "network" in table:
-        errors.append(f"task.toml {path}.network is unsupported. Use network_mode instead.")
+        issues.append(f"task.toml {path}.network is unsupported; use network_mode")
     if "allow_internet" in table and (
         table["allow_internet"] is not True or "network_mode" in table or "allowed_hosts" in table
     ):
-        errors.append(f"task.toml {path}.allow_internet is deprecated. Use network_mode instead.")
+        issues.append(f"task.toml {path}.allow_internet is deprecated; use network_mode instead")
     mode = table.get("network_mode")
     if "network_mode" in table and mode not in ("public", "no-network", "allowlist"):
-        errors.append(f"task.toml {path}.network_mode must be 'public', 'no-network' or 'allowlist'")
+        issues.append(f"task.toml {path}.network_mode must be public, no-network or allowlist")
     if "allowed_hosts" in table:
         hosts = table["allowed_hosts"]
-        if mode != "allowlist":
-            errors.append(f"task.toml {path}.allowed_hosts requires network_mode = 'allowlist'")
-        elif not isinstance(hosts, list) or not all(_valid_host(host) for host in hosts):
-            errors.append(f"task.toml {path}.allowed_hosts must be a list of hostnames or IPv4 addresses")
-
-
-def _check_config(config: dict[str, Any], errors: list[str], warnings: list[str]) -> str | None:
-    meta = config.get("metadata")
-    reward_type: str | None = None
-    if not isinstance(meta, dict):
-        errors.append("task.toml [metadata] table is required (must include reward_type = 'binary' | 'continuous')")
-    else:
-        raw_rt = meta.get("reward_type")
-        if not isinstance(raw_rt, str) or raw_rt.strip() not in VALID_REWARD_TYPES:
-            errors.append(
-                "task.toml [metadata].reward_type is required and must be 'binary' or 'continuous'"
+        if mode != "allowlist" or not isinstance(hosts, list) or not all(_valid_host(host) for host in hosts):
+            issues.append(
+                f"task.toml {path}.allowed_hosts requires allowlist mode and a list of hostnames or IPv4 addresses"
             )
-        else:
-            reward_type = raw_rt.strip()
-        lang_raw = meta.get("language")
-        language: str | None = None
-        if lang_raw is not None:
-            if not isinstance(lang_raw, str) or not _LANGUAGE_TAG_RE.fullmatch(lang_raw.strip()):
-                errors.append("task.toml [metadata].language must be a valid BCP 47 tag (e.g. 'zh', 'en')")
-            else:
-                language = lang_raw.strip()
-        for field_name in ("summary", "task_description", "scoring_criteria"):
-            val = meta.get(field_name)
-            if isinstance(val, str) and val.strip():
-                t = val.strip()
-                cjk = sum(1 for ch in t if _is_cjk(ch))
-                non_cjk = "".join(" " if _is_cjk(ch) else ch for ch in t)
-                words = len([tok for tok in non_cjk.split() if any(ch.isalnum() for ch in tok)])
-                if cjk > MAX_METADATA_CJK_CHARS or words > MAX_METADATA_WORDS:
-                    errors.append(
-                        f"task.toml [metadata].{field_name} exceeds display length limit (max {MAX_METADATA_CJK_CHARS} CJK chars or {MAX_METADATA_WORDS} words)"
-                    )
-                if language and not _text_matches_language(t, language):
-                    errors.append(
-                        f"task.toml [metadata].{field_name} does not match [metadata].language={language!r}"
-                    )
 
-    _check_templates(config, "", errors)
 
-    # Phase declarations occur both at the top level and inside steps.
+def _harbor_config_issues(config: dict[str, Any]) -> tuple[list[str], list[str]]:
+    """Values Harbor would refuse or a trial could not run with, plus non-blocking warnings."""
+    issues: list[str] = []
+    warnings: list[str] = []
     steps = config.get("steps") if isinstance(config.get("steps"), list) else []
-    owners = [("", config), *((f"steps[{i}].", s) for i, s in enumerate(steps) if isinstance(s, dict))]
+    owners = [
+        ("", config),
+        *((f"steps[{i}].", s) for i, s in enumerate(steps) if isinstance(s, dict)),
+    ]
     for prefix, owner in owners:
         for section, lo, hi in (
             ("agent", AGENT_TIMEOUT_MIN_WARN, AGENT_TIMEOUT_MAX_WARN),
@@ -362,208 +531,275 @@ def _check_config(config: dict[str, Any], errors: list[str], warnings: list[str]
             table = owner.get(section)
             if not isinstance(table, dict):
                 continue
-            _check_network(table, prefix + section, errors)
+            _check_network(table, prefix + section, issues)
             if section == "verifier" and isinstance(table.get("environment"), dict):
-                _check_network(table["environment"], prefix + "verifier.environment", errors)
+                _check_network(table["environment"], prefix + "verifier.environment", issues)
             if "timeout_sec" in table:
                 val = table["timeout_sec"]
                 if not _positive(val):
-                    errors.append(f"task.toml {prefix}{section}.timeout_sec must be a positive number")
-                else:
-                    if float(val) < lo:
-                        warnings.append(
-                            f"task.toml {prefix}{section}.timeout_sec ({val}s) is shorter than {int(lo)}s and may cause premature timeouts"
-                        )
-                    elif float(val) > hi:
-                        warnings.append(
-                            f"task.toml {prefix}{section}.timeout_sec ({val}s) exceeds {int(hi)}s; confirm this long timeout is intentional"
-                        )
-
-    # Resources, GPU, network, docker_image
+                    issues.append(f"task.toml {prefix}{section}.timeout_sec must be a positive number")
+                elif float(val) < lo:
+                    warnings.append(
+                        f"task.toml {prefix}{section}.timeout_sec ({val}s) is shorter than {int(lo)}s"
+                    )
+                elif float(val) > hi:
+                    warnings.append(
+                        f"task.toml {prefix}{section}.timeout_sec ({val}s) exceeds {int(hi)}s"
+                    )
     env = config.get("environment")
     if isinstance(env, dict):
         for gkey in _GPU_KEYS:
             if gkey in env:
                 gval = env[gkey]
-                has_gpu = (isinstance(gval, bool) and gval) or (
-                    isinstance(gval, (int, float)) and not isinstance(gval, bool) and gval > 0
-                ) or (isinstance(gval, str) and bool(gval.strip())) or (isinstance(gval, list) and bool(gval))
+                has_gpu = (
+                    (isinstance(gval, bool) and gval)
+                    or (isinstance(gval, int | float) and not isinstance(gval, bool) and gval > 0)
+                    or (isinstance(gval, str) and bool(gval.strip()))
+                    or (isinstance(gval, list) and bool(gval))
+                )
                 if has_gpu:
-                    errors.append(
+                    issues.append(
                         f"task.toml environment.{gkey}: GPU resources are not supported on SuperEvolve sandboxes"
                     )
-        if "cpus" in env:
-            v = env["cpus"]
-            if not _positive(v):
-                errors.append("task.toml environment.cpus must be a positive number")
-            elif float(v) < MIN_CPUS or float(v) > MAX_CPUS:
-                errors.append(f"task.toml environment.cpus ({v}) must be between {MIN_CPUS} and {MAX_CPUS}")
-        if "memory_mb" in env:
-            v = env["memory_mb"]
-            if not _positive(v):
-                errors.append("task.toml environment.memory_mb must be a positive number")
-            elif float(v) < MIN_MEMORY_MB or float(v) > MAX_MEMORY_MB:
-                errors.append(
-                    f"task.toml environment.memory_mb ({v}) must be between {MIN_MEMORY_MB} and {MAX_MEMORY_MB}"
-                )
-        if "storage_mb" in env:
-            v = env["storage_mb"]
-            if not _positive(v):
-                errors.append("task.toml environment.storage_mb must be a positive number")
-            elif float(v) < MIN_STORAGE_MB or float(v) > MAX_STORAGE_MB:
-                errors.append(
-                    f"task.toml environment.storage_mb ({v}) must be between {MIN_STORAGE_MB} and {MAX_STORAGE_MB}"
-                )
+        for key, lo, hi in (
+            ("cpus", MIN_CPUS, MAX_CPUS),
+            ("memory_mb", MIN_MEMORY_MB, MAX_MEMORY_MB),
+            ("storage_mb", MIN_STORAGE_MB, MAX_STORAGE_MB),
+        ):
+            if key in env:
+                val = env[key]
+                if not _positive(val):
+                    issues.append(f"task.toml environment.{key} must be a positive number")
+                elif float(val) < lo or float(val) > hi:
+                    issues.append(f"task.toml environment.{key} ({val}) must be between {lo} and {hi}")
         if "build_timeout_sec" in env:
-            v = env["build_timeout_sec"]
-            if not _positive(v):
-                errors.append("task.toml environment.build_timeout_sec must be a positive number")
-            elif float(v) < BUILD_TIMEOUT_MIN_WARN:
+            val = env["build_timeout_sec"]
+            if not _positive(val):
+                issues.append("task.toml environment.build_timeout_sec must be a positive number")
+            elif float(val) < BUILD_TIMEOUT_MIN_WARN:
                 warnings.append(
-                    f"task.toml environment.build_timeout_sec ({v}s) is shorter than {int(BUILD_TIMEOUT_MIN_WARN)}s"
+                    f"task.toml environment.build_timeout_sec ({val}s) is shorter than {int(BUILD_TIMEOUT_MIN_WARN)}s"
                 )
-            elif float(v) > BUILD_TIMEOUT_MAX_WARN:
+            elif float(val) > BUILD_TIMEOUT_MAX_WARN:
                 warnings.append(
-                    f"task.toml environment.build_timeout_sec ({v}s) exceeds {int(BUILD_TIMEOUT_MAX_WARN)}s"
+                    f"task.toml environment.build_timeout_sec ({val}s) exceeds {int(BUILD_TIMEOUT_MAX_WARN)}s"
                 )
-        _check_network(env, "environment", errors)
-
-        image = env.get("docker_image")
-        if image is not None:
-            if not isinstance(image, str):
-                errors.append("task.toml environment.docker_image must be a string")
+        _check_network(env, "environment", issues)
+        if "docker_image" in env:
+            image = env["docker_image"]
+            if not isinstance(image, str) or not image.strip():
+                issues.append("task.toml environment.docker_image must be a non-empty string")
             else:
-                _validate_image_ref(image, "task.toml environment.docker_image", errors, warnings)
+                _validate_image_ref(image, "task.toml environment.docker_image", issues, warnings)
+    return issues, warnings
 
-    return reward_type
 
-
-def check_task_static(task_dir: Path, *, require_solution: bool = False) -> TaskStaticReport:
-    """Run all local static checks on a single Harbor task directory."""
-    errors: list[str] = []
+def _layout(
+    directory: Path,
+    *,
+    require_solution: bool = False,
+    require_display_metadata: bool = False,
+    require_environment_recipe: bool = False,
+) -> tuple[list[str], list[str], list[str], str | None]:
+    """Derive the expected file set & config issues from `task.toml`."""
+    required = ["task.toml"]
+    issues: list[str] = []
     warnings: list[str] = []
     reward_type: str | None = None
-    config: dict[str, Any] = {}
-
-    toml_path = task_dir / "task.toml"
-    if not toml_path.is_file() or toml_path.is_symlink():
-        errors.append("Missing required file: task.toml")
-    else:
-        size = toml_path.stat().st_size
-        if size == 0:
-            errors.append("task.toml is empty")
-        elif size > MAX_TASK_TOML_BYTES:
-            errors.append(f"task.toml exceeds {MAX_TASK_TOML_BYTES} bytes ({size} bytes)")
-        else:
-            try:
-                config = tomllib.loads(toml_path.read_bytes().decode("utf-8"))
-            except (UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
-                errors.append(f"task.toml parse error: {exc}")
-            else:
-                reward_type = _check_config(config, errors, warnings)
-
-    # Required files & step layout
-    required = ["task.toml"]
-    if require_solution:
+    solve_path = directory / "solution/solve.sh"
+    if require_solution or solve_path.exists() or solve_path.is_symlink():
         required.append("solution/solve.sh")
+    else:
+        warnings.append(
+            "solution/solve.sh is omitted (allowed for open-ended discovery or subjective aesthetic/creative tasks without a deterministic reference solution; sandbox check will verify nop==0 only)"
+        )
+
+    path = directory / "task.toml"
+    config: dict[str, Any] = {}
+    if path.is_file() and not path.is_symlink():
+        size = path.stat().st_size
+        if size > MAX_TASK_TOML_BYTES:
+            issues.append(
+                f"task.toml: {size} bytes; SuperEval takes one of at most {MAX_TASK_TOML_BYTES}"
+            )
+        elif size:
+            try:
+                config = tomllib.loads(path.read_bytes().decode("utf-8"))
+            except UnicodeDecodeError as exc:
+                issues.append(f"task.toml: not UTF-8 (parse error: {exc})")
+            except tomllib.TOMLDecodeError as exc:
+                issues.append(f"task.toml: parse error ({exc})")
+            else:
+                meta = config.get("metadata")
+                if not isinstance(meta, dict):
+                    issues.append(
+                        "task.toml [metadata] table is required with language, reward_type, summary, task_description, and scoring_criteria"
+                    )
+                else:
+                    raw_rt = meta.get("reward_type")
+                    if not isinstance(raw_rt, str) or raw_rt.strip() not in VALID_REWARD_TYPES:
+                        issues.append(
+                            "task.toml [metadata].reward_type is required and must be 'binary' or 'continuous'"
+                        )
+                    else:
+                        reward_type = raw_rt.strip()
+                    language, lang_err = validate_metadata_language_code(meta.get("language"))
+                    display_sink = issues if require_display_metadata else warnings
+                    if lang_err is not None:
+                        display_sink.append(lang_err)
+                    display_sink.extend(
+                        err
+                        for field_name in REQUIRED_TASK_METADATA_FIELDS
+                        if (err := validate_task_metadata_text(field_name, meta.get(field_name))) is not None
+                    )
+                    if language is not None:
+                        for field_name in (*REQUIRED_TASK_METADATA_FIELDS, *TASK_TAG_METADATA_FIELDS):
+                            if field_name in meta:
+                                display_sink.extend(
+                                    validate_metadata_field_language(field_name, meta[field_name], language)
+                                )
+                _check_templates(config, "", issues)
+                cfg_issues, cfg_warnings = _harbor_config_issues(config)
+                issues.extend(cfg_issues)
+                warnings.extend(cfg_warnings)
+
+    env = config.get("environment")
+    image = env.get("docker_image") if isinstance(env, dict) else None
+    marker = directory / "environment/se-environment.json"
+    dockerfile = directory / "environment/Dockerfile"
+    if marker.is_file() and not marker.is_symlink():
+        if image is not None or dockerfile.exists():
+            issues.append("se-environment.json conflicts with docker_image or Dockerfile")
+        try:
+            value = json.loads(marker.read_bytes()) if marker.stat().st_size <= 1024 else None
+        except (ValueError, UnicodeError):
+            value = None
+        if (
+            not isinstance(value, dict)
+            or set(value) != {"ref"}
+            or not isinstance(value["ref"], str)
+            or not re.fullmatch(r"[a-z][a-z0-9-]*@v[1-9][0-9]*", value["ref"])
+        ):
+            issues.append("environment/se-environment.json must contain only a versioned ref")
+    elif dockerfile.is_file() and not dockerfile.is_symlink():
+        if image is not None:
+            issues.append("environment/Dockerfile conflicts with task.toml [environment].docker_image")
+    elif require_environment_recipe and (not isinstance(image, str) or not image.strip()):
+        required.append("environment/Dockerfile")
+
     steps = config.get("steps")
     if not steps:
         required.extend(["instruction.md", "tests/test.sh"])
     elif not isinstance(steps, list):
-        errors.append("task.toml steps must be an array")
+        issues.append("steps must be an array")
     else:
         for step in steps:
             name = step.get("name") if isinstance(step, dict) else None
             if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", name):
-                errors.append("task.toml contains invalid step name")
+                issues.append("invalid step name")
                 continue
             required.append(f"steps/{name}/instruction.md")
             grader = f"steps/{name}/tests/test.sh"
-            if not (task_dir / grader).is_file() and (task_dir / "tests/test.sh").is_file():
+            if not (directory / grader).is_file() and (directory / "tests/test.sh").is_file():
                 grader = "tests/test.sh"
             if grader not in required:
                 required.append(grader)
+    return required, issues, warnings, reward_type
 
-    # Environment image / se-environment.json / Dockerfile checks
-    env_cfg = config.get("environment") if isinstance(config.get("environment"), dict) else {}
-    docker_image = env_cfg.get("docker_image") if isinstance(env_cfg, dict) else None
-    env_marker = task_dir / "environment/se-environment.json"
-    dockerfile = task_dir / "environment/Dockerfile"
-    if env_marker.is_file() and not env_marker.is_symlink():
-        if docker_image is not None or dockerfile.exists():
-            errors.append("environment/se-environment.json conflicts with docker_image or environment/Dockerfile")
-        try:
-            marker_val = json.loads(env_marker.read_bytes()) if env_marker.stat().st_size <= 1024 else None
-        except (ValueError, UnicodeError):
-            marker_val = None
-        if (
-            not isinstance(marker_val, dict)
-            or set(marker_val) != {"ref"}
-            or not isinstance(marker_val["ref"], str)
-            or not _ENV_REF_RE.fullmatch(marker_val["ref"])
-        ):
-            errors.append("environment/se-environment.json must contain only {'ref': '<name>@v<N>'}")
-    elif dockerfile.is_file() and not dockerfile.is_symlink():
-        if docker_image is not None:
-            errors.append("environment/Dockerfile conflicts with task.toml [environment].docker_image")
-        _check_dockerfile(dockerfile, errors, warnings)
 
-    # Compose files forbidden anywhere in task
-    for path in sorted(task_dir.rglob("*")):
-        if path.name in _COMPOSE_NAMES:
-            errors.append(f"{path.relative_to(task_dir).as_posix()}: docker-compose is not supported")
+def complete_layout(task_dir: Path, *, require_environment_recipe: bool = True) -> bool:
+    """Return True when every file required by `task.toml` is present on disk."""
+    required, _, _, _ = _layout(task_dir, require_environment_recipe=require_environment_recipe)
+    return all((task_dir / name).is_file() for name in required)
 
-    # Check required files presence, encoding, shell syntax, permissions
-    solve_sh = task_dir / "solution/solve.sh"
-    if not require_solution and not solve_sh.exists():
-        warnings.append("solution/solve.sh is missing: only NOP will run during sandbox check (oracle skipped)")
 
-    scripts_to_check = [name for name in required if name.endswith(".sh")]
-    if solve_sh.is_file() and not solve_sh.is_symlink() and "solution/solve.sh" not in scripts_to_check:
-        scripts_to_check.append("solution/solve.sh")
-
-    for name in required:
-        if name == "task.toml":
+def _check_dockerfile(dockerfile: Path, issues: list[str], warnings: list[str]) -> None:
+    name = "environment/Dockerfile"
+    text = dockerfile.read_bytes()[:_CHUNK].decode("utf-8", errors="replace")
+    saw_from = False
+    saw_copy = False
+    saw_copy_before_heavy = False
+    for lineno, raw in enumerate(text.splitlines(), 1):
+        stripped = raw.strip()
+        if not stripped:
             continue
-        p = task_dir / name
-        if not p.is_file() or p.is_symlink():
-            errors.append(f"Missing required file: {name}")
+        if stripped.startswith("#"):
+            if re.match(r"^#\s*syntax\s*=", stripped, re.IGNORECASE):
+                issues.append(
+                    f"{name}:{lineno}: '# syntax=' directive is not supported by env-builder"
+                )
             continue
-        facts = _read_facts(p)
-        if facts.blank:
-            errors.append(f"Empty required file: {name}")
-        elif name.endswith("instruction.md") and facts.not_utf8 is not None:
-            errors.append(f"{name}: not valid UTF-8 ({facts.not_utf8})")
+        if stripped.upper().startswith("FROM "):
+            saw_from = True
+            tokens = stripped.split()
+            img = next((tok for tok in tokens[1:] if not tok.startswith("--")), "")
+            if "$" in img:
+                issues.append(
+                    f"{name}:{lineno}: variable FROM {img!r} is not supported by env-builder"
+                )
+            elif img.lower() != "scratch":
+                _validate_image_ref(img, name, issues, warnings)
+        elif _COPY_LOCAL_RE.match(stripped):
+            saw_copy = True
+        elif _HEAVY_RUN_RE.match(stripped) and saw_copy:
+            saw_copy_before_heavy = True
+        if _DIND_RE.search(stripped):
+            issues.append(f"{name}:{lineno}: Docker-in-Docker is not supported")
+    if not saw_from:
+        issues.append(f"{name}: missing FROM instruction")
+    if saw_copy_before_heavy:
+        warnings.append(
+            f"{name}: COPY/ADD appears before heavy RUN package install; move stable dependency layers first for VCI cache reuse"
+        )
 
-    for name in scripts_to_check:
-        p = task_dir / name
-        if not p.is_file() or p.is_symlink():
-            continue
-        facts = _read_facts(p)
-        if facts.blank:
-            continue
-        text = p.read_bytes()[:_CHUNK].decode("utf-8", errors="replace")
-        if not text.startswith("#!"):
-            errors.append(f"{name}: missing shebang (e.g. #!/usr/bin/env bash)")
-        if facts.has_cr:
-            errors.append(f"{name}: contains CRLF (\\r\\n); save with LF line endings")
-        if "../environment" in text:
-            errors.append(f"{name}: references ../environment; environment/ files are delivered under /app")
-        mode = p.stat().st_mode
-        if not (mode & (stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)):
-            errors.append(f"{name}: missing executable permission (+x); run chmod +x {name}")
-        if name.endswith("tests/test.sh") and _XTRACE_RE.search(text):
-            errors.append(f"{name}: uses set -x / xtrace which leaks grading expectations")
-        if name == "solution/solve.sh" and "/logs/verifier" in text:
-            errors.append(f"{name}: references /logs/verifier; oracle must solve, never write rewards")
-        if _DIND_RE.search(text):
-            errors.append(f"{name}: Docker-in-Docker (docker CLI/dockerd/docker.sock) is not supported")
-        proc = subprocess.run(["bash", "-n", name], cwd=task_dir, capture_output=True, timeout=10, check=False)
-        if proc.returncode:
-            stderr = proc.stderr.decode("utf-8", errors="replace").strip()
-            errors.append(f"{name}: bash syntax error: {stderr}")
 
-    # Reward convention & DinD scan across tests/ and environment/
+def _cross_artifact_warnings(task_dir: Path) -> list[str]:
+    """Non-blocking BenchGuard static cross-artifact flags."""
+    warnings: list[str] = []
+    instr_path = task_dir / "instruction.md"
+    test_path = task_dir / "tests/test.sh"
+    if not test_path.is_file() or test_path.is_symlink():
+        return warnings
+    test_text = test_path.read_bytes()[:_CHUNK].decode("utf-8", errors="replace")
+    if ("reward.txt" in test_text or "reward.json" in test_text) and not _REAL_GRADER_LOGIC_RE.search(
+        test_text
+    ):
+        warnings.append(
+            "false_pass:trivial_unconditional_grader (tests/test.sh writes a reward without conditional or script verification)"
+        )
+    if instr_path.is_file() and not instr_path.is_symlink():
+        instr_lower = instr_path.read_bytes()[:_CHUNK].decode("utf-8", errors="replace").lower()
+        env_dir = task_dir / "environment"
+        env_names = (
+            {f.name.lower() for f in env_dir.rglob("*") if f.is_file()} if env_dir.is_dir() else set()
+        )
+        for rel_out in sorted(set(_APP_OUTPUT_REF_RE.findall(test_text))):
+            base_l = Path(rel_out).name.lower()
+            if (
+                base_l in env_names
+                or base_l.startswith(
+                    ("case", "input", "data", "config", "meta", "fixture", "sample", "se-response")
+                )
+                or "uploads/" in rel_out
+                or "materials/" in rel_out
+            ):
+                continue
+            if base_l not in instr_lower and rel_out.lower() not in instr_lower:
+                warnings.append(
+                    f"false_fail:hidden_output_path ({rel_out} checked in tests/test.sh but not named in instruction.md)"
+                )
+    return warnings
+
+
+def _content_issues(
+    task_dir: Path,
+    required: list[str],
+    reward_type: str | None,
+    *,
+    strict_exec_bit: bool = True,
+) -> tuple[list[str], list[str]]:
+    issues: list[str] = []
+    warnings: list[str] = []
     tests_dir = task_dir / "tests"
     tests_combined_text = ""
     hidden_test_names: list[str] = []
@@ -574,77 +810,146 @@ def check_task_static(task_dir: Path, *, require_solution: bool = False) -> Task
             rel_t = tf.relative_to(tests_dir).as_posix()
             if rel_t != "test.sh" and not rel_t.startswith("__pycache__/"):
                 hidden_test_names.append(rel_t)
-            if tf.suffix in (".sh", ".py", ".js", ".ts", ".rb", ".pl", ""):
+            if tf.suffix in (*_SCRIPT_SUFFIXES, ""):
                 txt = tf.read_bytes()[:_CHUNK].decode("utf-8", errors="replace")
                 tests_combined_text += "\n" + txt
                 if tf.name != "test.sh" and _DIND_RE.search(txt):
-                    errors.append(f"tests/{rel_t}: Docker-in-Docker is not supported")
+                    issues.append(f"tests/{rel_t}: Docker-in-Docker is not supported")
 
-    test_sh = task_dir / "tests/test.sh"
-    if test_sh.is_file() and not test_sh.is_symlink():
-        test_sh_text = test_sh.read_bytes()[:_CHUNK].decode("utf-8", errors="replace")
-        if not _REWARD_WRITE_RE.search(tests_combined_text):
-            errors.append("tests/test.sh (and tests/ scripts) must write /logs/verifier/reward.txt or /logs/verifier/reward.json")
-        if "/logs/verifier" in test_sh_text and "mkdir" not in tests_combined_text and "makedirs" not in tests_combined_text:
-            warnings.append("tests/test.sh writes under /logs/verifier without creating the directory (add mkdir -p /logs/verifier)")
-        if reward_type == "binary" and _FRACTIONAL_REWARD_ECHO_RE.search(test_sh_text):
-            warnings.append("task.toml [metadata].reward_type is 'binary', but tests/test.sh writes a fractional reward to reward.txt")
-        if ("reward.txt" in test_sh_text or "reward.json" in test_sh_text) and not _REAL_GRADER_LOGIC_RE.search(test_sh_text):
-            warnings.append("false_pass:trivial_unconditional_grader (tests/test.sh writes a reward without verification logic)")
-
-    # Environment OOS leakage & DinD scan
     env_dir = task_dir / "environment"
     env_names: set[str] = set()
     if env_dir.is_dir():
         for ef in sorted(env_dir.rglob("*")):
-            if not ef.is_file() or ef.is_symlink():
-                continue
-            rel_e = ef.relative_to(env_dir).as_posix()
-            env_names.add(ef.name.lower())
-            if _OOS_LEAK_RE.search(rel_e):
-                errors.append(
-                    f"environment/{rel_e}: oos_data_leakage (out-of-sample/holdout/ground-truth data must live in tests/, never environment/)"
-                )
-            if ef.suffix in (".sh", ".py") and _DIND_RE.search(ef.read_bytes()[:_CHUNK].decode("utf-8", errors="replace")):
-                errors.append(f"environment/{rel_e}: Docker-in-Docker is not supported")
-
-    # Instruction anti-leakage (tests/ hidden paths/files & grading refs) + hidden output warning
-    instr_paths = [task_dir / name for name in required if name.endswith("instruction.md")]
-    for instr_path in instr_paths:
-        if not instr_path.is_file() or instr_path.is_symlink():
-            continue
-        rel_instr = instr_path.relative_to(task_dir).as_posix()
-        instr_text = instr_path.read_bytes()[:_CHUNK].decode("utf-8", errors="replace")
-        leaked = [ref for ref in ("/logs/verifier", "solution/solve.sh", "tests/test.sh", "/tests/") if ref in instr_text]
-        for hidden in hidden_test_names:
-            base = Path(hidden).name
-            # Flag explicit reference to hidden test files inside tests/ (ignore very short generic names)
-            if len(base) >= 5 and (f"tests/{hidden}" in instr_text or f"/tests/{hidden}" in instr_text or (base not in env_names and re.search(rf"(?<![A-Za-z0-9_.-]){re.escape(base)}(?![A-Za-z0-9_.-])", instr_text))):
-                leaked.append(f"tests/{hidden}")
-        if leaked:
-            errors.append(f"{rel_instr}: leaks test/grading files ({', '.join(sorted(set(leaked)))})")
-        if test_sh.is_file() and not test_sh.is_symlink():
-            instr_lower = instr_text.lower()
-            test_sh_text = test_sh.read_bytes()[:_CHUNK].decode("utf-8", errors="replace")
-            for rel_out in sorted(set(_APP_OUTPUT_REF_RE.findall(test_sh_text))):
-                base_l = Path(rel_out).name.lower()
-                if (
-                    base_l in env_names
-                    or base_l.startswith(("case", "input", "data", "config", "meta", "fixture", "sample", "se-response"))
-                    or "uploads/" in rel_out
-                    or "materials/" in rel_out
-                ):
-                    continue
-                if base_l not in instr_lower and rel_out.lower() not in instr_lower:
-                    warnings.append(
-                        f"false_fail:hidden_output_path ({rel_out} checked in tests/test.sh but not named in {rel_instr})"
+            if ef.is_file() and not ef.is_symlink():
+                rel = ef.relative_to(env_dir).as_posix()
+                env_names.add(ef.name.lower())
+                if _OOS_LEAK_RE.search(rel):
+                    issues.append(
+                        f"environment/{rel}: oos_data_leakage (out-of-sample/holdout/ground-truth data must live in tests/, never environment/)"
                     )
+                if ef.suffix in (".sh", ".py") and _DIND_RE.search(
+                    ef.read_bytes()[:_CHUNK].decode("utf-8", errors="replace")
+                ):
+                    issues.append(f"environment/{rel}: Docker-in-Docker is not supported")
 
+    for name in required:
+        path = task_dir / name
+        if not path.is_file() or path.is_symlink():
+            continue
+        text = path.read_bytes()[:_CHUNK].decode("utf-8", errors="replace")
+        if name.endswith(".sh") and text.strip():
+            if not text.startswith("#!"):
+                issues.append(f"{name}: starts without a shebang (#!/usr/bin/env bash)")
+            if "../environment" in text:
+                issues.append(
+                    f"{name}: references ../environment; files from environment/ live directly under /app"
+                )
+            if not (path.stat().st_mode & (stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)):
+                (issues if strict_exec_bit else warnings).append(
+                    f"{name}: missing executable permission (+x)"
+                )
+            if _DIND_RE.search(text):
+                issues.append(f"{name}: Docker-in-Docker is not supported")
+        if name.endswith("tests/test.sh"):
+            if _XTRACE.search(text):
+                issues.append(f"{name}: traces every command (set -x), printing what it expects")
+            if not _REWARD_WRITE_RE.search(tests_combined_text or text):
+                issues.append(
+                    f"{name}: tests/ must write /logs/verifier/reward.txt or /logs/verifier/reward.json"
+                )
+            if reward_type == "binary" and _FRACTIONAL_REWARD_ECHO_RE.search(text):
+                warnings.append(
+                    f"{name}: metadata.reward_type is 'binary' but script writes a fractional reward"
+                )
+        if name == "solution/solve.sh" and "/logs/verifier" in text:
+            issues.append(f"{name}: writes the verifier's output; the oracle must solve, not grade")
+        if name.endswith("instruction.md"):
+            leaked = [
+                ref
+                for ref in ("/logs/verifier", "solution/solve.sh", "tests/test.sh", "/tests/")
+                if ref in text
+            ]
+            for hidden in hidden_test_names:
+                hidden_path = Path(hidden)
+                base = hidden_path.name
+                is_explicit_ref = f"tests/{hidden}" in text or f"/tests/{hidden}" in text
+                # Only match bare filenames for top-level grader scripts/rubrics inside tests/,
+                # NOT nested reference fixtures (e.g. tests/reference/output/chapter_038.md)
+                # whose basenames legitimately match required deliverable names in instruction.md.
+                is_top_level_grader = len(hidden_path.parts) == 1 and (
+                    hidden_path.suffix in _SCRIPT_SUFFIXES
+                    or any(k in base.lower() for k in _GRADER_NAME_KEYWORDS)
+                )
+                if len(base) >= 5 and (
+                    is_explicit_ref
+                    or (
+                        is_top_level_grader
+                        and base.lower() not in env_names
+                        and re.search(rf"(?<![A-Za-z0-9_.-]){re.escape(base)}(?![A-Za-z0-9_.-])", text)
+                    )
+                ):
+                    leaked.append(f"tests/{hidden}")
+            if leaked:
+                issues.append(f"{name}: names the grading files ({', '.join(sorted(set(leaked)))})")
+    dockerfile = task_dir / "environment/Dockerfile"
+    if dockerfile.is_file() and not dockerfile.is_symlink():
+        _check_dockerfile(dockerfile, issues, warnings)
+    return issues, warnings
+
+
+def check_task_static(
+    task_dir: Path,
+    *,
+    require_solution: bool = False,
+    require_display_metadata: bool = False,
+    require_environment_recipe: bool = False,
+    strict_exec_bit: bool = True,
+) -> TaskStaticReport:
+    """Run all offline static checks on a single Harbor task directory."""
+    required, issues, warnings, reward_type = _layout(
+        task_dir,
+        require_solution=require_solution,
+        require_display_metadata=require_display_metadata,
+        require_environment_recipe=require_environment_recipe,
+    )
+    c_issues, c_warnings = _content_issues(
+        task_dir, required, reward_type, strict_exec_bit=strict_exec_bit
+    )
+    issues.extend(c_issues)
+    warnings.extend(c_warnings)
+    for path in task_dir.rglob("*"):
+        if path.name in _COMPOSE_NAMES:
+            issues.append(f"{path.relative_to(task_dir)}: compose is not supported")
+    facts = {
+        name: _read_facts(task_dir / name)
+        for name in required
+        if (task_dir / name).is_file() and not (task_dir / name).is_symlink()
+    }
+    for name in required:
+        if name not in facts or facts[name].blank:
+            issues.append(f"Missing or empty: {name}")
+        elif name.endswith("instruction.md") and facts[name].not_utf8 is not None:
+            issues.append(f"{name}: not UTF-8 ({facts[name].not_utf8})")
+    for name in (entry for entry in required if entry.endswith(".sh")):
+        if name not in facts or facts[name].blank:
+            continue
+        if facts[name].has_cr:
+            issues.append(
+                f"{name}: contains \\r (CRLF line endings); save it with LF (Harbor runs "
+                "it directly, and bash reads each \\r as part of the line)"
+            )
+        proc = subprocess.run(
+            ["bash", "-n", name], cwd=task_dir, capture_output=True, timeout=10, check=False
+        )
+        if proc.returncode:
+            stderr = proc.stderr.decode("utf-8", errors="replace").strip()
+            issues.append(f"{name}: {stderr}")
+    warnings.extend(_cross_artifact_warnings(task_dir))
     return TaskStaticReport(
         task_id=task_dir.name,
-        passed=not errors,
+        passed=not issues,
         reward_type=reward_type,
-        errors=errors,
+        errors=issues,
         warnings=warnings,
     )
 
@@ -657,82 +962,121 @@ def _char_shingles(text: str, k: int = 4) -> set[str]:
     return {cleaned[i : i + k] for i in range(len(cleaned) - k + 1)}
 
 
-def _detect_duplicates(task_dirs: list[Path], threshold: float = 0.80, min_chars: int = 80) -> list[dict[str, Any]]:
+def detect_duplicate_tasks(
+    tasks_dir: Path,
+    task_ids: list[str] | None = None,
+    *,
+    threshold: float = 0.80,
+    min_chars: int = 80,
+) -> list[dict[str, object]]:
+    """Detect near-duplicate template-cloned tasks via 4-gram shingle Jaccard similarity."""
+    ids = (
+        sorted(task_ids)
+        if task_ids is not None
+        else sorted(d.name for d in tasks_dir.iterdir() if d.is_dir() and (d / "task.toml").is_file())
+    )
     entries: list[tuple[str, set[str]]] = []
-    for tdir in sorted(task_dirs, key=lambda p: p.name):
+    for tid in ids:
+        tdir = tasks_dir / tid
+        if not tdir.is_dir():
+            continue
         summary = ""
-        tp = tdir / "task.toml"
-        if tp.is_file():
+        toml_path = tdir / "task.toml"
+        if toml_path.is_file():
             try:
-                metadata = tomllib.loads(tp.read_bytes().decode("utf-8")).get("metadata")
-            except (UnicodeDecodeError, tomllib.TOMLDecodeError):
-                # check_task_static already reports the parse error on this task.
-                metadata = None
-            if isinstance(metadata, dict):
-                summary = str(metadata.get("summary") or "")
-        ip = tdir / "instruction.md"
-        instr = ip.read_text(encoding="utf-8", errors="replace") if ip.is_file() else ""
+                parsed = tomllib.loads(toml_path.read_bytes().decode("utf-8"))
+                summary = str((parsed.get("metadata") or {}).get("summary") or "")
+            except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
+                summary = ""
+        instr_path = tdir / "instruction.md"
+        instr = instr_path.read_text(encoding="utf-8", errors="replace") if instr_path.is_file() else ""
         combined = f"{summary}\n{instr}".strip()
         if len(re.sub(r"\s+", "", combined)) < min_chars:
             continue
-        entries.append((tdir.name, _char_shingles(combined)))
-    pairs: list[dict[str, Any]] = []
+        entries.append((tid, _char_shingles(combined)))
+
+    pairs: list[dict[str, object]] = []
     for i in range(len(entries)):
-        ta, sa = entries[i]
+        tid_a, sa = entries[i]
         for j in range(i + 1, len(entries)):
-            tb, sb = entries[j]
+            tid_b, sb = entries[j]
             union = len(sa | sb)
-            if union and (sim := len(sa & sb) / union) >= threshold:
-                pairs.append({"a": ta, "b": tb, "similarity": round(sim, 4)})
+            if not union:
+                continue
+            sim = len(sa & sb) / union
+            if sim >= threshold:
+                pairs.append({"a": tid_a, "b": tid_b, "similarity": round(sim, 4)})
     return pairs
 
 
-def check_benchmark_static(directory: Path, *, require_solution: bool = False) -> BenchmarkStaticReport:
-    """Run local static checks on a single task dir or a multi-task benchmark directory."""
+def check_benchmark_static(
+    directory: Path,
+    *,
+    require_solution: bool = False,
+    require_display_metadata: bool = False,
+    require_environment_recipe: bool = False,
+    strict_exec_bit: bool = True,
+) -> BenchmarkStaticReport:
+    """Run static checks on either a single Harbor task dir or a multi-task benchmark directory."""
+    directory = directory.resolve()
     if (directory / "task.toml").is_file():
-        task_dirs = [directory]
-        bench_root = directory.parent
-    else:
-        task_dirs = sorted(
-            p for p in directory.iterdir()
-            if p.is_dir() and not p.name.startswith((".", "_"))
+        report = check_task_static(
+            directory,
+            require_solution=require_solution,
+            require_display_metadata=require_display_metadata,
+            require_environment_recipe=require_environment_recipe,
+            strict_exec_bit=strict_exec_bit,
         )
-        bench_root = directory
+        return BenchmarkStaticReport(passed=report.passed, tasks=[report])
 
-    task_reports = [check_task_static(tdir, require_solution=require_solution) for tdir in task_dirs]
+    task_dirs = sorted(
+        p for p in directory.iterdir()
+        if p.is_dir() and not p.name.startswith((".", "_"))
+    )
+    if not task_dirs:
+        return BenchmarkStaticReport(
+            passed=False,
+            tasks=[],
+            benchmark_errors=[f"{directory}: holds no tasks (no task.toml and no task subdirectories)"],
+        )
+
     bench_errors: list[str] = []
     bench_warnings: list[str] = []
-
-    if not task_dirs:
-        bench_errors.append(f"{directory}: holds no tasks (no task.toml and no task subdirectories)")
-
-    metric_path = bench_root / "metric.py"
-    if task_dirs != [directory] and metric_path.is_file() and not metric_path.is_symlink():
+    metric_path = directory / "metric.py"
+    if metric_path.is_file() and not metric_path.is_symlink():
         try:
-            src = metric_path.read_text(encoding="utf-8")
+            source = metric_path.read_text(encoding="utf-8")
         except UnicodeDecodeError as exc:
-            bench_errors.append(f"metric.py: not valid UTF-8 ({exc})")
+            bench_errors.append(f"metric.py: not UTF-8 ({exc})")
         else:
-            if not src.strip():
-                bench_errors.append("metric.py: file is empty")
+            if not source.strip():
+                bench_errors.append("metric.py: file is empty (omit metric.py when using default mean)")
             else:
                 try:
-                    ast.parse(src, filename="metric.py")
+                    ast.parse(source, filename="metric.py")
                 except SyntaxError as exc:
                     bench_errors.append(f"metric.py: syntax error at line {exc.lineno}: {exc.msg}")
 
+    reports = [
+        check_task_static(
+            tdir,
+            require_solution=require_solution,
+            require_display_metadata=require_display_metadata,
+            require_environment_recipe=require_environment_recipe,
+            strict_exec_bit=strict_exec_bit,
+        )
+        for tdir in task_dirs
+    ]
     if len(task_dirs) >= 2:
-        dups = _detect_duplicates(task_dirs)
+        dups = detect_duplicate_tasks(directory, [d.name for d in task_dirs])
         if dups:
             sample = ", ".join(f"{p['a']}~{p['b']} ({p['similarity']})" for p in dups[:6])
-            bench_errors.append(
-                f"Near-duplicate tasks detected ({len(dups)} pair(s)): {sample}"
-            )
+            bench_errors.append(f"Near-duplicate tasks detected ({len(dups)} pair(s)): {sample}")
 
-    passed = not bench_errors and all(r.passed for r in task_reports)
+    passed = not bench_errors and all(r.passed for r in reports)
     return BenchmarkStaticReport(
         passed=passed,
-        tasks=task_reports,
+        tasks=reports,
         benchmark_errors=bench_errors,
         benchmark_warnings=bench_warnings,
     )
