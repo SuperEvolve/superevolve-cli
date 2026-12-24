@@ -129,6 +129,20 @@ def test_static_check_enforces_reward_type_gpu_dind_perms_image_network_and_leak
     assert r7.code == 1
     assert any("hidden_golden.json" in e for e in r7.json()["tasks"][0]["errors"])
 
+    # 8) Nested reference fixture under tests/reference/ whose basename matches an output in instruction.md -> allowed
+    t8 = _make_clean_task(tmp_path / "nested-ref-ok")
+    (t8 / "tests/reference/output").mkdir(parents=True, exist_ok=True)
+    (t8 / "tests/reference/output/out.txt").write_text("30\n", encoding="utf-8")
+    r8 = se(["benchmark", "check", "static", str(t8), "--json"], home=tmp_path, env={})
+    assert r8.code == 0, r8.json()
+
+    # 9) Omitting solution/solve.sh for open-ended/subjective tasks -> warning only, still passes
+    t9 = _make_clean_task(tmp_path / "no-solve-ok")
+    (t9 / "solution/solve.sh").unlink()
+    r9 = se(["benchmark", "check", "static", str(t9), "--json"], home=tmp_path, env={})
+    assert r9.code == 0, r9.json()
+    assert any("solution/solve.sh" in w for w in r9.json()["tasks"][0]["warnings"])
+
 
 def test_static_accepts_harbor_network_modes(tmp_path: Path) -> None:
     task = _make_clean_task(tmp_path / "network")
