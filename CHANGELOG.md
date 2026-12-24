@@ -18,6 +18,9 @@ This release removes commands although it is a patch release: almost nobody used
 - `se benchmark push` and `se benchmark check` name things anew: `push` requires `--version VERSION`
   (it no longer counts versions up by itself), and `check` has three stages, `static`, `sandbox` and
   `agent`; `se benchmark check DIR` still means `sandbox`.
+- `se eval run BENCHMARK` with nothing that says what works the tasks (`--agent`, `--driver`, `-m`,
+  `--entrypoint`, `--ak`) is a usage error; it used to be a nop run, whose 0 reads like an agent's. Write
+  `-t nop` for one. `--dry-run` names the type of run.
 - `se benchmark pull` without `--version` takes the benchmark's default version, not the latest; ask for
   the latest with `--version latest`.
 - `se benchmark author answer` and `author feedback` are one command, `author send JOB TEXT`.
@@ -25,8 +28,15 @@ This release removes commands although it is a patch release: almost nobody used
   `se benchmark author pull JOB`, edit them, and publish with `se benchmark push DIR --version VERSION`.
 - `--max-target-score` defaults to 0.9 (was 0.8).
 
+### Changed
+
+- `se agent setup` run by an `se` installed from source says how to add the plugin.
+- `se eval efficiency`, which scores benchmarks of `se` itself, is left out of the help; it still works.
+
 ### Added
 
+- A command under an earlier name (`se dataset`, `se run`, `se skill install`) is answered with the one that
+  does its work now.
 - `se agent setup` installs `se` and its skills in Claude Code, Codex, Cursor, Antigravity, Trae,
   WorkBuddy and DeepSeek Harness, whichever are on the computer.
 - `se update` works for the binary release: it downloads the platform's version, checks its SHA-256,

@@ -24,7 +24,7 @@ def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentP
     coverage.add_argument("run_id")
     coverage.add_argument("--plan", help=_("JSON file mapping capabilities to expected task IDs"))
     coverage.set_defaults(handler=coverage_command)
-    efficiency = subcommands.add_parser("efficiency", parents=[common], help=_("score one-query CLI trials with verifier command logs"))
+    efficiency = subcommands.add_parser("efficiency", parents=[common])  # no help: it scores benchmarks of se itself, so --help leaves it out
     efficiency.add_argument("run_id")
     efficiency.add_argument("--workflow", choices=["lookup", "preview-init"], default="lookup")
     efficiency.add_argument("--target-seconds", type=float, required=True)

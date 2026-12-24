@@ -67,6 +67,18 @@ AREAS = (auth, workspace, benchmark, runs, agent, plaza, evolve, bridge, skills,
 
 # argparse's own messages, which it writes in English whatever the language: each is said again
 # through the catalog (the pattern is argparse's own wording, stable since Python 3.9).
+# What earlier versions called a command, by the parser it was asked of, and what does its work now.
+MOVED = {
+    ("se", "dataset"): "se benchmark", ("se", "bench"): "se benchmark", ("se", "init"): "se benchmark init", ("se", "check"): "se benchmark check",
+    ("se", "run"): "se eval run", ("se", "status"): "se eval status", ("se", "trials"): "se eval trials", ("se", "cancel"): "se eval cancel",
+    ("se", "artifacts"): "se eval artifacts", ("se", "download"): "se eval download", ("se", "tasks"): "se eval list",
+    ("se", "harness"): "se agent", ("se", "agents"): "se plaza", ("se", "skills"): "se agent setup", ("se", "tools"): "se tool", ("se", "trajectories"): "se trajectory",
+    ("se skill", "install"): "se agent setup", ("se skill", "update"): "se update",
+    ("se benchmark", "start"): "se benchmark author start",
+    ("se benchmark author", "answer"): "se benchmark author send", ("se benchmark author", "feedback"): "se benchmark author send",
+    ("se benchmark author", "push"): "se benchmark push", ("se benchmark author", "publish"): "se benchmark push",
+    ("se evolve", "guidance"): "se evolve comments",
+}
 _ARGPARSE_MESSAGES = [
     (re.compile(r"the following arguments are required: (?P<names>.+)"), lambda m: _("missing {names}").format(names=m["names"])),
     (re.compile(r"unrecognized arguments: (?P<words>.+)"), lambda m: _("unknown arguments: {words}").format(words=m["words"])),
@@ -116,10 +128,10 @@ class Parser(argparse.ArgumentParser):
         if action.choices is None or value in action.choices:
             return
         choices = [str(choice) for choice in action.choices]
-        close = difflib.get_close_matches(str(value), choices, n=1)
+        close = [now] if (now := MOVED.get((self.prog, str(value)))) else difflib.get_close_matches(str(value), choices, n=1)
         if isinstance(action, argparse._SubParsersAction):
             message = _('unknown command "{word}" for "{prog}"').format(word=value, prog=self.prog)
-            hint = (_("Did you mean {command}?").format(command=f"{self.prog} {close[0]}") if close
+            hint = (_("Did you mean {command}?").format(command=now or f"{self.prog} {close[0]}") if close
                     else _("See {prog} --help for every command").format(prog=self.prog))
         else:
             name = "/".join(action.option_strings) or action.metavar or action.dest

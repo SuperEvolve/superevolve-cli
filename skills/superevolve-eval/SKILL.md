@@ -115,9 +115,9 @@ SuperEvolve 的闭环是：出题 → 评测 → 进化 → 验收。`train` 上
 
 用户要停时立刻运行 `se eval cancel <任务编号> --json`。取消前已经用掉的照常计费。
 
-## 复核效率和覆盖范围
+## 复核覆盖范围
 
-有运行编号时，用 `se eval efficiency RUN_ID --target-seconds SECONDS --json` 查看执行效率。按事先约定的业务能力编写题号清单，使用 `se eval coverage RUN_ID --plan FILE --json`，区分正确率、已覆盖和未验证的能力。
+按事先约定的业务能力编写题号清单，使用 `se eval coverage RUN_ID --plan FILE --json`，区分正确率、已覆盖和未验证的能力。
 
 ## 出错时
 

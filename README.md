@@ -154,7 +154,7 @@ se eval run my-benchmark@v1 --split train --driver dsh --limit 3
 # 5. Write a task of your own, check it in the cloud, and push it as a benchmark.
 se benchmark init my-bench/task-001
 se benchmark check my-bench/task-001
-se benchmark push my-bench --auto-split train=1
+se benchmark push my-bench --version 0.1.0 --auto-split train=1
 
 # 6. Have AutoBench write a benchmark from your requirements, and wait until it needs you.
 se benchmark author start --title "Support triage" --driver codex --count 8 --requirements @spec.md --wait
@@ -163,9 +163,7 @@ se benchmark author start --title "Support triage" --driver codex --count 8 --re
 se evolve start --name first-try --benchmark my-benchmark --agent my-agent@v1 --effort fast
 ```
 
-Rerun the same version for a new prompt or agent. Version changed tasks under the same name. Preview IDs and split conflicts with `se benchmark push my-bench --purpose regression --dry-run --json`. Explicit regression/comparison without a name stops before creating a duplicate with identical IDs. Check content before specifying `--name`.
-
-For single-query trials use `se eval efficiency RUN_ID --target-seconds 20 --json`. Each verifier/commands.json entry needs exit, query and explore. A correct answer and a successful query unlock 60 points plus 20 for speed, 10 for success rate and 10 for avoiding exploration and repeats. Incomplete telemetry suppresses the aggregate. Summed trial seconds differ from batch wall time.
+Rerun the same version for a new prompt or agent. Version changed tasks under the same name. Preview IDs and split conflicts with `se benchmark push my-bench --version 0.1.0 --purpose regression --dry-run --json`. Explicit regression/comparison without a name stops before creating a duplicate with identical IDs. Check content before specifying `--name`.
 
 For new benchmarks, author start infers intent from the title and requirements. Push and import use the description. Regression and comparison use one train split. Evolution reserves dev and test (60/20/20). Existing assignments and explicit ratios take priority. Unknown intent keeps the service default. Set `--purpose regression|comparison|evolution` to choose explicitly.
 

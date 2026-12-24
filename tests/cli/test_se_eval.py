@@ -243,7 +243,7 @@ def test_grade_overrides_are_refused_before_upload_or_dry_run(tmp_path):
 def test_accepted_run_with_a_different_judge_identifies_the_run_instead_of_reporting_success(tmp_path):
     queued = eval_run(state="queued", manifest={**manifest(), "judge_model_snapshot": "ark/unexpected"})
     api = FakeApi({"POST /v1/eval-runs": httpx.Response(202, json=queued)})
-    ran = se(["eval", "run", "bench", "--judge-model", "ark/chosen", "--no-wait", "--json"], home=tmp_path, api=api)
+    ran = se(["eval", "run", "bench", "-t", "nop", "--judge-model", "ark/chosen", "--no-wait", "--json"], home=tmp_path, api=api)
     assert ran.code == 4
     issue = ran.error()
     assert (issue["code"], issue["eval_run_id"], issue["judge_model_snapshot"]) == ("judge_model_mismatch", "evr_1", "ark/unexpected")
@@ -278,9 +278,11 @@ def test_an_agent_option_alone_makes_an_agent_run_and_with_t_nop_or_oracle_is_a_
         ran = se(["eval", "run", "bench", "-s", "train", "-t", kind, "--agent", "support@v2", "--json"], home=tmp_path, api=api)
         assert (ran.code, ran.error()["code"], api.sent) == (2, "usage", [])
         assert ran.error()["message"] == f"--agent make an agent run, but -t is {kind}: leave out -t, or write -t agent"
-    plain = FakeApi({"POST /v1/eval-runs": httpx.Response(202, json=eval_run(state="queued"))})
-    assert se(["eval", "run", "bench", "-s", "train", "--no-wait"], home=tmp_path, api=plain).code == 0
-    assert plain.bodies("POST", "/v1/eval-runs")[0]["type"] == "nop"
+    # Nothing said: refused, with or without --dry-run, never a nop run whose 0 reads as an agent's.
+    for more in ([], ["--dry-run"]):
+        api = FakeApi()
+        ran = se(["eval", "run", "bench", "-s", "train", *more, "--json"], home=tmp_path, api=api)
+        assert (ran.code, ran.error()["code"], api.sent) == (2, "usage", [])
 
 
 def test_run_uses_the_driver_selected_by_the_cli_and_sdk(tmp_path):
@@ -295,22 +297,22 @@ def test_run_uses_the_driver_selected_by_the_cli_and_sdk(tmp_path):
 def test_run_in_a_sandbox_turn_names_its_session_so_the_result_comes_back_there(tmp_path):
     session = "sess_" + "cd" * 16
     api = FakeApi({"POST /v1/eval-runs": httpx.Response(202, json=eval_run(state="queued"))})
-    ran = se(["eval", "run", "bench", "-s", "dev", "--no-wait"], home=tmp_path, api=api, env={"SE_API": "https://api.test", "SE_KEY": "sk-sandbox", "SE_SESSION_ID": session})
+    ran = se(["eval", "run", "bench", "-t", "nop", "-s", "dev", "--no-wait"], home=tmp_path, api=api, env={"SE_API": "https://api.test", "SE_KEY": "sk-sandbox", "SE_SESSION_ID": session})
     assert ran.code == 0, ran.err
     assert api.sent[0].headers.get("x-session-id") == session
     outside = FakeApi({"POST /v1/eval-runs": httpx.Response(202, json=eval_run(state="queued"))})
-    assert se(["eval", "run", "bench", "-s", "dev", "--no-wait"], home=tmp_path, api=outside, env={"SE_API": "https://api.test", "SE_KEY": "sk", "SE_SESSION_ID": ""}).code == 0
+    assert se(["eval", "run", "bench", "-t", "nop", "-s", "dev", "--no-wait"], home=tmp_path, api=outside, env={"SE_API": "https://api.test", "SE_KEY": "sk", "SE_SESSION_ID": ""}).code == 0
     assert "x-session-id" not in outside.sent[0].headers
 
 
 def test_run_without_waiting_and_a_run_that_ends_failed(tmp_path):
     api = FakeApi({"POST /v1/eval-runs": httpx.Response(202, json=eval_run(state="queued"))})
-    ran = se(["eval", "run", "bench", "-s", "train", "--no-wait", "-q"], home=tmp_path, api=api)
+    ran = se(["eval", "run", "bench", "-t", "nop", "-s", "train", "--no-wait", "-q"], home=tmp_path, api=api)
     assert (ran.code, ran.out, api.bodies("POST", "/v1/eval-runs")[0]["type"]) == (0, "evr_1\n", "nop")
     failed = eval_run(state="failed", settled=True, error="a task image could not be built", error_code="env_build_failed",
                       invalid_tasks=[{"task_id": "t-1", "error": "apt-get failed"}])
     api = FakeApi({"POST /v1/eval-runs": httpx.Response(202, json=eval_run(state="queued")), "GET /v1/eval-runs/evr_1": failed})
-    ran = se(["eval", "run", "bench", "-s", "train", "--json"], home=tmp_path, api=api)
+    ran = se(["eval", "run", "bench", "-t", "nop", "-s", "train", "--json"], home=tmp_path, api=api)
     assert (ran.code, ran.json()["eval_run"]["error_code"]) == (1, "env_build_failed")
     watched = se(["eval", "status", "evr_1", "--watch"], home=tmp_path, api=FakeApi({"GET /v1/eval-runs/evr_1": failed}))
     assert watched.code == 1 and "t-1: apt-get failed" in watched.out
@@ -333,9 +335,9 @@ def test_run_uploads_a_harness_directory_first(tmp_path):
 def test_dry_run_picks_tasks_as_the_service_does_and_starts_nothing(tmp_path):
     tasks = {"benchmark": "bench", "version": 3, "split": "train", "count": 4, "tasks": ["t-1", "t-2", "x-1", "t-3"]}
     api = FakeApi({"GET /v1/benchmarks/bench/tasks": tasks})
-    ran = se(["eval", "run", "bench", "-s", "train", "--tasks", "t-*", "x-1", "-l", "3", "-k", "2", "--dry-run", "--json"], home=tmp_path, api=api)
+    ran = se(["eval", "run", "bench", "-t", "nop", "-s", "train", "--tasks", "t-*", "x-1", "-l", "3", "-k", "2", "--dry-run", "--json"], home=tmp_path, api=api)
     assert (ran.code, ran.json()["tasks"], ran.json()["trials"]) == (0, ["t-1", "t-2", "x-1"], 6)
-    outside = se(["eval", "run", "bench", "-s", "train", "--tasks", "nope", "--dry-run", "--json"], home=tmp_path, api=api)
+    outside = se(["eval", "run", "bench", "-t", "nop", "-s", "train", "--tasks", "nope", "--dry-run", "--json"], home=tmp_path, api=api)
     assert (outside.code, outside.error()["code"], outside.error()["invalid_tasks"][0]["task_id"]) == (4, "tasks_not_in_split", "nope")
     assert all(request.method == "GET" for request in api.sent)
 

@@ -46,11 +46,11 @@ def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentP
         dest="action", metavar=_("<action>"), required=True)
     run = actions.add_parser("run", parents=[common], help=_("start an evaluation run; by default, wait until it finishes"), description=_(
         "Runs one split of a benchmark. nop does nothing, oracle runs the reference solution, agent has the chosen driver work the tasks. "
-        "--driver, -m, --agent, --entrypoint or --ak make it an agent run; without any of them it is a nop run."))
-    run.add_argument("benchmark", metavar="BENCHMARK[@VERSION]", help=_("the benchmark's name; add @<version> for a version, otherwise the latest is used"))
+        "--driver, -m, --agent, --entrypoint or --ak make it an agent run; without any of them, name the type with -t."))
+    run.add_argument("benchmark", metavar="BENCHMARK[@VERSION]", help=_("the benchmark's name; add @<version> for a version, otherwise its default is used"))
     run.add_argument("-s", "--split", help=_("the split: train, dev, test, ...; required when the benchmark has more than one split"))
     run.add_argument("-t", "--type", choices=("nop", "oracle", "agent"), default=None, help=_(
-        "the run type; agent when --driver, -m, --agent, --entrypoint or --ak is given, nop otherwise"))
+        "the run type; agent when --driver, -m, --agent, --entrypoint or --ak is given, required otherwise"))
     run.add_argument("--driver", choices=DRIVERS, help=_(
         "the driver that runs the agent. When left out: with --agent, the driver that agent is for (an uploaded directory is recognized by its files), "
         "otherwise dsh. {drivers}").format(drivers=driver_help()))
@@ -111,13 +111,15 @@ def pairs(values: list[str], flag: str) -> dict[str, Any]:
 
 
 def run_type(args: argparse.Namespace) -> str:
-    """The run type: what -t says, else agent when anything only an agent run takes is given, else
-    nop. Agent options with -t nop or -t oracle are a mistake, never dropped."""
+    """The run type: what -t says, else agent when anything only an agent run takes is given.
+    Neither is a mistake, not a nop run, which would score 0 as an agent that failed does. Agent options with -t nop or -t oracle are a mistake, never dropped."""
     given = [flag for flag, value in (("--driver", args.driver), ("-m", args.model), ("--agent", args.agent), ("--entrypoint", args.entrypoint), ("--ak", args.ak))
              if value]
     if args.type in ("nop", "oracle") and given:
         raise usage(_("{flags} make an agent run, but -t is {type}: leave out -t, or write -t agent").format(flags=_(", ").join(given), type=args.type))
-    return args.type or ("agent" if given else "nop")
+    if args.type is None and not given:
+        raise usage(_("nothing says what works the tasks: give --agent, --driver or -m; -t nop does nothing and -t oracle runs the reference solutions"))
+    return args.type or "agent"
 
 
 def request_of(args: argparse.Namespace) -> dict[str, Any]:
@@ -305,6 +307,7 @@ async def dry_run(context: Context, args: argparse.Namespace, body: dict[str, An
         tasks=ngettext("{count} task", "{count} tasks", len(chosen)).format(count=len(chosen)),
         attempts=ngettext("{count} attempt each", "{count} attempts each", args.attempts).format(count=args.attempts),
         trials=ngettext("{count} trial", "{count} trials", trials).format(count=trials))]
+    lines.append({"nop": _("nop run: nothing works the tasks"), "oracle": _("oracle run: the reference solutions")}.get(body["type"], _("agent run")))
     if args.agent is not None:
         named_like_directory(context, args.agent)
         lines.append(_("Agent {agent} (a local path: uploaded as a candidate when submitted)").format(agent=args.agent) if local_harness(args.agent)
