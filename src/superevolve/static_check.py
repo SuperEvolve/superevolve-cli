@@ -586,9 +586,35 @@ def check_task_static(task_dir: Path, *, require_solution: bool = False) -> Task
         instr_text = instr_path.read_bytes()[:_CHUNK].decode("utf-8", errors="replace")
         leaked = [ref for ref in ("/logs/verifier", "solution/solve.sh", "tests/test.sh", "/tests/") if ref in instr_text]
         for hidden in hidden_test_names:
-            base = Path(hidden).name
-            # Flag explicit reference to hidden test files inside tests/ (ignore very short generic names)
-            if len(base) >= 5 and (f"tests/{hidden}" in instr_text or f"/tests/{hidden}" in instr_text or (base not in env_names and re.search(rf"(?<![A-Za-z0-9_.-]){re.escape(base)}(?![A-Za-z0-9_.-])", instr_text))):
+            hidden_path = Path(hidden)
+            base = hidden_path.name
+            is_explicit_ref = f"tests/{hidden}" in instr_text or f"/tests/{hidden}" in instr_text
+            is_top_level_grader = len(hidden_path.parts) == 1 and (
+                hidden_path.suffix in (".py", ".sh", ".js", ".ts", ".mjs", ".cjs", ".rb", ".pl")
+                or any(
+                    k in base.lower()
+                    for k in (
+                        "test",
+                        "grade",
+                        "verify",
+                        "rubric",
+                        "judge",
+                        "score",
+                        "check",
+                        "expected",
+                        "oracle",
+                        "golden",
+                    )
+                )
+            )
+            if len(base) >= 5 and (
+                is_explicit_ref
+                or (
+                    is_top_level_grader
+                    and base not in env_names
+                    and re.search(rf"(?<![A-Za-z0-9_.-]){re.escape(base)}(?![A-Za-z0-9_.-])", instr_text)
+                )
+            ):
                 leaked.append(f"tests/{hidden}")
         if leaked:
             errors.append(f"{rel_instr}: leaks test/grading files ({', '.join(sorted(set(leaked)))})")
