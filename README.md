@@ -326,6 +326,14 @@ there: on a computer without it on `PATH`, those formats stop with `trajectory_c
 (exit 2). Any other UTF-8 text is stored redacted as it is. The rules live in [`rules.json`](src/superevolve_redaction/rules.json) and run on
 [RE2](https://github.com/google/re2), so matching time stays linear in the input.
 
+**What `se` reports.** For each command: its name, whether it only showed help, the exit code and error
+code, when it started and how long it took, the services it called (the route, the number of calls, the
+last status and request id), the agent it ran under, a digest of that agent's conversation id, and the
+version of `se`. It never reports arguments, names, paths, files, output or conversations. Reports go to
+the address `se` is configured with, under your account and workspace, are kept for 180 days, and are sent
+by a separate process after the command ends. `se` says so once before the first one. To stop it, run
+`se telemetry off`, or set `SE_TELEMETRY=0` or `DO_NOT_TRACK=1`; `se telemetry status` shows whether it is on.
+
 ## ⚙️ Configuration
 
 | Setting | Flag | Environment | Stored by `se login` |

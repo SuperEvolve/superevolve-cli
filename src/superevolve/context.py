@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, TextIO
 
 from superevolve_sdk import Client, Patience, Retry, pack_directory
+from superevolve_sdk.client import Observer
 
 from . import CLIENT
 from .config import Settings, resolve
@@ -42,6 +43,8 @@ class Context:
     browser: Callable[[str], bool]
     sleep: Callable[[float], Awaitable[None]]
     runner: Callable[[list[str]], subprocess.CompletedProcess[str]]
+    # Told of every request a command makes (telemetry.py).
+    observe: Observer | None = None
 
     @functools.cached_property
     def settings(self) -> Settings:
@@ -66,7 +69,7 @@ class Context:
         workspace = self.environ.get("SE_WORKSPACE_ID") or workspace_id
         return Client(
             base_url=chosen.api, services=chosen.services, api_key=chosen.key if signed else None, session_id=session_id, workspace_id=workspace, client=CLIENT, retry=self.retry,
-            transport=self.transport,
+            transport=self.transport, observe=self.observe,
         )
 
     def path(self, value: str) -> Path:

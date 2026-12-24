@@ -17,6 +17,9 @@ def main():
 
         from superevolve.bridge import worker
         return asyncio.run(worker(json.load(sys.stdin)))
+    if sys.argv[1:] == ["--se-worker-telemetry"]:
+        from superevolve.telemetry import main as telemetry
+        return telemetry()
     from superevolve.cli import run
     return run()
 

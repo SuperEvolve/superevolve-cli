@@ -251,6 +251,10 @@ API 密钥和令牌、密码、Cookie、私钥、签名链接、邮箱、中国�
 上没有它的电脑上，这几种格式会以 `trajectory_converter_missing` 停下（退出码 2）；其他 UTF-8 文本脱敏后原样保存。规则在 [`rules.json`](src/superevolve_redaction/rules.json)，用 [RE2](https://github.com/google/re2)
 执行，匹配耗时与输入长度成线性关系。
 
+**`se` 会上报什么。** 每条命令上报这些：命令名、是否只看了帮助、退出码和错误码、开始时间和用时、调用过的服务（接口、次数、最后的状态码和请求编号）、
+所在的智能体、该智能体对话编号的摘要，以及 `se` 的版本。参数、名称、路径、文件、输出和对话内容都不上报。记录发到 `se` 配置的接入地址，记在你的账户和工作区下，
+保留 180 天，由单独的进程在命令结束后发送。第一次上报前 `se` 会说明一次。要关闭，运行 `se telemetry off`，或设置 `SE_TELEMETRY=0`、`DO_NOT_TRACK=1`；`se telemetry status` 查看是否开启。
+
 ## ⚙️ 配置
 
 | 设置 | 参数 | 环境变量 | `se login` 是否保存 |
