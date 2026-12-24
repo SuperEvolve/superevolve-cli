@@ -193,10 +193,10 @@ async def _device_login(context: Context, chosen: Settings, site: str | None = N
         browser = _browser(context, code["verification_uri_complete"])
         shown = {"verification_uri": code["verification_uri"], "verification_uri_complete": code["verification_uri_complete"],
                  "user_code": code["user_code"], "expires_in": code["expires_in"], "browser": browser}
-        opened = _(" (opened in your browser)") if browser == "opened" else ""
         # The link carries the code; the code is shown too, to compare with the one on the page.
-        context.out.notice("login_code", _("To sign in, open {url}{opened} and check that the page shows the code {code}; waiting for you to approve…").format(
-            url=code["verification_uri_complete"], code=code["user_code"], opened=opened), **shown)
+        say = (_("the sign-in page is open in your browser. Check that it shows the code {code}, then approve.\n  {url}") if browser == "opened"
+               else _("open this page to sign in. Check that it shows the code {code}, then approve.\n  {url}"))
+        context.out.notice("login_code", say.format(code=code["user_code"], url=code["verification_uri_complete"]), **shown)
         access = await _access_token(context, client, code)
     context.out.secrets.append(access)
     async with context.client(replace(chosen, key=access)) as client:

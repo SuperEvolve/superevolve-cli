@@ -12,6 +12,8 @@ from __future__ import annotations
 import json
 import re
 import unicodedata
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any, TextIO
 
@@ -99,6 +101,29 @@ class Output:
             console.print(Text(self.redact(line), style="dim"))
         self.stderr.flush()
 
+    @contextmanager
+    def download(self, label: str) -> Iterator[Callable[[int, int | None], None] | None]:
+        """What to call with the bytes that came and how many there are: at a terminal it draws a
+        bar, gone when the download is; anywhere else the label is one progress line."""
+        console = None if self.json_mode or self.quiet else self.terminal(self.stderr)
+        if console is None:
+            self.progress(label)
+            yield None
+            return
+        # Here, not above: every other command would load it for nothing.
+        from rich.progress import (
+            BarColumn,
+            DownloadColumn,
+            Progress,
+            TextColumn,
+            TransferSpeedColumn,
+        )
+
+        columns = (TextColumn("{task.description}"), BarColumn(bar_width=28), DownloadColumn(), TransferSpeedColumn())
+        with Progress(*columns, console=console, transient=True) as shown:
+            task = shown.add_task(self.redact(label), total=None)
+            yield lambda got, total: shown.update(task, completed=got, total=total)
+
     def notice(self, code: str, message: str, **extra: Any) -> None:
         """What the reader has to know even when no progress is shown (a choice made for them, how to
         make another, a link to open): with --json a {"notice": {"code", "message", ...extra}} line,
@@ -124,8 +149,13 @@ class Output:
         elif self.quiet and result.brief is not None:
             self.stdout.write(self.redact(result.brief) + "\n")
         else:
+            console = self.terminal(self.stdout)
             for line in result.lines:
-                self.stdout.write(self.redact(line) + "\n")
+                mark = {"✓": "green", "✗": "red"}.get(line[:1])
+                if console is not None and mark:
+                    console.print(Text.assemble((line[:1], mark), self.redact(line[1:])), soft_wrap=True)
+                else:
+                    self.stdout.write(self.redact(line) + "\n")
             if result.table is not None:
                 self.table(result.table)
         self.stdout.flush()
