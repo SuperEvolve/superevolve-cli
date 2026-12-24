@@ -68,7 +68,7 @@ def test_codex_links_to_site_details_instead_of_chat(tmp_path):
     from test_se_evolve_accept import RUN
     api = FakeApi({"GET /v1/eval-runs/evr_1": eval_run(session_id="ses_9"), "GET /molt/v1/evolve-runs/run_1": RUN})
     env = {"SE_API": API, "SE_KEY": KEY, "SE_CONSOLE": "https://console.test", "SE_CLIENT": "codex", "SE_WORKSPACE_ID": "ws_test"}
-    for kind, rid, path in [("eval", "evr_1", "evaluations/evr_1?"), ("evolve", "run_1", "evolve/sc_1?run=run_1&")]:
+    for kind, rid, path in [("eval", "evr_1", "evaluations/evr_1?view=panel&"), ("evolve", "run_1", "evolve/sc_1?run=run_1&")]:
         data = se([kind, "status", rid, "--json"], home=tmp_path, api=api, env=env).json()
         assert data["console_url"] == "https://console.test/console/" + path + "workspace_id=ws_test"
         assert data["open_in"] == "codex_browser"

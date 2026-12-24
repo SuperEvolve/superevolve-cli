@@ -17,6 +17,8 @@ seconds which skills are asked for, by agent and name, and answers each with its
 What it is doing is in status.json beside it; it stops when the file `stop` appears there. The key
 reaches it once, on its standard input, and never its command line or the environment.
 
+It also starts se's own update now and then (autoupdate.py); the new se takes its place.
+
 Started at sign-in (autostart.py) it is `--resume <directory>`: what to report comes from launch.json
 there, which holds no key, and the key from the config file `se login` wrote.
 """
@@ -35,7 +37,7 @@ from typing import Any
 
 from superevolve_sdk import ApiConnectionError, ApiError, Client
 
-from . import CLIENT, __version__
+from . import CLIENT, __version__, autoupdate
 from .config import resolve
 from .errors import CliError
 from .icons import icons_digest, icons_of
@@ -117,7 +119,8 @@ async def answer_reads(client: Client, path: dict[str, str], home: Path, project
 
 
 async def keep_online(config: dict[str, Any], client: Client, notify: Callable[..., None], stopped: Callable[[], bool],
-                      sleep: Callable[[float], Awaitable[None]] = asyncio.sleep, clock: Callable[[], float] = time.monotonic) -> None:
+                      sleep: Callable[[float], Awaitable[None]] = asyncio.sleep, clock: Callable[[], float] = time.monotonic,
+                      update: Callable[[], object] = lambda: None) -> None:
     """Reports until `stopped()`; returns early only when the service refuses the computer for good
     (a key it no longer takes, a workspace the key is not in). `config` carries what the first
     report, made by `se agent connect` itself, found and was told."""
@@ -128,7 +131,11 @@ async def keep_online(config: dict[str, Any], client: Client, notify: Callable[.
     due = clock() + LOOK_SECONDS
     icons_sent = icons_digest([])
     read_due = clock() + READ_SECONDS
+    update_due = clock() + autoupdate.LOOK_SECONDS
     while not stopped():
+        if clock() >= update_due:
+            update()
+            update_due = clock() + autoupdate.LOOK_SECONDS
         if clock() >= read_due:
             wait = await answer_reads(client, path, home, project)
             read_due = clock() + wait
@@ -181,7 +188,8 @@ async def worker(config: dict[str, Any]) -> None:
                     workspace_id=config["workspace_id"], client=CLIENT)
     try:
         async with client:
-            await keep_online(config, client, notify, lambda: (root / "stop").exists())
+            await keep_online(config, client, notify, lambda: (root / "stop").exists(),
+                              update=lambda: autoupdate.start(Path(config["home"]), os.environ))
         if record["state"] != "failed":
             notify("stopped")
     except Exception as error:

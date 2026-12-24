@@ -28,6 +28,7 @@ from ..i18n import _, ngettext
 from ..local_agents import LABELS, machine_name, report
 from ..output import Result, Table, width
 from ..presence import LAUNCH, ROUTE, digest, send_report, summary
+from ..side_panel import open_skills
 from ..workers import check_pid, worker_command
 from .auth import login_command
 
@@ -306,5 +307,7 @@ async def skills_command(context: Context, args: argparse.Namespace) -> Result:
     else:
         lines = [ngettext("{count} agent connected, {skills} skills:", "{count} agents connected, {skills} skills:", len(agents))
                  .format(count=len(agents), skills=sum(len(agent.get("skills", [])) for agent in agents))]
-    return Result(data={"agents": agents}, brief=str(len(agents)), lines=lines,
-                  table=Table(headers=[_("Agent"), _("Computer"), _("Skill"), _("Description")], rows=rows) if rows else None)
+    result = Result(data={"agents": agents}, brief=str(len(agents)), lines=lines,
+                    table=Table(headers=[_("Agent"), _("Computer"), _("Skill"), _("Description")], rows=rows) if rows else None)
+    open_skills(context, result)
+    return result

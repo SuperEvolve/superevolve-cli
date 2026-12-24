@@ -1,0 +1,3 @@
+- insert:
+    - id: superevolve-result-panel
+      name: '@superevolve/dsh-result-panel'

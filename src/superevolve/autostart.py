@@ -69,7 +69,8 @@ def install(home: Path, root: Path, environment: Mapping[str, str], python: str 
         path.write_text(f'@echo off\r\nstart "" /b {quoted}\r\n', encoding="utf-8")
     else:
         lines = ["[Unit]", "Description=SuperEvolve: keep this computer's agents online", "", "[Service]",
-                 f"ExecStart={shlex.join(command)}", f"WorkingDirectory={root}", "Restart=on-failure", "RestartSec=30"]
+                 f"ExecStart={shlex.join(command)}", f"WorkingDirectory={root}", "Restart=on-failure", "RestartSec=30",
+                 "KillMode=process"]  # The update it starts replaces it, and must outlive it.
         lines += [f'Environment="{key}={value}"' for key, value in environment.items() if '"' not in value and "\n" not in value]
         lines += ["", "[Install]", "WantedBy=default.target", ""]
         path.write_text("\n".join(lines), encoding="utf-8")

@@ -127,6 +127,16 @@ AutoBench 只负责云端出题与四关质检，不直接发版；所有正式�
 2. 需要精确手工修改文件时，先用 `se benchmark author pull <job> -o /tmp/edit-<job> --json` 导出干净目录，直接在本地改好并通过 `se benchmark check` 验题，再由 `se benchmark push /tmp/edit-<job> --name <评测集名> --version <新版本号> [--default] --json` 发版。
 3. 查 `se benchmark author tasks <job> --json`，核对 `checks` 里的状态。写好、校验通过、发版成功分开报告。空跑应得零分；有参考解时得分须大于 0（`0 < score < 0.2` 会给带豁免说明的 warning，开放发现/主观审美题可免高分参考解或省略 `solve.sh`）。失败的题可继续通过 `author send` 让 AutoBench 返工或导出后本地精修。
 
+## 把正在写的题放在侧边栏
+
+在用户自己电脑上写题或改题时，让用户在对话旁边看着题目成形。第一道题的 `task.toml` 写出来就运行 `se benchmark preview <评测集目录> --json`，不等全部写完；`se benchmark init` 的返回也带同一页。改本机已有的题目时，先打开再改。
+
+1. 返回里有 `open`：这段对话里第一次拿到这个目录的 `open`，先打开再接着做，不用问。`open.tool` 有名字就用 `open.arguments` 原样调用它；是 null 就用当前应用的内置浏览器打开 `open.arguments.url`，Antigravity 应用交给 `browser_subagent`。
+2. 打开过就不再打开。之后直接改文件，页面自己更新，并把改前改后并排标出来；对话里只说改了什么、为什么，不再整段贴题目和参考答案。
+3. 打不开时给一次「查看题目」链接，用 `open` 里的地址。返回里没有 `open`（网站对话、终端）就照常在对话里说。
+
+页面按这几处取内容，写全了用户才看得懂：`[metadata]` 的 `title`、`scoring_criteria`（写明每项几分，合计 100）、`instruction.md`、`environment/` 里的材料、`solution/solve.sh` 用 `cat > 文件 <<'END'` 写出的参考答案、`tests/` 里的 `.md` 评分细则。改了参考答案，`solve.sh` 和判分用的那份要一起改。返回的 `missing` 列出还没写的部分。
+
 ## 现场生成题目并上传平台（小火花 / 本地 Agent 直出路径）
 
 除了交给后台 AutoBench，小火花和本地 Agent 也可以直接在本地临时目录生成 Harbor 题目、云端验题并推送成为正式的平台 Benchmark（同样适用于已有的本地题目目录）：
