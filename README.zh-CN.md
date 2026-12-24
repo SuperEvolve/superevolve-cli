@@ -45,23 +45,15 @@ SuperEvolve 去找更好的配置；新版本和在用版本比过分，再由�
 
 ### 二进制插件（推荐）
 
-取当前平台的 `se-版本-系统-架构` 压缩包和同名 `.sha256` 文件。核对校验和，解压到长期保留的位置，下面的目录换成含 `plugin.json` 的解压目录。按使用的宿主选一组命令。
+在控制台选择连接本机智能体，运行页面给出的一行命令。它会下载适合本机的版本、核对 SHA-256、把 `se` 和技能装进找到的智能体（`se agent setup`），再登录并连接。无需另装 Python 或 uv。
 
-**Codex**
-
-```bash
-codex plugin marketplace add /path/to/unpacked-se
-codex plugin add se@superevolve
-```
-
-**Claude Code**
+手动安装时，从[发布页](https://github.com/SuperEvolve/superevolve-cli/releases)取当前系统和处理器的压缩包及同名 `.sha256` 文件，核对校验和，解压到 `~/.local/share/superevolve/binary`（Windows 为 `%LOCALAPPDATA%\SuperEvolve\binary`），然后运行：
 
 ```bash
-claude plugin marketplace add /path/to/unpacked-se
-claude plugin install se@superevolve
+~/.local/share/superevolve/binary/se-<版本>-<系统>-<架构>/bin/se agent setup
 ```
 
-插件内置 `bin/se`（Windows 为 `bin/se.exe`）和配套运行库，无需另装 Python 或 uv。保留完整目录。新开会话后即可使用 se-cli 技能。登录授权单独进行。更新时先用旧版执行 `se agent disconnect`，再更新插件并用新版重新连接，确保自启指向新版。
+Claude Code 和 Codex 装上插件 `se@superevolve`；Cursor、Antigravity、Trae、WorkBuddy 和 DeepSeek Harness 的技能放进各自的技能目录。`~/.local/bin/se` 指向这个 `se`，那里已有别的 `se` 时不改动。在智能体里新开会话即可使用技能。以后用 `se update` 整体换成平台运行的版本。
 
 <details>
 <summary>从源码构建当前平台的插件</summary>
@@ -113,9 +105,9 @@ pip install git+https://github.com/SuperEvolve/superevolve-cli
 
 </details>
 
-装完之后用 `se update` 保持最新：平台会告诉 `se` 它当前运行的版本和对应的提交——也就是成员沙盒里的那一份——`se`
-从**自己的仓库**取那个提交，按你当初的安装方式装上。它问的是你已经在用的那个平台地址（来自 `se login` 或 `SE_API`），不发密钥，所以密钥失效的人照样能升级。
-`se` 不在任何包索引上，所以这个回答是装好的 `se` 得知自己过时的唯一途径：每天一次，在你的命令打印完结果之后，`se` 去问一下，自己旧就在标准错误上说一行。`--json`、`-q`、成员沙盒里、没有配置地址时都不问；查询本身失败也只说一行，别的什么都不变。
+这样只装命令行，不含技能。
+
+各种装法都用 `se update` 保持最新：平台会告诉 `se` 它当前运行的版本，也就是成员沙盒里的那一版，`se` 从**自己的仓库**取这一版，按你当初的安装方式装上。它问的是你已经在用的那个平台地址（来自 `se login` 或 `SE_API`），不发密钥，所以密钥失效的人照样能升级。每天一次，在你的命令打印完结果之后，`se` 去问一下，自己旧就在标准错误上说一行。`--json`、`-q`、成员沙盒里、没有配置地址时都不问；查询本身失败也只说一行，别的什么都不变。
 
 ## 🚀 快速上手
 
@@ -128,8 +120,8 @@ pip install git+https://github.com/SuperEvolve/superevolve-cli
 se login
 se doctor
 
-# 2. 把 SuperEvolve 技能装进编程智能体（Claude Code、Codex、Cursor）。
-se skill install
+# 2. 把 se 和技能装进这台电脑上的智能体（仅二进制版）。
+se agent setup
 
 # 3. 看看能用什么。
 se benchmark list
@@ -192,7 +184,7 @@ se connect --site https://your-site.example --workspace WORKSPACE_ID
 | 管理工作区的智能体 | `se agent list` · `pull` · `push` · `import` · `sync` · `se plaza list` · `clone` |
 | 进化智能体 | `se evolve start` · `status` · `feedback` · `comments` · `versions` · `se evolve accept` |
 | 用自己的模型 | `se bridge start` · `list` · `status` · `stop` |
-| 教会编程智能体 | `se skill install` · `update` · `list` · `uninstall` |
+| 教会编程智能体 | `se agent setup` |
 | 调用工作区工具 | `se tool search` · `read` · `call` |
 | 轨迹不外泄 | `se trajectory import` |
 | 在 shell 里补全命令 | `se completion bash` · `zsh` · `fish` |
@@ -278,9 +270,9 @@ API 密钥和令牌、密码、Cookie、私钥、签名链接、邮箱、中国�
 
 ## 🏷 版本规则
 
-`se` 遵循[语义化版本](https://semver.org/lang/zh-CN/)。1.0 之前，次版本（0.2 → 0.3）可能改名或删除命令和参数，[更新日志](CHANGELOG.md)会在 **Breaking** 下逐条列出旧写法和新写法；修订版本（0.3.0 → 0.3.1）不会让已有命令行失效。错误码、退出码和 `--json` 字段也只在次版本里变化，同样逐条列出。
+`se` 遵循[语义化版本](https://semver.org/lang/zh-CN/)。1.0 之前，次版本（0.2 → 0.3）可能改名或删除命令和参数，[更新日志](CHANGELOG.md)会在 **Breaking** 下逐条列出旧写法和新写法；修订版本（0.3.0 → 0.3.1）不会让已有命令行失效，0.4.7 除外。错误码、退出码和 `--json` 字段也只在次版本里变化，同样逐条列出。
 
-`se update` 装的是本仓库在平台指定提交上的代码，所以你的 `se` 和成员沙盒里的 `se` 是同一份；平台的回答只决定装哪个提交，决定不了从哪个仓库装（但提交本身决定装的是什么代码，所以这件事可信到什么程度，取决于你配置的平台地址可信到什么程度）。沙盒里的 `se` 不从里面升级（`update_in_sandbox`）：平台发的沙盒里就是它运行的那一版，版本变了平台会换一台。平台太旧、说不出自己运行哪一版时报 `cli_version_unknown`，不会当作没事发生。
+`se update` 装的是本仓库在平台指定提交上的代码，二进制版则取该版本的发布包并核对随它发布的 SHA-256；平台的回答只决定装哪一版，决定不了从哪个仓库装（但提交本身决定装的是什么代码，所以这件事可信到什么程度，取决于你配置的平台地址可信到什么程度）。沙盒里的 `se` 不从里面升级（`update_in_sandbox`）：平台发的沙盒里就是它运行的那一版，版本变了平台会换一台。平台太旧、说不出自己运行哪一版时报 `cli_version_unknown`，不会当作没事发生。
 
 ## 🛠 开发
 
@@ -319,4 +311,4 @@ uv build --wheel
 
 ### 在 Codex 里查看结果
 
-运行 `python3 scripts/build_se_plugin.py /tmp/se` 打包本仓库的 CLI 和技能。二进制和 wheel 插件都包含 se-cli 入口技能及出题、评测、进化三个业务技能。Linux 二进制以 Debian 12（glibc 2.36）为兼容基线。插件的 `bin/se` 使用 uv 运行包含的 wheel，首次使用需要解析依赖。Codex 中用 `SE_CLIENT=codex` 或由宿主传入 `CODEX_THREAD_ID`。评测和进化返回 `open_in=codex_browser` 和网站详情链接，交给 Codex 的内置浏览器打开。没有浏览器工具时显示可点击链接，命令行本身不会启动桌面浏览器。
+运行 `python3 scripts/build_se_plugin.py /tmp/se` 打包本仓库的 CLI 和全部内置技能（二进制包与插件都包含 `se-cli` 及 `superevolve-benchmark`、`superevolve-starter-benchmark`、`superevolve-eval`、`superevolve-evolve`，wheel 只有命令行）。Linux 二进制以 Debian 12（glibc 2.36）为兼容基线。插件的 `bin/se` 使用 uv 运行包含的 wheel，首次使用需要解析依赖。Codex 中用 `SE_CLIENT=codex` 或由宿主传入 `CODEX_THREAD_ID`。评测和进化返回 `open_in=codex_browser` 和网站详情链接，交给 Codex 的内置浏览器打开。没有浏览器工具时显示可点击链接，命令行本身不会启动桌面浏览器。

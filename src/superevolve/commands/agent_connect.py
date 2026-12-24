@@ -80,7 +80,7 @@ def register(sub: argparse._SubParsersAction, common: argparse.ArgumentParser) -
     skills.set_defaults(handler=skills_command)
 
 
-def _root(context: Context) -> Path:
+def root_of(context: Context) -> Path:
     return context.settings.path.parent / "agents"
 
 
@@ -143,7 +143,7 @@ async def connect_command(context: Context, args: argparse.Namespace) -> Result:
     from_file = settings.key_from == str(settings.path)
     config_mtime = settings.path.stat().st_mtime_ns if from_file else None
     if workspace and from_file and settings.console and not args.name and not args.project:
-        status = read_status(_root(context))
+        status = read_status(root_of(context))
         # A process an older se left running is replaced: it reports only what that version knew of.
         if (status and status.get("version") == __version__ and status.get("config_mtime") == config_mtime
                 and status.get("state") == "online" and status.get("workspace_id") == workspace
@@ -159,7 +159,7 @@ async def connect_command(context: Context, args: argparse.Namespace) -> Result:
     name = " ".join((args.name or machine_name()).split())[:64]
     if not name:
         raise usage(_("the computer's name is empty"))
-    root = _root(context)
+    root = root_of(context)
     root.mkdir(parents=True, mode=0o700, exist_ok=True)
     project = context.cwd if args.project else None
     environ = {key: value for key, value in context.environ.items() if key in KEPT_ENVIRONMENT}
@@ -245,7 +245,7 @@ def spawn(root: Path, config: dict[str, Any], environ: dict[str, str]) -> dict[s
 
 
 async def status_command(context: Context, args: argparse.Namespace) -> Result:
-    status = read_status(_root(context))
+    status = read_status(root_of(context))
     at_sign_in = autostart.installed(context.home)
     if status is None or status.get("state") == "stopped":
         return Result(data={"connected": False, **(status or {})}, lines=[_("This computer's agents are not connected: run se agent connect")], brief="")
@@ -261,7 +261,7 @@ async def status_command(context: Context, args: argparse.Namespace) -> Result:
 
 
 async def disconnect_command(context: Context, args: argparse.Namespace) -> Result:
-    root = _root(context)
+    root = root_of(context)
     status = await _stop(root)
     autostart.remove(context.home)
     (root / LAUNCH).unlink(missing_ok=True)

@@ -2,7 +2,7 @@
 import shutil
 from pathlib import Path
 
-SKILLS = ("se-cli", "superevolve-benchmark", "superevolve-eval", "superevolve-evolve")
+SKILLS = ("se-cli", "superevolve-benchmark", "superevolve-eval", "superevolve-evolve", "superevolve-starter-benchmark")
 FILES = tuple(f"skills/{name}/SKILL.md" for name in SKILLS) + ("skills/se-cli/scripts/preview.py",)
 
 

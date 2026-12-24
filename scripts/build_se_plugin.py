@@ -1,4 +1,4 @@
-"""Assemble the SE plugin from the CLI wheel and shared SE skills."""
+"""Assemble the SE plugin from the CLI wheel and built-in SE skills."""
 import argparse
 import shutil
 import subprocess

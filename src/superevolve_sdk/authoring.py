@@ -21,11 +21,3 @@ async def download_draft_task(client: Client, job_id: str, task_id: str, sha256:
         await response.aclose()
         raise IntegrityError(f"draft {job_id}/{task_id} did not match the requested revision", sha256, response.headers.get("etag"))
     return await save_verified(response, out_file, sha256, f"draft {job_id}/{task_id}", client.engine_url("autobench", DRAFT_TASK, path))
-
-
-async def download_version_task(client: Client, version_id: str, task_id: str, sha256: str, out_file: Path) -> str:
-    """Download an immutable task identified by a prior comparison."""
-    route = "/v1/benchmarks/{name}/tasks/{task_id}/download"
-    path = {"name": version_id, "task_id": task_id}
-    response = await client.send("GET", route, path=path, headers={"accept": "application/gzip"}, stream=True)
-    return await save_verified(response, out_file, sha256, f"benchmark {version_id}/{task_id}", client.url(route, path))

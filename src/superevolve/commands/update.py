@@ -6,7 +6,9 @@ that commit of its own repository, so what runs here and what runs in a sandbox 
 an answer can only choose a commit of that repository, never a source of its own. No key is sent:
 someone whose key no longer works is the one who most needs to upgrade.
 
-install.py says how this se was installed and what installs another over it. The exit codes follow
+The binary release is replaced by the same version's release, checked against its SHA-256
+(plugin.py): the new program puts itself into the agents that have se and takes over the background
+process of `se agent connect`. For every other se, install.py says how it was installed and what installs another over it. The exit codes follow
 errors.py: running se update in a sandbox is a refusal of the request itself (exit 4); a setup on
 this computer that is in the way — an install this user cannot write to, a missing installer, an se
 that is not on PATH or not the one just installed — is exit 2; a platform that cannot say which se
@@ -16,21 +18,26 @@ it runs and an installer that failed are exit 5, and may work later.
 from __future__ import annotations
 
 import argparse
+import json
 import shutil
+import subprocess
 from pathlib import Path
+from typing import Any
 
-from .. import __version__, install
+from .. import __version__, autostart, install, plugin
 from ..context import Context
 from ..errors import UNAVAILABLE, USAGE, CliError
 from ..i18n import _
 from ..output import Result
+from ..presence import LAUNCH
 from ..versions import Published, newer, platform_se
+from . import agent_connect
 
 
 def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentParser) -> None:
     update = subcommands.add_parser("update", parents=[common], help=_("update se to the version the platform runs"), description=_(
         "The platform says which version of se it runs and the commit it was built at: the se its member sandboxes hold. se installs that commit of its own "
-        "repository the way this se was installed (uv tool, pipx, or pip), then checks that the se on your PATH says the new version. It asks the platform se already "
+        "repository the way this se was installed (the binary release, uv tool, pipx, or pip), then checks that the se on your PATH says the new version. It asks the platform se already "
         "uses (from se login, or SE_API) and sends no API key, so a key that stopped working is no reason to be turned away."))
     update.set_defaults(handler=update_command)
 
@@ -53,6 +60,60 @@ def _on_path(context: Context) -> tuple[Path, str]:
     return Path(found), ran.stdout.strip().removeprefix("se ").strip()
 
 
+def _ran(context: Context, command: list[str]) -> subprocess.CompletedProcess[str]:
+    try:
+        return context.runner(command)
+    except OSError as error:
+        return subprocess.CompletedProcess(command, 1, "", str(error))
+
+
+def _reconnect(context: Context, exe: str) -> bool | None:
+    """Has the new se take over what keeps this computer's agents online: whether it did, or None
+    when they are not connected. The old program would go on running, and start again at sign-in."""
+    root = agent_connect.root_of(context)
+    status = agent_connect.read_status(root)
+    try:
+        launch = json.loads((root / LAUNCH).read_text(encoding="utf-8"))
+        if status is None or status.get("state") == "stopped" or launch["project"]:
+            # The skills of a project are reported from its directory, which only the person knows to be in.
+            return False if status and status.get("state") != "stopped" else None
+        command = [exe, "agent", "connect", "--name", launch["name"], "--workspace", launch["workspace_id"], "--json"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None if status is None or status.get("state") == "stopped" else False
+    if not autostart.installed(context.home):
+        command.append("--no-autostart")
+    return _ran(context, command).returncode == 0
+
+
+async def _update_binary(context: Context, how: install.Install, wanted: Published, data: dict[str, Any]) -> Result:
+    context.out.progress(_("Downloading se {version}…").format(version=wanted.version))
+    root = await plugin.download(wanted.version, install.SOURCE, plugin.base(context.home, context.environ), context.transport)
+    exe = str(plugin.program(root))
+    said = _ran(context, [exe, "--version"])
+    running = said.stdout.strip().removeprefix("se ").strip()
+    if said.returncode != 0 or running != wanted.version:
+        raise CliError("update_unverified", _("{path} --version exited with {code}: {output}").format(
+            path=exe, code=said.returncode, output=(said.stderr or said.stdout).strip()), USAGE)
+    setup = _ran(context, [exe, "agent", "setup", "--installed", "--json"])
+    try:
+        placed = json.loads(setup.stdout)
+    except ValueError:
+        placed = None
+    if setup.returncode != 0 or not isinstance(placed, dict):
+        raise CliError("update_failed", _("se {version} is in {path}, but it could not be put into your agents: {output}").format(
+            version=wanted.version, path=root, output=(setup.stderr or setup.stdout).strip()), UNAVAILABLE, extra={"command": [exe, "agent", "setup"]})
+    connected = _reconnect(context, exe)
+    failed = [item for item in placed["agents"] if item["error"]]
+    return Result(
+        data={**data, "updated": True, "install": {"manner": how.manner, "path": str(root), "se": exe}, "agents": placed["agents"], "reconnected": connected},
+        lines=[_("✓ Updated se {old} → {new}").format(old=__version__, new=wanted.version), f"  {root}",
+               *(_("{agent} did not take it: {reason}").format(agent=item["label"], reason=item["error"]) for item in failed),
+               *([_("The background process still runs the older se: run se agent connect")] if connected is False else []),
+               _("Start a new session in your agents to use its skills.")],
+        brief=wanted.version,
+    )
+
+
 async def update_command(context: Context, args: argparse.Namespace) -> Result:
     wanted = await _platform(context)
     data = {"se": __version__, "platform": {"version": wanted.version, "commit": wanted.commit}, "source": install.SOURCE}
@@ -64,6 +125,8 @@ async def update_command(context: Context, args: argparse.Namespace) -> Result:
                     version=__version__, platform=wanted.version))
         return Result(data={**data, "updated": False}, lines=[said], brief=__version__)
     how = install.where()
+    if how.manner == "binary":
+        return await _update_binary(context, how, wanted, data)
     command = install.installer(how, wanted.spec, context.environ)
     context.out.progress(_("Installing se {version} from {spec}…").format(version=wanted.version, spec=wanted.spec))
     ran = context.runner(command)

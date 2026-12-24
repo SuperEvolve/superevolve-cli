@@ -36,15 +36,15 @@ def test_push_packs_uploads_in_parts_and_reports_the_version(tmp_path):
         "POST /v1/datasets/uploads/up_1/complete": {"upload_id": "up_1", "state": "processing"},
         "GET /v1/datasets/uploads/up_1": [{"upload_id": "up_1", "state": "processing"}, {"upload_id": "up_1", "state": "ready", "result": version()}],
     })
-    ran = se(["benchmark", "push", str(directory), "--auto-split", "train=0.6,dev=0.2,test=0.2", "--stratify", "category", "--json"], home=tmp_path, api=api)
+    ran = se(["benchmark", "push", str(directory), "--version", "0.1.0", "--auto-split", "train=0.6,dev=0.2,test=0.2", "--stratify", "category", "--json"], home=tmp_path, api=api)
     assert ran.code == 0, ran.err
     begin = api.bodies("POST", "/v1/datasets/uploads")[0]
-    assert (begin["name"], begin["auto_split"], len(begin["sha256"])) == ("my-bench", {"ratios": {"train": 0.6, "dev": 0.2, "test": 0.2}, "stratify": ["category"]}, 64)
+    assert (begin["name"], begin["version"], begin["auto_split"], len(begin["sha256"])) == ("my-bench", "0.1.0", {"ratios": {"train": 0.6, "dev": 0.2, "test": 0.2}, "stratify": ["category"]}, 64)
     part = next(request for request in api.sent if request.method == "PUT")
     with tarfile.open(fileobj=__import__("io").BytesIO(part.content)) as archive:
         assert sorted(archive.getnames())[:2] == ["task-1", "task-1/instruction.md"]
     assert ran.json()["upload"]["result"]["version"] == 1
-    human = se(["benchmark", "push", str(directory)], home=tmp_path, api=FakeApi({"POST /v1/datasets/uploads": {"state": "ready", "already_registered": True, "result": version()}}))
+    human = se(["benchmark", "push", str(directory), "--version", "0.1.0"], home=tmp_path, api=FakeApi({"POST /v1/datasets/uploads": {"state": "ready", "already_registered": True, "result": version()}}))
     assert "already registered" in human.out and "v1  6 tasks (train 3 tasks, dev 1 task, test 2 tasks)" in human.out and "held out: test" in human.out
 
 
@@ -52,15 +52,15 @@ def test_push_refused_by_the_service_exits_1_with_the_tasks_and_a_wrong_command_
     directory = benchmark_dir(tmp_path / "my-bench")
     failed = {"upload_id": "up_1", "state": "failed", "error": "2 tasks cannot run", "error_code": "invalid_benchmark",
               "invalid_tasks": [{"task_id": "task-1", "error": "no tests/test.sh"}]}
-    ran = se(["benchmark", "push", str(directory), "--json"], home=tmp_path, api=FakeApi({"POST /v1/datasets/uploads": failed}))
+    ran = se(["benchmark", "push", str(directory), "--version", "0.1.0", "--json"], home=tmp_path, api=FakeApi({"POST /v1/datasets/uploads": failed}))
     assert (ran.code, ran.json()["upload"]["error_code"]) == (1, "invalid_benchmark")
     api = FakeApi()
     for argv in (["--stratify", "category"], ["--auto-split", "train0.6"], ["--name", "Bad_Name"]):
-        ran = se(["benchmark", "push", str(directory), *argv, "--json"], home=tmp_path, api=api)
+        ran = se(["benchmark", "push", str(directory), "--version", "0.1.0", *argv, "--json"], home=tmp_path, api=api)
         assert ran.code == 2, argv
-    assert se(["benchmark", "push", str(tmp_path / "missing"), "--json"], home=tmp_path, api=api).error()["code"] == "invalid_input"
+    assert se(["benchmark", "push", str(tmp_path / "missing"), "--version", "0.1.0", "--json"], home=tmp_path, api=api).error()["code"] == "invalid_input"
     (directory / "task-1" / "link").symlink_to("/etc/hosts")
-    linked = se(["benchmark", "push", str(directory), "--json"], home=tmp_path, api=api)
+    linked = se(["benchmark", "push", str(directory), "--version", "0.1.0", "--json"], home=tmp_path, api=api)
     assert (linked.code, linked.error()["code"], "neither a file nor a directory" in linked.error()["message"]) == (2, "invalid_input", True)
     assert se(["benchmark", "check", str(directory / "task-1"), "--json"], home=tmp_path, api=api).error()["code"] == "invalid_input"
     assert api.sent == []
@@ -69,17 +69,17 @@ def test_push_refused_by_the_service_exits_1_with_the_tasks_and_a_wrong_command_
 def test_push_without_splits_says_how_the_service_will_split_and_how_to_choose(tmp_path):
     directory = benchmark_dir(tmp_path / "my-bench")
     api = FakeApi({"POST /v1/datasets/uploads": {"state": "ready", "already_registered": True, "result": version()}})
-    plain = se(["benchmark", "push", str(directory)], home=tmp_path, api=api)
+    plain = se(["benchmark", "push", str(directory), "--version", "0.1.0"], home=tmp_path, api=api)
     assert plain.code == 0, plain.err
     assert plain.err.startswith("Notice: No splits.json and no --auto-split: the service splits the tasks 60/20/20 into train, dev and test, and holds test out")
     assert "A task keeps its split once it is pushed" in plain.err and "--auto-split train=1" in plain.err
     assert '{"splits": {"train": [...], "dev": [...]}, "holdout": [...]}' in plain.err
-    as_json = se(["benchmark", "push", str(directory), "--json"], home=tmp_path, api=api)
+    as_json = se(["benchmark", "push", str(directory), "--version", "0.1.0", "--json"], home=tmp_path, api=api)
     assert [notice["code"] for notice in as_json.notices()] == ["default_split"] and as_json.json()["upload"]["state"] == "ready"
     # Choosing a split, either way, is not told how to choose one.
-    assert "Notice:" not in se(["benchmark", "push", str(directory), "--auto-split", "train=1"], home=tmp_path, api=api).err
+    assert "Notice:" not in se(["benchmark", "push", str(directory), "--version", "0.1.0", "--auto-split", "train=1"], home=tmp_path, api=api).err
     (directory / "splits.json").write_text(json.dumps({"splits": {"train": ["task-1"]}, "holdout": []}))
-    assert "Notice:" not in se(["benchmark", "push", str(directory)], home=tmp_path, api=api).err
+    assert "Notice:" not in se(["benchmark", "push", str(directory), "--version", "0.1.0"], home=tmp_path, api=api).err
 
 
 def test_rm_names_what_it_deletes(tmp_path):

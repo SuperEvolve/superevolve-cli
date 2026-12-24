@@ -11,7 +11,8 @@ description: SuperEvolve 插件入口。用户询问如何使用 SE、查询本�
 
 | 用户目标 | 加载 |
 | --- | --- |
-| 从材料出题、预览样题、验题、修改或发布评测集 | [superevolve-benchmark](../superevolve-benchmark/SKILL.md) |
+| 1–5 分钟快速拼题或直出初版评测集 | [superevolve-starter-benchmark](../superevolve-starter-benchmark/SKILL.md) |
+| 从材料出题、预览样题、三层验题、修改或版本化发布评测集 | [superevolve-benchmark](../superevolve-benchmark/SKILL.md) |
 | 测模型或智能体表现、查看评测、分析质量、成本或耗时 | [superevolve-eval](../superevolve-eval/SKILL.md) |
 | 改进智能体、比较候选版本、提交验收、查询或回退版本 | [superevolve-evolve](../superevolve-evolve/SKILL.md) |
 

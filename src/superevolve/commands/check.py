@@ -1,4 +1,4 @@
-"""se benchmark check: a nop run and an oracle run over tasks in the cloud (/v1/checks); se benchmark init: a task to start from."""
+"""se benchmark check (static | sandbox | agent) and se benchmark init."""
 
 from __future__ import annotations
 
@@ -11,14 +11,16 @@ import tempfile
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import Any
 
 from superevolve_sdk import ApiConnectionError, ApiError, Client, models
 
 from .. import text
 from ..context import Context, chunks, pack
-from ..errors import FAILED, invalid_input, unanswered, while_waiting
+from ..errors import FAILED, invalid_input, unanswered, usage, while_waiting
 from ..i18n import _, ngettext, spoken, task_locale
 from ..output import Result, Table, plain_table
+from ..static_check import BenchmarkStaticReport, check_benchmark_static
 from ..templates import ENVIRONMENT_FILE, descriptions, task_files
 from .benchmark_policy import ensure_publishable, language_flag
 from .delegate import delivery
@@ -35,21 +37,65 @@ def verdicts() -> dict[str, str]:
         "passed": _("passed"),
         "no_solution": _("passed (no solution/solve.sh, so only NOP was checked)"),
         "nop_scored": _("doing nothing scores, so the tests are too loose"),
+        "nop_unstable": _("NOP results drifted across repeated runs"),
         "oracle_too_low": _("the reference solution scores under {min}"),
+        "oracle_unstable": _("Oracle results drifted across repeated runs (> 0.05)"),
+        "tests_visible_in_agent_container": _("/tests is visible inside the agent container (isolation leak)"),
         "error": _("the run failed"),
         "not_run": _("not run (the check ended before this task; this says nothing about the task)"),
     }
 
 
 def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentParser) -> None:
-    check = subcommands.add_parser("check", parents=[common], help=_(
-        "check tasks in the cloud: NOP must score 0, and Oracle (the reference solution) must reach the passing score"), description=_(
-        "First checks on this computer that task.toml, instruction.md and tests/test.sh are all there, then uploads the tasks and runs "
-        "NOP and Oracle once each in the cloud; the service judges them against the passing score. Exits 1 when a task does not pass. "
-        "When you push back a benchmark you pulled, every task you changed needs a passing check."))
-    check.add_argument("directory", help=_("a task's directory (with task.toml), or a benchmark directory with one subdirectory per task"))
-    check.add_argument("--request-id", help=_("the request id of this check; after a dropped connection, running the same command again reuses it"))
-    check.set_defaults(handler=check_command)
+    check = subcommands.add_parser(
+        "check",
+        parents=[common],
+        help=_("check task quality in three layers: static (local), sandbox (2x nop/oracle + isolation), or agent (strong/weak rollout + review)"),
+        description=_(
+            "Run three-layer benchmark quality checks:\n"
+            "  se benchmark check static <dir>   Local offline lint (<2s, zero cost)\n"
+            "  se benchmark check sandbox <dir>  Static + cloud 2x NOP/Oracle stability & /tests isolation probe\n"
+            "  se benchmark check agent <dir>    Static + cloud strong/weak rollout + independent quality & anti-hack audit\n"
+            "Passing a directory directly (`se benchmark check <dir>`) defaults to `sandbox` (static + sandbox)."
+        ),
+    )
+    stages = check.add_subparsers(dest="check_stage", metavar=_("<stage>"), required=True)
+
+    static = stages.add_parser(
+        "static",
+        parents=[common],
+        help=_("run fast local static checks (Harbor format, reward_type, resources, timeouts, permissions, DinD, anti-leakage)"),
+    )
+    static.add_argument("directory", help=_("a task directory (with task.toml), or a benchmark directory with one subdirectory per task"))
+    static.add_argument("--require-solution", action="store_true", help=_("treat missing solution/solve.sh as an error instead of a warning"))
+    static.set_defaults(handler=static_check_command)
+
+    sandbox = stages.add_parser(
+        "sandbox",
+        parents=[common],
+        help=_("run local static check, then cloud sandbox check (2x NOP + 2x Oracle stability & /tests invisibility probe)"),
+    )
+    sandbox.add_argument("directory", nargs="?", help=_("a task directory (with task.toml), or a benchmark directory with one subdirectory per task (omit when polling --check-id)"))
+    sandbox.add_argument("--check-id", help=_("poll or resume an existing cloud sandbox check by id"))
+    sandbox.add_argument("--request-id", help=_("the request id of this check; after a dropped connection, running the same command again reuses it"))
+    sandbox.add_argument("--no-wait", action="store_true", help=_("return check_id immediately after submission without waiting"))
+    sandbox.set_defaults(handler=check_command)
+
+    agent = stages.add_parser(
+        "agent",
+        parents=[common],
+        help=_("run local static check, then cloud strong/weak rollout and independent BenchGuard quality & anti-hack audit"),
+    )
+    agent.add_argument("directory", nargs="?", help=_("a task or benchmark directory (omit when polling an existing --check-id)"))
+    agent.add_argument("--check-id", help=_("poll or resume an existing cloud agent check by id"))
+    agent.add_argument("--no-wait", action="store_true", help=_("return check_id immediately after submission without waiting"))
+    agent.add_argument("--target-driver", help=_("optional target agent driver (paired with --target-model)"))
+    agent.add_argument("--target-model", help=_("optional target agent model"))
+    agent.add_argument("--target-agent", help=_("optional workspace agent NAME or NAME@vN"))
+    agent.add_argument("--max-target-score", type=float, help=_("maximum mean score for continuous rewards (0–1); default 0.9"))
+    agent.add_argument("--request-id", help=_("idempotency key for submitting this agent check"))
+    agent.set_defaults(handler=agent_check_command)
+
     init = subcommands.add_parser("init", parents=[common], help=_("write an example task that runs on the default runtime and passes se benchmark check as it is"), description=_(
         "Writes a task that sums the numbers in an input file and has a model judge its one-sentence explanation. It needs no image of its own: "
         "its input files are put in /app on the default runtime. With --environment, the task names a prepared environment instead "
@@ -110,6 +156,56 @@ def _package(directory: Path, single: bool) -> tuple[Path, list[Path]]:
     return package, [staging, package.parent]
 
 
+def _render_static(report: BenchmarkStaticReport) -> Result:
+    rows = []
+    for item in report.tasks:
+        status = _("passed") if item.passed else _("failed")
+        rows.append([
+            item.task_id,
+            item.reward_type or "—",
+            str(len(item.errors)),
+            str(len(item.warnings)),
+            status,
+        ])
+    notes: list[str] = []
+    for err in report.benchmark_errors:
+        notes.append(f"[ERROR] [benchmark] {err}")
+    for warn in report.benchmark_warnings:
+        notes.append(f"[WARN]  [benchmark] {warn}")
+    for item in report.tasks:
+        for err in item.errors:
+            notes.append(f"[ERROR] {item.task_id}: {err}")
+        for warn in item.warnings:
+            notes.append(f"[WARN]  {item.task_id}: {warn}")
+    if report.passed:
+        notes.append(_("Static check passed."))
+    else:
+        notes.append(_("Static check failed; fix the errors above before running sandbox or agent checks."))
+    tbl = Table(
+        headers=[_("Task"), _("Reward Type"), _("Errors"), _("Warnings"), _("Status")],
+        rows=rows,
+        right=frozenset({2, 3}),
+        notes=notes,
+    )
+    return Result(
+        data=report.to_dict(),
+        table=tbl,
+        brief="true" if report.passed else "false",
+        exit_code=0 if report.passed else FAILED,
+    )
+
+
+async def static_check_command(context: Context, args: argparse.Namespace) -> Result:
+    directory = context.path(args.directory)
+    ensure_publishable(directory)
+    if not directory.is_dir():
+        raise invalid_input(_("{path} is not a directory").format(path=args.directory))
+    report = check_benchmark_static(directory, require_solution=bool(args.require_solution))
+    if not report.tasks and report.benchmark_errors:
+        raise invalid_input(_("{path} holds no tasks: it has no task.toml and no subdirectories").format(path=args.directory))
+    return _render_static(report)
+
+
 def watching_check(check_id: str, nop_run: str, oracle_run: str | None, then: str | None) -> AbstractContextManager[None]:
     """Around waiting for a check's runs and reading its verdicts: giving up says the runs go on and
     how to wait for each, and what to do after (`then`, else read the scores)."""
@@ -129,7 +225,7 @@ def table(check: models.Check) -> Table:
         words = known.get(task.verdict, task.verdict).format(min=f"{check.oracle_min_score:g}") if task.verdict is not None else _("not judged yet")
         conclusion = _("{verdict}: {error}").format(verdict=words, error=task.error) if task.error is not None else words
         rows.append([task.task_id, text.score(task.nop), text.score(task.oracle), conclusion])
-    return Table(headers=[_("Task"), _("NOP (should be 0)"), _("Oracle (should be 1)"), _("Verdict")], rows=rows, right=frozenset({1, 2}))
+    return Table(headers=[_("Task"), _("NOP (should be 0)"), _("Oracle (>= 0.2)"), _("Verdict")], rows=rows, right=frozenset({1, 2}))
 
 
 @dataclass(frozen=True)
@@ -157,8 +253,19 @@ class Checked:
         return plain_table(self.table())
 
     def to_dict(self) -> dict[str, object]:
-        tasks = [{"task": task.task_id, "nop": task.nop, "oracle": task.oracle, "verdict": task.verdict, "error": task.error, "passed": task.passed} for task in self.check.tasks]
-        return {"passed": not self.failing, "check_id": self.check.check_id, "tasks": tasks, "nop_run": self.nop.eval_run_id,
+        tasks = [
+            {
+                "task": task.task_id,
+                "nop": task.nop,
+                "oracle": task.oracle,
+                "verdict": task.verdict,
+                "error": task.error,
+                "passed": task.passed,
+                **{k: v for k, v in task.additional_properties.items() if k in ("nop_scores", "oracle_scores", "nop_delta", "oracle_delta", "tests_hidden")},
+            }
+            for task in self.check.tasks
+        ]
+        return {"stage": "sandbox", "passed": not self.failing, "check_id": self.check.check_id, "tasks": tasks, "nop_run": self.nop.eval_run_id,
                 "oracle_run": self.oracle.eval_run_id if self.oracle is not None else None,
                 "without_solution": [task.task_id for task in self.check.tasks if not task.solution]}
 
@@ -188,10 +295,19 @@ async def await_check(context: Context, client: Client, check_id: str, nop_run: 
     return Checked(nop, oracle, check)
 
 
-async def run_check(context: Context, client: Client, package: Path, count: int, then: str | None, request_id: str | None = None) -> Checked:
-    """Uploads the tasks and waits for the service's verdict on each (await_check)."""
-    context.out.progress(ngettext("Uploading {count} task ({size}) to run NOP and Oracle once each in the cloud...",
-                                  "Uploading {count} tasks ({size}) to run NOP and Oracle once each in the cloud...", count)
+async def run_check(
+    context: Context,
+    client: Client,
+    package: Path,
+    count: int,
+    then: str | None,
+    request_id: str | None = None,
+    *,
+    wait: bool = True,
+) -> Checked | models.CheckStarted:
+    """Uploads the tasks and (when wait=True) waits for the service's verdict on each."""
+    context.out.progress(ngettext("Uploading {count} task ({size}) to run sandbox checks in the cloud...",
+                                  "Uploading {count} tasks ({size}) to run sandbox checks in the cloud...", count)
                          .format(count=count, size=text.size(package.stat().st_size)))
     with package.open("rb") as source:
         digest = hashlib.file_digest(source, "sha256").hexdigest()
@@ -202,11 +318,43 @@ async def run_check(context: Context, client: Client, package: Path, count: int,
                                         model=models.CheckStarted)
         except (ApiConnectionError, ApiError) as error:
             raise unanswered(error, _("no receipt came back for the check; running the same command again reuses this request"), idempotency_key=key) from error
+        if not wait:
+            return started
         oracle = started.oracle.eval_run_id if isinstance(started.oracle, models.EvalRun) else None
         return await await_check(context, client, started.check_id, started.nop.eval_run_id, oracle, then)
 
 
 async def check_command(context: Context, args: argparse.Namespace) -> Result:
+    check_id = getattr(args, "check_id", None)
+    if check_id and args.directory:
+        raise usage(_("give either a directory or --check-id, not both"))
+    if not check_id and not args.directory:
+        raise usage(_("give a task/benchmark directory or --check-id <id>"))
+
+    no_wait = bool(getattr(args, "no_wait", False))
+    if check_id:
+        async with context.client() as client:
+            check = await client.get("/v1/checks/{check_id}", path={"check_id": check_id}, model=models.Check)
+            if not no_wait and check.state not in ("ended", "finished", "failed", "cancelled"):
+                outcome = await await_check(context, client, check.check_id, check.nop_run_id, check.oracle_run_id, None)
+            else:
+                nop_run = await client.get("/v1/eval-runs/{run_id}", path={"run_id": check.nop_run_id}, model=models.EvalRun)
+                oracle_run = (
+                    await client.get("/v1/eval-runs/{run_id}", path={"run_id": check.oracle_run_id}, model=models.EvalRun)
+                    if check.oracle_run_id is not None
+                    else None
+                )
+                outcome = Checked(nop_run, oracle_run, check)
+        failing = outcome.failing
+        verdict = outcome.table()
+        after = advice(failing) if failing else [_("All tasks passed: they are ready for evaluation runs in the cloud.")]
+        return Result(
+            data=outcome.to_dict(),
+            table=replace(verdict, notes=[*verdict.notes, *after]),
+            brief="true" if not failing else "false",
+            exit_code=FAILED if failing else 0,
+        )
+
     directory = context.path(args.directory)
     ensure_publishable(directory)
     if not directory.is_dir():
@@ -219,18 +367,176 @@ async def check_command(context: Context, args: argparse.Namespace) -> Result:
         lines = [_("{task}: missing {name}").format(task=item["task"], name=item["missing"]) for item in problems] + [
             ngettext("{count} task is missing files; nothing was uploaded.", "{count} tasks are missing files; nothing was uploaded.", incomplete).format(count=incomplete)]
         return Result(data={"passed": False, "local_problems": problems, "tasks": []}, lines=lines, brief="false", exit_code=FAILED)
+
+    static_report = check_benchmark_static(directory, require_solution=False)
+    if not static_report.passed:
+        res = _render_static(static_report)
+        return Result(
+            data={**static_report.to_dict(), "static": static_report.to_dict(), "tasks": []},
+            table=res.table,
+            brief="false",
+            exit_code=FAILED,
+        )
+
+    no_wait = bool(getattr(args, "no_wait", False))
     package, temporary = _package(directory, single=tasks == [directory])
     try:
         async with context.client() as client:
-            checked = await run_check(context, client, package, len(tasks), None, args.request_id)
+            outcome = await run_check(context, client, package, len(tasks), None, args.request_id, wait=not no_wait)
     finally:
         for path in temporary:
             shutil.rmtree(path)
-    failing = checked.failing
-    verdict = checked.table()
+
+    if isinstance(outcome, models.CheckStarted):
+        oracle_id = outcome.oracle.eval_run_id if isinstance(outcome.oracle, models.EvalRun) else None
+        data = {
+            "stage": "sandbox",
+            "state": "running",
+            "check_id": outcome.check_id,
+            "nop_run": outcome.nop.eval_run_id,
+            "oracle_run": oracle_id,
+            "tasks": list(outcome.tasks),
+            "static": static_report.to_dict(),
+        }
+        lines = [
+            _("Submitted sandbox check {check_id} (NOP run {nop}{ora}).").format(
+                check_id=outcome.check_id,
+                nop=outcome.nop.eval_run_id,
+                ora=f", Oracle run {oracle_id}" if oracle_id else "",
+            ),
+            _("Poll with: se eval status {nop} --watch").format(nop=outcome.nop.eval_run_id),
+        ]
+        return Result(data=data, lines=lines, brief=outcome.check_id, exit_code=0)
+
+    failing = outcome.failing
+    verdict = outcome.table()
+    static_warn_notes = [
+        f"[WARN] {item.task_id}: {w}" for item in static_report.tasks for w in item.warnings
+    ]
     after = advice(failing) if failing else [_("All tasks passed: they are ready for evaluation runs in the cloud.")]
-    return Result(data=checked.to_dict(), table=replace(verdict, notes=[*verdict.notes, *after]), brief="true" if not failing else "false",
-                  exit_code=FAILED if failing else 0)
+    return Result(
+        data={**outcome.to_dict(), "static": static_report.to_dict()},
+        table=replace(verdict, notes=[*verdict.notes, *static_warn_notes, *after]),
+        brief="true" if not failing else "false",
+        exit_code=FAILED if failing else 0,
+    )
+
+
+def _render_agent_check(payload: dict[str, Any]) -> Result:
+    state = str(payload.get("state") or "running")
+    passed = payload.get("passed")
+    check_id = str(payload.get("check_id") or "")
+    tasks = payload.get("tasks") or []
+    rows = []
+    notes: list[str] = []
+    for t in tasks:
+        flags = ", ".join(t.get("flags") or []) or "—"
+        rows.append([
+            str(t.get("task_id") or ""),
+            str(t.get("reward_type") or "—"),
+            text.score(t.get("strong_score")),
+            text.score(t.get("weak_score")),
+            flags,
+            str(t.get("state") or ""),
+        ])
+        if t.get("reason"):
+            notes.append(f"[{t.get('task_id')}] {t.get('reason')}")
+    summary_parts = [f"check_id={check_id}", f"state={state}"]
+    if payload.get("strong_mean") is not None and payload.get("weak_mean") is not None:
+        summary_parts.append(f"strong={payload['strong_mean']:.2f} vs weak={payload['weak_mean']:.2f}")
+    if payload.get("benchmark_coverage_score") is not None:
+        summary_parts.append(f"coverage={payload['benchmark_coverage_score']:.2f}")
+    if payload.get("error"):
+        notes.append(f"Error: {payload['error']}")
+    for issue in payload.get("issues") or []:
+        notes.append(f"- {issue}")
+    notes.insert(0, " | ".join(summary_parts))
+    tbl = Table(
+        headers=[_("Task"), _("Reward Type"), _("Strong"), _("Weak"), _("Flags"), _("Status")],
+        rows=rows,
+        right=frozenset({2, 3}),
+        notes=notes,
+    )
+    if state in ("queued", "running"):
+        return Result(data={"stage": "agent", **payload}, table=tbl if rows else None, lines=None if rows else notes, brief=check_id, exit_code=0)
+    ok = bool(passed)
+    return Result(data={"stage": "agent", **payload}, table=tbl, brief="true" if ok else "false", exit_code=0 if ok else FAILED)
+
+
+async def agent_check_command(context: Context, args: argparse.Namespace) -> Result:
+    if bool(args.target_driver) != bool(args.target_model):
+        raise usage(_("--target-driver and --target-model must be given together"))
+    if args.check_id and args.directory:
+        raise usage(_("give either a directory or --check-id, not both"))
+    if not args.check_id and not args.directory:
+        raise usage(_("give a task/benchmark directory or --check-id <id>"))
+
+    no_wait = bool(args.no_wait)
+    if args.check_id:
+        async with context.client() as client:
+            payload = await client.get("/v1/checks/agent/{check_id}", engine="autobench", path={"check_id": args.check_id})
+            if not no_wait:
+                while isinstance(payload, dict) and payload.get("state") in ("queued", "running"):
+                    await context.sleep(context.poll)
+                    payload = await client.get("/v1/checks/agent/{check_id}", engine="autobench", path={"check_id": args.check_id})
+        return _render_agent_check(payload if isinstance(payload, dict) else {"check_id": args.check_id, "state": "error", "passed": False})
+
+    directory = context.path(args.directory)
+    ensure_publishable(directory)
+    if not directory.is_dir():
+        raise invalid_input(_("{path} is not a directory").format(path=args.directory))
+    static_report = check_benchmark_static(directory, require_solution=False)
+    if not static_report.tasks and static_report.benchmark_errors:
+        raise invalid_input(_("{path} holds no tasks: it has no task.toml and no subdirectories").format(path=args.directory))
+    if not static_report.passed:
+        res = _render_static(static_report)
+        return Result(data={**static_report.to_dict(), "static": static_report.to_dict()}, table=res.table, brief="false", exit_code=FAILED)
+
+    query: dict[str, Any] = {}
+    if args.target_driver and args.target_model:
+        query["target_driver"] = args.target_driver
+        query["target_model"] = args.target_model
+    if args.target_agent:
+        query["target_agent"] = args.target_agent
+    if args.max_target_score is not None:
+        query["max_target_score"] = str(args.max_target_score)
+
+    single = (directory / "task.toml").is_file()
+    package, temporary = _package(directory, single=single)
+    try:
+        with package.open("rb") as source:
+            digest = hashlib.file_digest(source, "sha256").hexdigest()
+        async with context.client() as client:
+            with delivery(context, "autobench", ["agent_check", digest], args.request_id, flag="--request-id") as key:
+                try:
+                    payload = await client.post(
+                        "/v1/checks/agent",
+                        engine="autobench",
+                        query=query or None,
+                        content=chunks(package),
+                        content_type="application/gzip",
+                        headers={"content-length": str(package.stat().st_size)},
+                        idempotency_key=key,
+                    )
+                except (ApiConnectionError, ApiError) as error:
+                    raise unanswered(
+                        error,
+                        _("no receipt came back for the agent check; run again with --request-id {key}").format(key=key),
+                        idempotency_key=key,
+                    ) from error
+            if not isinstance(payload, dict) or not payload.get("check_id"):
+                raise invalid_input(_("agent check service returned an unexpected response"))
+            check_id = str(payload["check_id"])
+            if not no_wait:
+                context.out.progress(_("Agent check {check_id} running (rollouts + independent audit)...").format(check_id=check_id))
+                while payload.get("state") in ("queued", "running"):
+                    await context.sleep(context.poll)
+                    payload = await client.get("/v1/checks/agent/{check_id}", engine="autobench", path={"check_id": check_id})
+    finally:
+        for path in temporary:
+            shutil.rmtree(path)
+
+    return _render_agent_check(payload)
 
 
 async def init_command(context: Context, args: argparse.Namespace) -> Result:

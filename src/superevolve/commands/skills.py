@@ -1,18 +1,19 @@
-"""se skill install|update|sync|list|uninstall: the SuperEvolve skills (the open SKILL.md format) put
-into the skills directory of Claude Code, Codex or Cursor.
+"""se skill sync: the hosted agent's skills and instructions, brought to the version a channel points at.
 
-The skills are not shipped with `se`. SuperEvolve publishes them as a bundle, a tar.gz under its
-SHA-256, with a channel (prod, beta) pointing at a version (GET /v1/packages/agent-packages/{channel}). A bundle holds
-`skills/<name>/SKILL.md` (and each skill's other files) and the hosted main agent's configuration
-(`hosted/`). Without `--from` the channel's version is fetched and kept only when its bytes have the
-pointer's SHA-256; `--from` installs a bundle or a directory of that shape from disk. `sync` does
-nothing when the channel still points at the version installed, which is what the session service
-runs before every turn of the hosted main agent.
+People get the skills with se itself: the plugin of the binary release holds both, and
+`se agent setup` (setup.py) puts them into the agents on a computer. `sync` is what the session
+service runs before a turn on a site whose plugin channel is not in use yet; it goes when the last
+such site has moved.
 
-Each skills directory gets `.superevolve-skills.json`: where the skills came from and which ones
-`se` put there. Install and update replace only those, remove those a newer bundle no longer has,
-and refuse to overwrite a skill directory `se` did not put there (`skills_conflict`). List reads the
-records; uninstall removes the skills a record names, and the record."""
+The bundle is a tar.gz under its SHA-256, with a channel (prod, beta) pointing at a version
+(GET /v1/packages/agent-packages/{channel}). It holds `skills/<name>/SKILL.md` (and each skill's
+other files) and the hosted main agent's configuration (`hosted/`), and is kept only when its bytes
+have the pointer's SHA-256. `sync` does nothing when the channel still points at the version
+installed.
+
+Each skills directory se writes gets `.superevolve-skills.json`: where the skills came from and which
+ones `se` put there. Only those are ever replaced or removed; a skill directory `se` did not put
+there is never overwritten (`skills_conflict`)."""
 
 from __future__ import annotations
 
@@ -32,13 +33,12 @@ from superevolve_sdk import (
     agent_packages_pointer,
     download_agent_packages,
     models,
-    sha256_of,
 )
 
 from ..context import Context
-from ..errors import INTEGRITY, REFUSED, USAGE, CliError, invalid_input, usage
+from ..errors import REFUSED, USAGE, CliError, usage
 from ..i18n import _, ngettext
-from ..output import Result, Table
+from ..output import Result
 
 RECORD = ".superevolve-skills.json"
 # The skills directory of each tool, in the user's home and in a project.
@@ -67,27 +67,14 @@ class Bundle:
 
 
 def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentParser) -> None:
-    skills = subcommands.add_parser("skill", parents=[common], help=_("install the SuperEvolve skills into Claude Code, Codex and Cursor")).add_subparsers(dest="action", metavar=_("<action>"), required=True)
-    actions = (("install", install_command, _("install the skills")), ("update", update_command, _("update the installed skills")),
-               ("sync", sync_command, _("install only when the channel points at another version (the hosted agent runs this before every turn)")),
-               ("list", list_command, _("list where the skills are installed: the skills, their channel and version")),
-               ("uninstall", uninstall_command, _("remove the skills se installed, and its install record")))
-    for action, handler, summary in actions:
-        parser = skills.add_parser(action, parents=[common], help=summary)
-        place_help = (_("where to install: {targets}, or a directory; may be given more than once; defaults to claude and agents (all three tools read those)")
-                      if action in ("install", "sync") else _("where to look: {targets}, or a directory; may be given more than once; defaults to every one of them"))
-        parser.add_argument("--target", action="append", metavar="TARGET", help=place_help.format(targets=", ".join(TARGETS)))
-        parser.add_argument("--project", action="store_true", help=_("the project in the current directory (.claude/skills and so on) instead of your home directory"))
-        parser.set_defaults(handler=handler)
-        if action in ("list", "uninstall"):
-            continue
-        if action == "sync":
-            # For the hosted agent's own image only: where it reads its system prompt.
-            parser.add_argument("--package-dir", metavar="DIR", help=argparse.SUPPRESS)
-        else:
-            parser.add_argument("--from", dest="source", metavar="PATH", help=_("install from a skills bundle (tar.gz) or a directory on this computer; without it, from the channel"))
-            parser.add_argument("--sha256", help=_("check the SHA-256 of the tar.gz given with --from"))
-        parser.add_argument("--channel", default=None, help=_("the channel (prod, beta); default prod"))
+    skills = subcommands.add_parser("skill", parents=[common]).add_subparsers(dest="action", metavar=_("<action>"), required=True)
+    sync = skills.add_parser("sync", parents=[common], help=_("install only when the channel points at another version (the hosted agent runs this before every turn)"))
+    sync.add_argument("--target", action="append", metavar="TARGET", help=_("where to install: {targets}, or a directory; may be given more than once; defaults to claude and agents (all three tools read those)").format(targets=", ".join(TARGETS)))
+    sync.add_argument("--project", action="store_true", help=_("the project in the current directory (.claude/skills and so on) instead of your home directory"))
+    # For the hosted agent's own image only: where it reads its system prompt.
+    sync.add_argument("--package-dir", metavar="DIR", help=argparse.SUPPRESS)
+    sync.add_argument("--channel", default=None, help=_("the channel (prod, beta); default prod"))
+    sync.set_defaults(handler=sync_command)
 
 
 def channel_of(args: argparse.Namespace, default: str = "prod") -> str:
@@ -124,25 +111,6 @@ def _unpack(path: Path, into: Path) -> None:
             archive.extractall(into, filter="data")
     except (tarfile.TarError, OSError) as error:
         raise CliError("skills_bundle_invalid", _("cannot unpack the skills bundle {path}: {error}").format(path=path, error=error), USAGE) from error
-
-
-async def fetch(context: Context, args: argparse.Namespace, channel: str, scratch: Path) -> Bundle:
-    if args.source is None:
-        if args.sha256 is not None:
-            raise usage(_("--sha256 goes only with --from"))
-        return await channel_bundle(context, channel, scratch)
-    path = context.path(args.source)
-    if path.is_dir():
-        if args.sha256 is not None:
-            raise usage(_("--sha256 is only for a tar.gz bundle; a directory has no digest"))
-        return Bundle(path, f"--from {path}", None, None)
-    if not path.is_file():
-        raise invalid_input(_("--from {path}: no such file or directory").format(path=args.source))
-    digest = sha256_of(path)
-    if args.sha256 is not None and digest != args.sha256.lower():
-        raise CliError("digest_mismatch", _("the SHA-256 of {path} is {actual}, not {expected}").format(path=path, actual=digest, expected=args.sha256.lower()), INTEGRITY, extra={"expected": args.sha256.lower(), "actual": digest})
-    _unpack(path, scratch)
-    return Bundle(scratch, f"--from {path}", digest, None)
 
 
 def skills_in(bundle: Bundle) -> dict[str, Path]:
@@ -191,7 +159,7 @@ def place(directory: Path, owned: list[str], skills: dict[str, Path], bundle: Bu
         if (directory / name).exists():
             shutil.rmtree(directory / name)
     for name, source in skills.items():
-        shutil.copytree(source, directory / name)
+        shutil.copytree(source, directory / name, ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo", ".DS_Store"))
     entry = {"source": bundle.origin, "sha256": bundle.sha256, "channel": bundle.channel or channel, "skills": sorted(skills),
              "installed_at": datetime.now(UTC).isoformat(timespec="seconds")}
     (directory / RECORD).write_text(json.dumps(entry, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -214,30 +182,6 @@ def install(bundle: Bundle, targets: list[tuple[str, Path]], channel: str) -> Re
         lines.append(f"  {item['directory']}" + (_(" (read by {readers})").format(readers=reader) if reader else "")
                      + (_("; removed {names}, which the bundle no longer has").format(names=_(", ").join(item["removed"])) if item["removed"] else ""))
     return Result(data={"source": bundle.origin, "sha256": bundle.sha256, "skills": sorted(skills), "targets": placed}, lines=lines, brief=" ".join(sorted(skills)))
-
-
-async def _apply(context: Context, args: argparse.Namespace, targets: list[tuple[str, Path]], channel: str) -> Result:
-    scratch = Path(tempfile.mkdtemp(prefix="se-skills-"))
-    try:
-        return install(await fetch(context, args, channel, scratch), targets, channel)
-    finally:
-        shutil.rmtree(scratch)
-
-
-async def install_command(context: Context, args: argparse.Namespace) -> Result:
-    return await _apply(context, args, targets_of(context, args), channel_of(args))
-
-
-async def update_command(context: Context, args: argparse.Namespace) -> Result:
-    # Without --target, every tool's skills directory is looked at; a directory of one's own is named with --target.
-    installed = [(target, directory, record) for target, directory in targets_of(context, args, tuple(TARGETS)) if (record := read_record(directory)) is not None]
-    if not installed:
-        raise CliError("skills_not_installed", _("the SuperEvolve skills are not installed in any of these directories: run se skill install first"), REFUSED)
-    channels = sorted({record["channel"] for _target, _directory, record in installed})
-    if args.channel is None and len(channels) > 1:
-        raise usage(_("the installed skills come from different channels ({channels}): choose one with --channel").format(channels=_(", ").join(channels)))
-    channel = channel_of(args, channels[0])
-    return await _apply(context, args, [(target, directory) for target, directory, _record in installed], channel)
 
 
 def kept_version(package_dir: Path) -> str | None:
@@ -304,34 +248,3 @@ async def sync_command(context: Context, args: argparse.Namespace) -> Result:
         shutil.rmtree(scratch)
     lines = [*installed.lines, *([_("The whole bundle is at {path}").format(path=package_dir / CURRENT)] if package_dir else [])]
     return Result(data={"changed": True, **where, **installed.data}, lines=lines, brief=pointer.sha256)
-
-
-def installed(context: Context, args: argparse.Namespace) -> list[tuple[str, Path, dict[str, Any]]]:
-    """Every chosen skills directory (all of them by default) that has an install record, with it."""
-    return [(target, directory, record) for target, directory in targets_of(context, args, tuple(TARGETS)) if (record := read_record(directory)) is not None]
-
-
-async def list_command(context: Context, args: argparse.Namespace) -> Result:
-    found = installed(context, args)
-    entries = [{"target": target, "directory": str(directory), **record} for target, directory, record in found]
-    if not found:
-        return Result(data={"installed": []}, lines=[_("The SuperEvolve skills are not installed in any of these directories: se skill install")], brief="")
-    rows = [[str(directory), _(", ").join(record["skills"]), record["channel"], (record["sha256"] or "-")[:12], record["installed_at"]]
-            for _target, directory, record in found]
-    table = Table(headers=[_("Directory"), _("Skills"), _("Channel"), "sha256", _("Installed")], rows=rows)
-    return Result(data={"installed": entries}, table=table, brief=" ".join(str(directory) for _target, directory, _record in found))
-
-
-async def uninstall_command(context: Context, args: argparse.Namespace) -> Result:
-    found = installed(context, args)
-    removed = []
-    for target, directory, record in found:
-        for name in record["skills"]:
-            if (directory / name).exists():
-                shutil.rmtree(directory / name)
-        (directory / RECORD).unlink()
-        removed.append({"target": target, "directory": str(directory), "skills": record["skills"]})
-    if not removed:
-        return Result(data={"removed": []}, lines=[_("The SuperEvolve skills are not installed in any of these directories; nothing was removed")], brief="")
-    lines = [_("Removed {names} from {directory}").format(names=_(", ").join(item["skills"]), directory=item["directory"]) for item in removed]
-    return Result(data={"removed": removed}, lines=lines, brief=" ".join(item["directory"] for item in removed))

@@ -17,7 +17,7 @@ def test_plugin_only_copies_reviewed_content(tmp_path):
     copy(source, dest)
     assert {p.relative_to(dest).as_posix() for p in dest.rglob("*") if p.is_file()} == set(plugin["FILES"])
     assert {p.parent.name for p in dest.rglob("SKILL.md")} == {
-        "se-cli", "superevolve-benchmark", "superevolve-eval", "superevolve-evolve",
+        "se-cli", "superevolve-benchmark", "superevolve-eval", "superevolve-evolve", "superevolve-starter-benchmark",
     }
     entry = source / "skills/se-cli/SKILL.md"
     entry.unlink()

@@ -65,7 +65,7 @@ def register(actions: argparse._SubParsersAction, common: argparse.ArgumentParse
     push.set_defaults(handler=push_command)
     pull = actions.add_parser("pull", parents=[common], help=_("download a version's tasks, splits and version record"))
     pull.add_argument("name")
-    pull.add_argument("--version", help=_("a version number or tag (e.g. v0.1, 2); defaults to the latest"))
+    pull.add_argument("--version", help=_("a version string (e.g. 0.1.0, 0.12), or 'latest'; defaults to the benchmark's default version"))
     pull.add_argument("-o", "--output", help=_("the directory to put it in; defaults to ./<benchmark>, and must not exist or be empty"))
     pull.set_defaults(handler=pull_command)
     imp = actions.add_parser("import", parents=[common], help=_("import a benchmark from a GitHub repository (public or private) or a local Git repository, recording the commit it came from"))
@@ -102,7 +102,8 @@ def _split_flags(parser: argparse.ArgumentParser, ratios: str) -> None:
 
 
 def _version_flags(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--version", dest="version_tag", help=_("an immutable version tag (e.g. v0.1, v0.2-smoke, v1.0); counts up by itself when left out"))
+    parser.add_argument("--version", dest="version", required=True, help=_("required immutable version string (e.g. 0.1.0, 0.12, v1.0)"))
+    parser.add_argument("--default", dest="set_default", action="store_true", help=_("set this version as the benchmark's default version (the first version is always default)"))
     parser.add_argument("-m", "--message", dest="commit_message", default="", help=_("what changed in this version"))
 
 
@@ -145,9 +146,15 @@ def _options(args: argparse.Namespace) -> dict[str, Any]:
     return {**options, **_split_options(args)}
 
 
+def _version_label(version: models.DatasetVersion) -> str:
+    tag = version.version_tag if isinstance(version.version_tag, str) and version.version_tag else f"v{version.version}"
+    is_default = bool(version.additional_properties.get("is_default"))
+    return f"{tag} (default)" if is_default else tag
+
+
 def version_line(version: models.DatasetVersion) -> list[str]:
-    lines = [ngettext("  v{version}  {tasks} task ({splits})  {size}  {when}", "  v{version}  {tasks} tasks ({splits})  {size}  {when}", version.tasks).format(
-        version=version.version, tasks=version.tasks, splits=text.splits(version.splits.additional_properties), size=text.size(version.size), when=text.when(version.created_at))]
+    lines = [ngettext("  {version}  {tasks} task ({splits})  {size}  {when}", "  {version}  {tasks} tasks ({splits})  {size}  {when}", version.tasks).format(
+        version=_version_label(version), tasks=version.tasks, splits=text.splits(version.splits.additional_properties), size=text.size(version.size), when=text.when(version.created_at))]
     if version.holdout:
         lines.append(_("        held out: {splits}").format(splits=_(", ").join(version.holdout)))
     return lines
@@ -303,7 +310,9 @@ def _default_split_notice(context: Context, directory: Path, args: argparse.Name
 
 
 def _version_options(args: argparse.Namespace) -> dict[str, Any]:
-    options: dict[str, Any] = {"version_tag": args.version_tag} if args.version_tag else {}
+    options: dict[str, Any] = {"version": args.version}
+    if getattr(args, "set_default", False):
+        options["set_default"] = True
     message = args.commit_message.strip()
     return options | ({"commit_message": message} if message else {})
 
@@ -443,13 +452,14 @@ def _pushed(upload: models.DatasetUpload, name: str, *, based: bool) -> Result:
     if upload.state != "ready" or not isinstance(upload.result, models.DatasetVersion):
         raise CliError("invalid_answer", _("the upload stopped at {state}, which is neither ready nor failed").format(state=upload.state), UNAVAILABLE)
     version = upload.result
-    head = (_("same content as version {version}, already registered; no new version:").format(version=version.version) if upload.already_registered is True
+    tag = version.version_tag if isinstance(version.version_tag, str) and version.version_tag else f"v{version.version}"
+    head = (_("same content as version {version}, already registered; no new version:").format(version=tag) if upload.already_registered is True
             else _("✓ Registered benchmark {name}:").format(name=version.name))
     first_split = next(iter(version.splits.additional_properties), None)
     lines = [head, *version_line(version)]
     if first_split is not None:
-        lines.append(_("Run it: se eval run {name}@{version} --split {split} --limit 3").format(name=version.name, version=version.version, split=first_split))
-    return Result(data=data, lines=lines, brief=f"{version.name}@{version.version}")
+        lines.append(_("Run it: se eval run {name}@{version} --split {split} --limit 3").format(name=version.name, version=tag, split=first_split))
+    return Result(data=data, lines=lines, brief=f"{version.name}@{tag}")
 
 
 def _unpack(package: Path, into: Path, name: str) -> None:
@@ -503,7 +513,7 @@ async def pull_command(context: Context, args: argparse.Namespace) -> Result:
     lines = [
         ngettext("✓ Pulled {name} v{version}: {count} task ({splits}), in {directory}", "✓ Pulled {name} v{version}: {count} tasks ({splits}), in {directory}", sum(counts.values())).format(
             name=args.name, version=version, count=sum(counts.values()), splits=text.splits(counts), directory=into),
-        _("When you are done, push it back: se benchmark push {directory}. It registers only while version {version} is still the latest; if someone pushed a newer version meanwhile, it does not (dataset_conflict)").format(directory=into, version=version),
+        _("When you are done, push it back: se benchmark push {directory} --version <version>. It registers only while version {version} is still the latest; if someone pushed a newer version meanwhile, it does not (dataset_conflict)").format(directory=into, version=version),
         _("Put new tasks in one of the splits in splits.json; the description and runtime are changed there too"),
     ]
     return Result(data={"workspace_id": workspace_id, "name": args.name, "version": version, "directory": str(into), "splits": counts}, lines=lines, brief=str(into))
@@ -517,7 +527,7 @@ async def uploaded_command(context: Context, args: argparse.Namespace) -> Result
     if not answer.datasets:
         return Result(data=answer.to_dict(), lines=[_("No benchmarks uploaded yet: se benchmark push <directory>")], brief=brief)
     rows = [
-        [dataset.name if first else "", f"v{version.version}", str(version.tasks), _split_counts(version.splits.additional_properties, set(version.holdout or [])),
+        [dataset.name if first else "", _version_label(version), str(version.tasks), _split_counts(version.splits.additional_properties, set(version.holdout or [])),
          text.size(version.size), text.when(version.created_at)]
         for dataset in answer.datasets for first, version in ((index == 0, version) for index, version in enumerate(dataset.versions))
     ]

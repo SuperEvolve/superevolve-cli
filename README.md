@@ -51,23 +51,22 @@ drive all of it yourself, or let your coding agent drive it for you.
 
 ### Prebuilt plugin (recommended)
 
-Choose the archive for your OS and CPU and the matching .sha256 file. Verify the checksum and unpack to a permanent location. Replace the path below with the extracted folder containing plugin.json. Choose one host.
+In the console, choose to connect a local agent and run the one-line command it shows. It downloads the
+release for your computer, checks its SHA-256, puts `se` and its skills into the agents it finds
+(`se agent setup`), signs in and connects them. No system Python or uv is needed.
 
-**Codex**
-
-```bash
-codex plugin marketplace add /path/to/unpacked-se
-codex plugin add se@superevolve
-```
-
-**Claude Code**
+To do it by hand, take the archive for your OS and CPU and its `.sha256` file from the
+[releases](https://github.com/SuperEvolve/superevolve-cli/releases), verify the checksum, unpack it to
+`~/.local/share/superevolve/binary` (`%LOCALAPPDATA%\SuperEvolve\binary` on Windows) and run:
 
 ```bash
-claude plugin marketplace add /path/to/unpacked-se
-claude plugin install se@superevolve
+~/.local/share/superevolve/binary/se-<version>-<system>-<cpu>/bin/se agent setup
 ```
 
-Keep the whole package together. It includes bin/se (bin/se.exe on Windows) and its runtime. No system Python or uv is needed. Start a new session to use the se-cli skill. Sign-in is separate. Before replacing the plugin, use the old binary to run se agent disconnect, then reconnect from the new version to refresh the sign-in entry.
+Claude Code and Codex get the plugin `se@superevolve`; Cursor, Antigravity, Trae, WorkBuddy and
+DeepSeek Harness get the skills in their own skills directory. `~/.local/bin/se` points to this `se`
+unless another one is there. Start a new session in the agent to use the skills. `se update` replaces
+all of it with the version the platform runs.
 
 <details>
 <summary>Build for the current platform</summary>
@@ -119,14 +118,15 @@ pip install git+https://github.com/SuperEvolve/superevolve-cli
 
 </details>
 
-`se update` keeps it current: the platform says which version of `se` it runs and the commit it was
-built at — the same build its member sandboxes hold — and `se` installs that commit **of this
-repository** the way you installed it. It asks the platform you already use (from `se login`, or
-`SE_API`) and sends no API key, so a key that stopped working is no reason to be turned away.
-Because `se` is on no package index, that answer is the only way an installed `se` learns it is
-behind: once a day, after your command has printed its result, `se` asks and says one line on
-stderr if yours is older. It never asks with `--json` or `-q`, in a member sandbox, or when no
-address is set, and a check that fails says so in one line and changes nothing else.
+This installs the command line only, without the skills.
+
+`se update` keeps every kind of install current: the platform says which version of `se` it runs, the
+one its member sandboxes hold, and `se` installs that version **of this repository** the way you
+installed it. It asks the platform you already use (from `se login`, or `SE_API`) and sends no API key,
+so a key that stopped working is no reason to be turned away. Once a day, after your command has
+printed its result, `se` asks and says one line on stderr if yours is older. It never asks with
+`--json` or `-q`, in a member sandbox, or when no address is set, and a check that fails says so in one
+line and changes nothing else.
 
 ## 🚀 Quickstart
 
@@ -140,8 +140,8 @@ You need a SuperEvolve account. Evaluations, authoring and evolution use your wo
 se login
 se doctor
 
-# 2. Give your coding agent the SuperEvolve skills (Claude Code, Codex and Cursor).
-se skill install
+# 2. Put se and its skills into the agents on this computer (the binary release only).
+se agent setup
 
 # 3. See what you can use.
 se benchmark list
@@ -207,7 +207,7 @@ can finish without calling it. The task script must read `JUDGE_MODEL` from its 
 | Evolve an agent | `se evolve start` · `status` · `feedback` · `comments` · `versions` · `se evolve accept` |
 | Use your own model | `se bridge start` · `list` · `status` · `stop` |
 | Show your local agents' skills in the console | `se agent connect` · `status` · `disconnect` |
-| Teach your coding agent | `se skill install` · `update` · `list` · `uninstall` |
+| Teach your coding agent | `se agent setup` |
 | Call workspace tools | `se tool search` · `read` · `call` |
 | Keep trajectories private | `se trajectory import` |
 | Complete commands in your shell | `se completion bash` · `zsh` · `fish` |
@@ -301,7 +301,7 @@ the web console of your workspace. Each skill's `name` and `description` from it
 frontmatter, where it was installed from and the icon it declares leave the computer. Its SKILL.md is
 sent only when you open that skill in the console, to you only, and deleted from the service after ten
 minutes. Scripts and other files never leave. The SuperEvolve
-skills `se skill install` put there are left out. `--project` also reports the skills of the project
+skills `se` put there are left out. `--project` also reports the skills of the project
 in the current directory.
 
 It leaves a process in the background that keeps the computer online: it looks at the skills
@@ -356,11 +356,11 @@ in both languages. Colours and drawn tables appear only at a terminal; piped out
 `se` follows [Semantic Versioning](https://semver.org). Before 1.0, a minor release (0.2 → 0.3)
 may rename or remove commands and flags, and the [changelog](CHANGELOG.md) lists each change under
 **Breaking** with the old and new form; a patch release (0.3.0 → 0.3.1) never breaks a command
-line. Error codes, exit codes and `--json` fields change only in a minor release, and are listed
+line, 0.4.7 excepted. Error codes, exit codes and `--json` fields change only in a minor release, and are listed
 the same way.
 
-`se update` installs this repository at the commit the platform names, so your `se` and the one in a
-member sandbox are one build; the answer chooses a commit and nothing else, never a repository
+`se update` installs this repository at the commit the platform names, or that version's release checked
+against the SHA-256 published with it; the answer chooses a commit and nothing else, never a repository
 (though the commit still decides the code, so trust it as far as you trust the platform you set). A
 sandbox's own `se` is never updated from inside it (`update_in_sandbox`): the platform hands out a
 sandbox with the `se` it runs. A platform too old to name its `se` is reported as
@@ -404,4 +404,4 @@ Set `title`, `title_zh` and `description` in a local benchmark's `benchmark.toml
 
 ### Plugin and runtime
 
-Build the plugin with `python3 scripts/build_se_plugin.py /tmp/se`. The binary and wheel plugins include the se-cli entry skill and the benchmark, evaluation and evolution skills. Linux releases target Debian 12 (glibc 2.36). In Codex, set `SE_CLIENT=codex` or inherit `CODEX_THREAD_ID` for website detail links and an `open_in=codex_browser` hint. The host handles the browser. The [static sandbox helper](runtime/README.md) builds independently of Python.
+Build the plugin with `python3 scripts/build_se_plugin.py /tmp/se`. The binary and the plugin ship all skills (`se-cli`, `superevolve-benchmark`, `superevolve-starter-benchmark`, `superevolve-eval`, `superevolve-evolve`); the wheel holds the command line only. Linux releases target Debian 12 (glibc 2.36). In Codex, set `SE_CLIENT=codex` or inherit `CODEX_THREAD_ID` for website detail links and an `open_in=codex_browser` hint. The host handles the browser. The [static sandbox helper](runtime/README.md) builds independently of Python.

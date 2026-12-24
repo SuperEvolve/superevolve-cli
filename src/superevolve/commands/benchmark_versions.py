@@ -19,14 +19,18 @@ def register(actions: argparse._SubParsersAction, common: argparse.ArgumentParse
         "list every version of a benchmark: what changed, its splits and a summary of its checks; without a name, every version of each benchmark you uploaded and the space they use"))
     versions.add_argument("name", nargs="?", help=_("the benchmark's name"))
     versions.set_defaults(handler=versions_command)
+    default = actions.add_parser("default", parents=[common], help=_("set the default version served when no version is specified"))
+    default.add_argument("name", help=_("the benchmark's name"))
+    default.add_argument("version", help=_("the version to set as default (e.g. 0.1.0, 0.12)"))
+    default.set_defaults(handler=default_command)
     diff = actions.add_parser("diff", parents=[common], help=_("compare two versions: tasks added, removed and changed, and how their files differ"))
     diff.add_argument("name", help=_("the benchmark's name"))
-    diff.add_argument("from_version", help=_("the version to compare from (e.g. v0.1 or 1)"))
-    diff.add_argument("to_version", help=_("the version to compare to (e.g. v0.2 or 2)"))
+    diff.add_argument("from_version", help=_("the version to compare from (e.g. 0.1.0)"))
+    diff.add_argument("to_version", help=_("the version to compare to (e.g. 0.2.0)"))
     diff.set_defaults(handler=diff_command)
     checks = actions.add_parser("checks", parents=[common], help=_(
         "show where each task of a published version stands on the four quality checks (format, runs in sandbox, model trials, AI review)"))
-    checks.add_argument("target", help=_("a benchmark or one of its versions, e.g. my-bench@v0.1"))
+    checks.add_argument("target", help=_("a benchmark or one of its versions, e.g. my-bench@0.1.0"))
     checks.set_defaults(handler=checks_command)
 
 
@@ -105,13 +109,32 @@ async def versions_command(context: Context, args: argparse.Namespace) -> Result
     async with context.client() as client:
         data = await client.get("/v1/benchmarks/{name}/versions", path={"name": args.name})
     items = data.get("versions") or []
+    default_ver = data.get("default_version")
     head = ngettext("Benchmark {name} has {count} version:", "Benchmark {name} has {count} versions:", len(items)).format(name=args.name, count=len(items))
-    rows = [[item.get("version_tag") or f"v{item.get('version')}", badge_for(item), str(item.get("task_count", 0)), _splits(item), item.get("runtime") or "",
-             text.when(item.get("created_at")), item.get("commit_message") or ""] for item in items]
+    if default_ver:
+        head = f"{head}  (default: {default_ver})"
+    rows = []
+    for item in items:
+        label = item.get("version_tag") or f"v{item.get('version')}"
+        if item.get("is_default") or (default_ver and label == default_ver):
+            label = f"{label} *"
+        rows.append([label, badge_for(item), str(item.get("task_count", 0)), _splits(item), item.get("runtime") or "",
+                     text.when(item.get("created_at")), item.get("commit_message") or ""])
     held = any(item.get("holdout") for item in items)
     table = Table(headers=[_("Version"), _("Quality"), _("Tasks"), _("Splits"), _("Runtime"), _("Created"), _("What changed")], rows=rows, right=frozenset({2}),
                   notes=[_("* {note}").format(note=text.held_out_note())] if held else [])
     return Result(data=data, lines=[head], table=table, brief=f"{args.name} ({len(items)} versions)")
+
+
+async def default_command(context: Context, args: argparse.Namespace) -> Result:
+    async with context.client() as client:
+        data = await client.put("/v1/benchmarks/{name}/default", path={"name": args.name}, json={"version": args.version})
+    default_ver = data.get("default_version") or data.get("version_tag") or args.version
+    return Result(
+        data=data,
+        lines=[_("✓ Default version of {name} is now {version}").format(name=args.name, version=default_ver)],
+        brief=f"{args.name}@{default_ver}",
+    )
 
 
 async def diff_command(context: Context, args: argparse.Namespace) -> Result:
@@ -135,7 +158,7 @@ async def diff_command(context: Context, args: argparse.Namespace) -> Result:
 
 async def checks_command(context: Context, args: argparse.Namespace) -> Result:
     name, version = parse_benchmark_ref(args.target)
-    ver = version or "latest"
+    ver = version or "default"
     async with context.client() as client:
         data = await client.get("/v1/benchmarks/{name}/versions/{version}/checks", path={"name": name, "version": ver})
     lines, table = check_matrix(data)
