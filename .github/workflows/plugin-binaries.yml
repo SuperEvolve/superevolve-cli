@@ -1,11 +1,17 @@
 name: SE plugin binaries
 on:
   workflow_dispatch:
+    inputs:
+      release:
+        description: Publish the version in pyproject.toml (main only)
+        type: boolean
+        default: false
   pull_request:
     paths:
       - '.github/workflows/plugin-binaries.yml'
       - 'scripts/*binary.py'
       - 'scripts/plugin_files.py'
+      - 'scripts/publish_release.sh'
       - 'skills/**'
       - 'src/superevolve/workers.py'
 
@@ -36,3 +42,25 @@ jobs:
           name: se-${{ matrix.runner }}
           path: dist/native/*
           if-no-files-found: error
+
+  # The same files on GitHub and in the store in China (src/superevolve/plugin.py, MIRROR). No key is
+  # kept here: the store's cloud trusts this repository's main branch by its OIDC token, and gives a
+  # credential of one hour that can only write releases into that one bucket.
+  release:
+    if: inputs.release && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: se-*
+          path: dist
+          merge-multiple: true
+      - run: bash scripts/publish_release.sh dist
+        env:
+          GH_TOKEN: ${{ github.token }}

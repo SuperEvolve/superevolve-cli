@@ -1,7 +1,8 @@
 """The binary release of se: a directory that is both the program and the plugin with its skills.
 
-A release is `se-<version>-<system>-<cpu>`, an archive on this repository's GitHub releases with its
-SHA-256 beside it. Each is unpacked whole into a directory of its own under `base()`, where the
+A release is `se-<version>-<system>-<cpu>`, an archive with its SHA-256 beside it, on this
+repository's GitHub releases and the same files in a store in China (MIRROR): a download takes the
+one that answers this computer sooner, and the other when that one fails. Each is unpacked whole into a directory of its own under `base()`, where the
 website's installer puts them too, so a version is replaced by pointing at another directory and
 never by writing over the program that runs. `.verified` in it is the digest it was checked against.
 
@@ -11,6 +12,7 @@ What makes a version the one in use is where the agents and the `se` on PATH poi
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import os
 import platform
@@ -18,6 +20,7 @@ import shutil
 import sys
 import tarfile
 import tempfile
+import time
 import zipfile
 from collections.abc import Mapping
 from pathlib import Path
@@ -30,7 +33,11 @@ from .i18n import _
 VERIFIED = ".verified"
 SYSTEMS = {"darwin": "macos", "linux": "linux", "win32": "windows"}
 CPUS = {"amd64": "x86_64", "x86_64": "x86_64", "aarch64": "arm64", "arm64": "arm64"}
-# Reaching GitHub, and each wait for more of the archive (some 40 MB).
+# Where .github/workflows/plugin-binaries.yml puts every release besides GitHub.
+MIRROR = "https://superevolve-releases.tos-cn-beijing.volces.com/se"
+# How much of the archive each place is timed on, and how long for.
+PROBE_BYTES, PROBE_SECONDS = 256 * 1024, 5
+# Reaching a place, and each wait for more of the archive (some 40 MB).
 TIMEOUT = httpx.Timeout(60, connect=15)
 
 
@@ -81,6 +88,45 @@ async def _fetch(client: httpx.AsyncClient, url: str, into: Path) -> str:
     return digest.hexdigest()
 
 
+async def _time(client: httpx.AsyncClient, url: str) -> float:
+    """How long the first PROBE_BYTES of `url` take; infinity when they do not come."""
+    started, got = time.monotonic(), 0
+    try:
+        async with asyncio.timeout(PROBE_SECONDS), client.stream("GET", url, headers={"Range": f"bytes=0-{PROBE_BYTES - 1}"}) as answer:
+            if answer.status_code not in (200, 206):
+                return float("inf")
+            async for part in answer.aiter_bytes():
+                got += len(part)
+                if got >= PROBE_BYTES:
+                    break
+    except (httpx.HTTPError, TimeoutError):
+        return float("inf")
+    return time.monotonic() - started
+
+
+async def _fetch_checked(client: httpx.AsyncClient, url: str, archive: Path) -> str:
+    """Saves the archive at `url` and gives its SHA-256, the one published beside it."""
+    said = archive.with_name("sha256")
+    await _fetch(client, url + ".sha256", said)
+    digest = await _fetch(client, url, archive)
+    if said.read_text(encoding="utf-8", errors="replace").split() != [digest, archive.name]:
+        raise CliError("digest_mismatch", _("{url} does not have the SHA-256 published with it: nothing was installed").format(url=url), INTEGRITY)
+    return digest
+
+
+async def _fetch_any(client: httpx.AsyncClient, urls: list[str], archive: Path) -> str:
+    """The same from the place that answers sooner, then from the next when that one fails."""
+    times = await asyncio.gather(*(_time(client, url) for url in urls))
+    failed: CliError | None = None
+    for _took, url in sorted(zip(times, urls, strict=True), key=lambda pair: pair[0]):
+        try:
+            return await _fetch_checked(client, url, archive)
+        except CliError as error:
+            failed = failed or error
+    assert failed is not None
+    raise failed
+
+
 def _unpack(archive: Path, into: Path) -> None:
     if archive.suffix == ".zip":
         with zipfile.ZipFile(archive) as packed:
@@ -91,21 +137,18 @@ def _unpack(archive: Path, into: Path) -> None:
 
 
 async def download(version: str, source: str, into: Path, transport: httpx.AsyncBaseTransport | None = None) -> Path:
-    """The directory of that version in `into`, downloaded from the releases of `source` and checked
+    """The directory of that version in `into`, downloaded from MIRROR or the releases of `source` and checked
     against its SHA-256 unless it is there already. It appears whole or not at all."""
     name, archive_name = release(version)
     directory = into / name
     if (directory / VERIFIED).is_file() and program(directory).is_file():
         return directory
     into.mkdir(parents=True, exist_ok=True)
-    url = f"https://github.com/{source}/releases/download/v{version}/{archive_name}"
+    urls = [f"https://github.com/{source}/releases/download/v{version}/{archive_name}", f"{MIRROR}/v{version}/{archive_name}"]
     with tempfile.TemporaryDirectory(prefix=".update.", dir=into) as scratch:
-        archive, said = Path(scratch) / archive_name, Path(scratch) / "sha256"
+        archive = Path(scratch) / archive_name
         async with httpx.AsyncClient(follow_redirects=True, timeout=TIMEOUT, transport=transport) as client:
-            await _fetch(client, url + ".sha256", said)
-            digest = await _fetch(client, url, archive)
-        if said.read_text(encoding="utf-8", errors="replace").split() != [digest, archive_name]:
-            raise CliError("digest_mismatch", _("{url} does not have the SHA-256 published with it: nothing was installed").format(url=url), INTEGRITY)
+            digest = await _fetch_any(client, urls, archive)
         unpacked = Path(scratch) / "unpacked"
         try:
             _unpack(archive, unpacked)
