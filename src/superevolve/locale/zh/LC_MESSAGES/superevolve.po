@@ -258,6 +258,10 @@ msgstr "--base-version 需要 --name"
 msgid "--choices is not JSON: {error}"
 msgstr "--choices 不是 JSON：{error}"
 
+#: commands/evolve.py
+msgid "--concurrency must be between 1 and 16"
+msgstr "--concurrency 必须在 1 到 16 之间"
+
 #: commands/runs.py
 msgid "--dry-run needs --split"
 msgstr "--dry-run 要写 --split"
@@ -620,6 +624,11 @@ msgstr "你是想用 {command} 吗？"
 #, python-brace-format
 msgid "Disconnected {name}: its agents are offline in workspace {workspace}"
 msgstr "已断开 {name}：它的智能体在工作区 {workspace} 中已离线"
+
+#: commands/evolve.py
+#, python-brace-format
+msgid "Downloaded snapshot {snapshot} ({size} bytes, sha256 {sha}) to {path}"
+msgstr "已下载版本 {snapshot}（{size} 字节，sha256 {sha}）到 {path}"
 
 #: commands/accept.py
 #, python-brace-format
@@ -2079,6 +2088,10 @@ msgstr "删除评测集的全部版本"
 msgid "delete one version for good (--version), or the whole benchmark (--all)"
 msgstr "永久删除一个版本（--version），或整个评测集（--all）"
 
+#: commands/evolve.py
+msgid "destination file path for the .tar.gz bundle"
+msgstr "组件包 .tar.gz 的保存路径"
+
 #: commands/agent_connect.py
 msgid "do not start keeping them online again when you sign in to this computer"
 msgstr "开机登录这台电脑后不自动重连"
@@ -2095,6 +2108,10 @@ msgstr "暂不自动验题"
 msgid "download a Plaza agent's package and unpack it into a local directory"
 msgstr "下载并解压公开智能体标准包到本地目录"
 
+#: commands/evolve.py
+msgid "download a committed snapshot's component package directly (no approval gate required)"
+msgstr "直接下载已生成版本的组件包（无需验收审批）"
+
 #: commands/datasets.py
 msgid "download a version's tasks, splits and version record"
 msgstr "按需下载指定版本的题目、切分和版本信息"
@@ -2106,6 +2123,10 @@ msgstr "下载已批准的新版本的候选包，核对 sha256"
 #: commands/files.py
 msgid "download the files every trial left to this computer"
 msgstr "把全部题目留下的文件下载到本机"
+
+#: commands/evolve.py
+msgid "downloaded bundle sha256 did not match server header"
+msgstr "下载的组件包 sha256 与服务端返回不一致"
 
 #: commands/runs.py
 msgid "dsh runs on the default runtime. claude, codex and opencode need every task to name a prepared environment that lists them (environment/se-environment.json; se environments lists them). A task image of your own (a Dockerfile or docker_image in the task) needs custom task images, which neither hosted site has enabled yet"
@@ -2232,10 +2253,6 @@ msgstr "含豁免"
 #: text.py
 msgid "held out: scores only, no per-task artifacts"
 msgstr "留出：只给得分，不开放单题产物"
-
-#: commands/evolve.py
-msgid "how hard to evolve (required): fast (light tweaks, 4/50), balanced (standard evolution, 10/100), deep (deep exploration, 30/300)"
-msgstr "必填进化投入档位：fast（轻量试改 4/50）、balanced（标准进化 10/100）、deep（深度探索 30/300）"
 
 #: commands/runs.py
 msgid "how many tasks run at once; defaults to 3 with a platform model, 1 with your own model"
@@ -2424,9 +2441,29 @@ msgstr "列出工作区和默认项"
 msgid "manage bridges to models on this computer, for cloud OpenCode runs and evolutions to reuse"
 msgstr "管理本机模型连接，供云端 OpenCode 评测和进化复用"
 
+#: commands/evolve.py
+msgid "maximum candidate proposals certified on dev (default 10 when --effort is omitted)"
+msgstr "进入 dev 验证的最大候选提案数（未填 --effort 时默认 10）"
+
+#: commands/evolve.py
+msgid "maximum concurrent async branch executors (1–16)"
+msgstr "最大并发异步探索分支数（1–16）"
+
 #: commands/check.py
 msgid "maximum mean score for continuous rewards (0–1); default 0.9"
 msgstr "连续奖励均分上限（0–1），默认 0.9"
+
+#: commands/evolve.py
+msgid "maximum search-tree depth from the starting snapshot"
+msgstr "从起始版本算起的最大搜索树深度"
+
+#: commands/evolve.py
+msgid "maximum search-tree nodes to explore across the run"
+msgstr "本次进化允许探索的最大搜索树节点数"
+
+#: commands/evolve.py
+msgid "maximum train trials sent for evaluation (cached (bundle, task) pairs cost 0; default 100 when --effort is omitted)"
+msgstr "最多发出的训练试跑题次（同配置同题命中缓存不计次；未填 --effort 时默认 100）"
 
 #: text.py
 #, python-brace-format
@@ -2695,6 +2732,10 @@ msgstr ""
 msgid "optional anchor: a snapshot or candidate change id to branch the evolution from"
 msgstr "可选锚点：指定基于某个快照或候选改动编号继续分支进化"
 
+#: commands/evolve.py
+msgid "optional legacy preset (fast 4/50, balanced 10/100, deep 30/300); prefer explicit --max-proposals/--max-trials/--max-nodes/--max-depth/--concurrency"
+msgstr "可选的旧版档位预设（fast 4/50、balanced 10/100、deep 30/300）；建议直接指定 --max-proposals/--max-trials/--max-nodes/--max-depth/--concurrency"
+
 #: templates.py
 msgid "optional reference solution (when provided, Oracle must score > 0; < 0.2 warns with exemption for open-ended/subjective tasks; NOP must score 0)"
 msgstr "可选参考解（提供时 Oracle 须大于 0 分；小于 0.2 会给开放/主观任务豁免提示；NOP 必须 0 分）"
@@ -2722,14 +2763,6 @@ msgstr "可选：这些题要评测的工作区智能体，写成 名称 或 名
 #: commands/runs.py
 msgid "oracle run: the reference solutions"
 msgstr "参考解运行"
-
-#: commands/evolve.py
-msgid "override the effort's limit on train trials (a task already scored for the same bundle in this run is not counted again)"
-msgstr "覆盖所选档位的训练集评测题次上限（同一次运行里同一个包评过的题不再计）"
-
-#: commands/evolve.py
-msgid "override the effort's proposal limit (how many candidate proposals go to dev for validation)"
-msgstr "覆盖所选档位的提案上限（送入 dev 验证的候选提案数）"
 
 #: commands/datasets.py
 msgid "packing…"
@@ -2791,6 +2824,10 @@ msgstr "输出一个 JSON 文档；出错时在标准错误输出 {\"error\": {.
 #: commands/catalog.py
 msgid "print one full JSON object per line, ready to pipe into jq or rg"
 msgstr "每行输出一个完整 JSON 对象，方便直接管道给 jq / rg"
+
+#: commands/evolve.py
+msgid "print the resolved budget and search-tree hyperparameters without starting a paid run"
+msgstr "仅打印解析后的预算和搜索树超参数，不发起付费进化"
 
 #: commands/completion.py
 msgid "print the shell code that completes se's commands and options"
@@ -3758,6 +3795,10 @@ msgstr "登录在浏览器里被拒绝；重新运行 se login 从头开始"
 msgid "the site did not say where its services answer"
 msgstr "网站没有给出各项服务的地址"
 
+#: commands/evolve.py
+msgid "the snapshot id to download (se evolve versions lists them)"
+msgstr "要下载的版本编号（可用 se evolve versions 查看）"
+
 #: commands/runs.py
 msgid "the split: train, dev, test, ...; required when the benchmark has more than one split"
 msgstr "切分：train、dev、test……评测集有多份切分时必须写"
@@ -3927,6 +3968,10 @@ msgstr "本工作区没有评测集 {name}：请先用 se benchmark import 导�
 #: commands/check.py
 msgid "treat missing solution/solve.sh as an error instead of a warning"
 msgstr "将缺少 solution/solve.sh 视为报错而非警告"
+
+#: commands/evolve.py
+msgid "tree search"
+msgstr "树搜索"
 
 #: commands/runs.py
 msgid "trial_tool needs a JSON object with name and max_charge_micro_credits"

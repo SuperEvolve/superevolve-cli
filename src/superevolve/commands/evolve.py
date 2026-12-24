@@ -36,6 +36,8 @@ HELD_OUT = "test"
 OBJECTIVE_METRICS = (
     "score",
     "model_credits",
+    "tool_credits",
+    "total_credits",
     "total_tokens",
     "input_tokens",
     "uncached_input_tokens",
@@ -49,6 +51,8 @@ EFFORT_BUDGETS: dict[str, tuple[int, int]] = {
     "balanced": (10, 100),
     "deep": (30, 300),
 }
+DEFAULT_MAX_PROPOSALS = 10
+DEFAULT_MAX_TRIALS = 100
 
 
 def effort_labels() -> dict[str, str]:
@@ -79,14 +83,23 @@ def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentP
         "objectives in priority order, e.g. score,duration_sec. Use metrics.<key> only for custom metric.py output. "
         "the built-in metrics are {metrics}").format(metrics=", ".join(OBJECTIVE_METRICS)))
     start.add_argument("--scenario", help=_("the id of an existing scenario, in place of --benchmark and --name"))
-    start.add_argument("--effort", required=True, choices=EFFORTS, help=_(
-        "how hard to evolve (required): fast (light tweaks, 4/50), balanced (standard evolution, 10/100), deep (deep exploration, 30/300)"))
-    start.add_argument("--max-proposals", type=positive, default=None, help=_("override the effort's proposal limit (how many candidate proposals go to dev for validation)"))
+    start.add_argument("--effort", required=False, default=None, choices=EFFORTS, help=_(
+        "optional legacy preset (fast 4/50, balanced 10/100, deep 30/300); prefer explicit --max-proposals/--max-trials/--max-nodes/--max-depth/--concurrency"))
+    start.add_argument("--max-proposals", type=positive, default=None, help=_("maximum candidate proposals certified on dev (default 10 when --effort is omitted)"))
     start.add_argument("--max-trials", type=positive, default=None, help=_(
-        "override the effort's limit on train trials (a task already scored for the same bundle in this run is not counted again)"))
+        "maximum train trials sent for evaluation (cached (bundle, task) pairs cost 0; default 100 when --effort is omitted)"))
+    start.add_argument("--max-nodes", type=positive, default=None, help=_("maximum search-tree nodes to explore across the run"))
+    start.add_argument("--max-depth", type=positive, default=None, help=_("maximum search-tree depth from the starting snapshot"))
+    start.add_argument("--concurrency", type=positive, default=None, help=_("maximum concurrent async branch executors (1–16)"))
     start.add_argument("--objective", help=_("what to improve this time; by default the evolve engine decides"))
+    start.add_argument("--dry-run", action="store_true", help=_("print the resolved budget and search-tree hyperparameters without starting a paid run"))
     start.add_argument("--wait", action="store_true", help=_("wait until the evolve run ends; by default, return once it is started"))
     start.set_defaults(handler=start_command)
+    download = evolve.add_parser("download", parents=[common], help=_("download a committed snapshot's component package directly (no approval gate required)"))
+    download.add_argument("scenario_id")
+    download.add_argument("--snapshot", required=True, help=_("the snapshot id to download (se evolve versions lists them)"))
+    download.add_argument("-o", "--output", required=True, help=_("destination file path for the .tar.gz bundle"))
+    download.set_defaults(handler=download_command)
     status = evolve.add_parser("status", parents=[common], help=_("show an evolve run's state and progress"))
     status.add_argument("run_id")
     status.add_argument("--watch", action="store_true", help=_("keep refreshing until it ends; exits 1 when it fails or is cancelled"))
@@ -256,8 +269,10 @@ def _format_objective_value(key: str, val: float) -> str:
 def _continue_command(args: argparse.Namespace, scenario_id: str) -> str:
     """The `se evolve start` that starts this evolution on the scenario that exists: --scenario in
     place of what created it, with the options a start on a scenario takes."""
-    words = ["se", "evolve", "start", "--scenario", scenario_id, "--effort", args.effort]
-    for flag, value in (("--model", args.model), ("--max-proposals", args.max_proposals), ("--max-trials", args.max_trials),
+    words = ["se", "evolve", "start", "--scenario", scenario_id]
+    for flag, value in (("--effort", args.effort), ("--model", args.model), ("--max-proposals", args.max_proposals),
+                        ("--max-trials", args.max_trials), ("--max-nodes", getattr(args, "max_nodes", None)),
+                        ("--max-depth", getattr(args, "max_depth", None)), ("--concurrency", getattr(args, "concurrency", None)),
                         ("--objective", args.objective), ("--request-id", args.request_id), ("--workspace", args.workspace), ("--api", args.api)):
         if value is not None:
             words += [flag, str(value)]
@@ -359,6 +374,34 @@ async def _scenario(context: Context, client: Any, args: argparse.Namespace) -> 
 
 
 async def start_command(context: Context, args: argparse.Namespace) -> Result:
+    if args.concurrency is not None and args.concurrency > 16:
+        raise usage(_("--concurrency must be between 1 and 16"))
+    if args.dry_run:
+        base_props, base_trials = EFFORT_BUDGETS[args.effort] if args.effort else (DEFAULT_MAX_PROPOSALS, DEFAULT_MAX_TRIALS)
+        plan = {
+            "dry_run": True,
+            "scenario": args.scenario or args.name,
+            "benchmark": args.benchmark,
+            "effort": args.effort,
+            "budget": {
+                "max_proposals": args.max_proposals if args.max_proposals is not None else base_props,
+                "max_trials": args.max_trials if args.max_trials is not None else base_trials,
+                **({"max_nodes": args.max_nodes} if args.max_nodes is not None else {}),
+                **({"max_depth": args.max_depth} if args.max_depth is not None else {}),
+                **({"concurrency": args.concurrency} if args.concurrency is not None else {}),
+            },
+            "objectives": _parse_objectives(args.objectives) or ["score"],
+            "model": args.model,
+            "allowed_models": [v.strip() for v in args.allowed_models.split(",") if v.strip()] if args.allowed_models else None,
+        }
+        b = plan["budget"]
+        summary = (
+            f"Dry run (not submitted): proposals={b['max_proposals']}, trials={b['max_trials']}"
+            + (f", max_nodes={b['max_nodes']}" if "max_nodes" in b else "")
+            + (f", max_depth={b['max_depth']}" if "max_depth" in b else "")
+            + (f", concurrency={b['concurrency']}" if "concurrency" in b else "")
+        )
+        return Result(data=plan, lines=[summary], brief="dry-run")
     if args.model and args.model.startswith("bridge/"):
         context.out.progress(_("Keep the bridge connected. Answers from your own model use no platform credits; sandboxes, platform grading and the evolution analysis are billed by usage."))
     async with context.client() as client:
@@ -369,13 +412,25 @@ async def start_command(context: Context, args: argparse.Namespace) -> Result:
             ).format(scenario=scenario.id, judge=args.judge_model), REFUSED,
                 extra={"scenario_id": scenario.id, "requested_judge_model": args.judge_model,
                        "judge_model": scenario.judge_model if isinstance(scenario.judge_model, str) else None})
-        body: dict[str, Any] = {"scenario_id": scenario.id, "effort": args.effort}
-        preset_props, preset_trials = EFFORT_BUDGETS[args.effort]
-        if args.max_proposals is not None or args.max_trials is not None:
-            body["budget"] = {
+        body: dict[str, Any] = {"scenario_id": scenario.id}
+        if args.effort is not None:
+            body["effort"] = args.effort
+            preset_props, preset_trials = EFFORT_BUDGETS[args.effort]
+        else:
+            preset_props, preset_trials = DEFAULT_MAX_PROPOSALS, DEFAULT_MAX_TRIALS
+        explicit_tree = any(v is not None for v in (args.max_nodes, args.max_depth, args.concurrency))
+        if args.effort is None or args.max_proposals is not None or args.max_trials is not None or explicit_tree:
+            budget_body: dict[str, Any] = {
                 "max_proposals": args.max_proposals if args.max_proposals is not None else preset_props,
                 "max_trials": args.max_trials if args.max_trials is not None else preset_trials,
             }
+            if args.max_nodes is not None:
+                budget_body["max_nodes"] = args.max_nodes
+            if args.max_depth is not None:
+                budget_body["max_depth"] = args.max_depth
+            if args.concurrency is not None:
+                budget_body["concurrency"] = args.concurrency
+            body["budget"] = budget_body
         if args.objective is not None:
             body["objective"] = args.objective
         if args.model is not None:
@@ -384,9 +439,10 @@ async def start_command(context: Context, args: argparse.Namespace) -> Result:
         run = await _watch(context, client, started.run) if args.wait else started.run
     split_note = _("tries changes and picks the best on train only, without held-out validation") if run.mode == "train_only" else _("tries changes on train, scores each version on dev")
     made = _("Created scenario {name} ({id}) on benchmark {benchmark}") if created else _("Using the existing scenario {name} ({id}) on benchmark {benchmark}")
+    mode_label = effort_labels()[args.effort] if args.effort is not None else _("tree search")
     lines = [made.format(name=scenario.name, id=scenario.id, benchmark=scenario.benchmark),
              _("Started evolve run {run} ({effort} · proposal limit {proposals}, train trial limit {trials}): {note}").format(
-                 run=run.id, effort=effort_labels()[args.effort], proposals=run.budget.max_proposals, trials=run.budget.max_trials, note=split_note),
+                 run=run.id, effort=mode_label, proposals=run.budget.max_proposals, trials=run.budget.max_trials, note=split_note),
              _("Progress: se evolve status {run}; versions: se evolve versions {scenario}").format(run=run.id, scenario=scenario.id)]
     lines.extend(text.judge_lines(scenario.judge_model))
     if scenario.model.startswith("bridge/"):
@@ -534,3 +590,28 @@ async def comments_command(context: Context, args: argparse.Namespace) -> Result
         rows.append([g.id, state_labels.get(g.state, g.state), scope_label, anchor, g.message])
     table = Table(headers=[_("Guidance"), _("State"), _("Scope"), _("Anchor"), _("Message")], rows=rows)
     return Result(data=listed.to_dict(), table=table, brief=brief)
+
+
+async def download_command(context: Context, args: argparse.Namespace) -> Result:
+    """Download any committed snapshot's compiled component package directly without approval."""
+    import hashlib
+    dest = context.path(args.output)
+    async with context.client() as client:
+        response = await client.send(
+            "GET",
+            "/v1/scenarios/{scenario_id}/snapshots/{snapshot_id}/bundle",
+            engine="molt",
+            path={"scenario_id": args.scenario_id, "snapshot_id": args.snapshot},
+            headers={"accept": "application/gzip"},
+        )
+        raw = response.content
+        expected = response.headers.get("x-bundle-sha256")
+    digest = hashlib.sha256(raw).hexdigest()
+    if expected and expected != digest:
+        raise CliError("bundle_digest_mismatch", _("downloaded bundle sha256 did not match server header"), FAILED)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_bytes(raw)
+    line = _("Downloaded snapshot {snapshot} ({size} bytes, sha256 {sha}) to {path}").format(
+        snapshot=args.snapshot, size=len(raw), sha=digest[:12], path=args.output,
+    )
+    return Result(data={"scenario_id": args.scenario_id, "snapshot_id": args.snapshot, "path": str(dest), "sha256": digest, "bytes": len(raw)}, lines=[line], brief=str(dest))

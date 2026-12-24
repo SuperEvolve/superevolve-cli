@@ -387,8 +387,13 @@ def test_evolve_start_with_effort_and_async_feedback_guidance(tmp_path):
             "GET /molt/v1/scenarios/sc_1/guidance": {"guidances": [guidance_item]},
         }
     )
-    missing_effort = se(["evolve", "start", "--scenario", "sc_1", "--json"], home=tmp_path, api=api)
-    assert (missing_effort.code, missing_effort.error()["code"]) == (2, "usage")
+    # Effort is optional; omitting it submits explicit default hyperparameters
+    without_effort = se(["evolve", "start", "--scenario", "sc_1", "--json"], home=tmp_path, api=api)
+    assert without_effort.code == 0, without_effort.err
+    assert api.bodies("POST", "/molt/v1/evolve-runs")[-1] == {
+        "scenario_id": "sc_1",
+        "budget": {"max_proposals": 10, "max_trials": 100},
+    }
 
     started = se(["evolve", "start", "--scenario", "sc_1", "--effort", "deep"], home=tmp_path, api=api)
     assert started.code == 0, started.err

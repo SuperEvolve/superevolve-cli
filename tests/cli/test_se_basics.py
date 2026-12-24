@@ -126,7 +126,7 @@ def test_a_key_in_an_error_is_never_printed(tmp_path):
 def test_a_wrong_flag_value_is_a_usage_error_and_groups_take_the_global_flags(tmp_path):
     api = FakeApi({"GET /v1/datasets": {"datasets": [], "used_bytes": 0}})
     for argv in (["whoami", "--api", "ftp://x"], ["login", "--key", "k", "--service", "eval=nowhere"], ["eval", "run", "bench", "--limit", "0"],
-                 ["eval", "run", "bench", "-n", "-1"], ["evolve", "start", "--scenario", "s"], ["evolve", "start", "--scenario", "s", "--effort", "fast", "--max-proposals", "0"], ["evolve", "start", "--scenario", "s", "--effort", "fast", "--max-trials", "0"]):
+                 ["eval", "run", "bench", "-n", "-1"], ["evolve", "start", "--scenario", "s", "--concurrency", "99"], ["evolve", "start", "--scenario", "s", "--effort", "fast", "--max-proposals", "0"], ["evolve", "start", "--scenario", "s", "--effort", "fast", "--max-trials", "0"]):
         ran = se([*argv, "--json"], home=tmp_path, api=api)
         assert (ran.code, ran.error()["code"]) == (2, "usage"), argv
     assert api.sent == []
