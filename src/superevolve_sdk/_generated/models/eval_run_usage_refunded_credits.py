@@ -12,8 +12,8 @@ T = TypeVar("T", bound="EvalRunUsageRefundedCredits")
 @_attrs_define
 class EvalRunUsageRefundedCredits:
     """At settlement, the customer credits given back and how many charges they were. A trial that failed for the
-    platform's reason (its environment or its grading, not the agent) has its model calls given back; sandbox time is
-    not tied to a trial and is not. Absent from runs settled before refunds.
+    platform's reason (its environment or its grading, not the agent) has its model and tool calls given back; sandbox
+    time is not tied to a trial and is not. Absent from runs settled before refunds.
 
         Attributes:
             sum_ (float | None):

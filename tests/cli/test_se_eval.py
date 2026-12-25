@@ -579,22 +579,18 @@ def test_a_file_cut_off_midway_is_a_connection_error(tmp_path):
     assert (ran.code, ran.error()["code"]) == (5, "connection_failed")
 
 
-def test_trial_tool_requires_explicit_agent_train_and_keeps_zero_price(tmp_path):
+def test_an_evaluated_agent_gets_the_workspace_s_tools_on_any_split(tmp_path):
     api = FakeApi({"POST /v1/eval-runs": httpx.Response(202, json=eval_run(state="queued", run_type="agent"))})
-    grant = {"name": "sales.report", "max_charge_micro_credits": 0}
-    option = "trial_tool=" + json.dumps(grant)
 
-    def run(target, split, flag):
-        return se(["eval", "run", "bench", "-s", split, "-t", target, "--ak", flag, "--no-wait", "--json"], home=tmp_path, api=api)
+    def run(target, split):
+        return se(["eval", "run", "bench", "-s", split, "-t", target, "--ak", "tools=true", "--no-wait", "--json"], home=tmp_path, api=api)
 
-    assert run("agent", "train", option).code == 0
-    for target, split in [("agent", "test"), ("agent", "dev"), ("oracle", "train"), ("nop", "train")]:
-        assert run(target, split, option).code == 2
-    assert run("agent", "train", "trial_tool=arbitrary").code == 2
-    assert run("agent", "train", "web_search_max_micro_credits=10000").code == 2
-    sent = api.bodies("POST", "/v1/eval-runs")
-    assert len(sent) == 1
-    assert sent[0]["agent"]["kwargs"] == {"trial_tool": grant}
+    for split in ("train", "dev", "test"):
+        assert run("agent", split).code == 0
+    for target in ("oracle", "nop"):
+        assert run(target, "train").code == 2
+    assert [body["agent"]["kwargs"] for body in api.bodies("POST", "/v1/eval-runs")] == [{"tools": True}] * 3
+
 
 def test_unanswered_check_reuses_the_same_key_and_repacked_bytes_until_the_verdict(tmp_path):
     import os

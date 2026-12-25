@@ -210,6 +210,7 @@ from .eval_run_usage_agent_model_credits import EvalRunUsageAgentModelCredits
 from .eval_run_usage_charged_credits import EvalRunUsageChargedCredits
 from .eval_run_usage_model_credits import EvalRunUsageModelCredits
 from .eval_run_usage_refunded_credits import EvalRunUsageRefundedCredits
+from .eval_run_usage_tool_credits import EvalRunUsageToolCredits
 from .eval_run_usage_verifier_model_credits import EvalRunUsageVerifierModelCredits
 from .eval_trial import EvalTrial
 from .eval_trial_rewards_type_0 import EvalTrialRewardsType0
@@ -440,9 +441,6 @@ from .start_eval_run_request import StartEvalRunRequest
 from .start_eval_run_request_agent import StartEvalRunRequestAgent
 from .start_eval_run_request_agent_env import StartEvalRunRequestAgentEnv
 from .start_eval_run_request_agent_kwargs import StartEvalRunRequestAgentKwargs
-from .start_eval_run_request_agent_kwargs_trial_tool import (
-    StartEvalRunRequestAgentKwargsTrialTool,
-)
 from .start_eval_run_request_agent_name import StartEvalRunRequestAgentName
 from .start_eval_run_request_benchmark import StartEvalRunRequestBenchmark
 from .start_eval_run_request_sandbox import StartEvalRunRequestSandbox
@@ -472,6 +470,7 @@ from .task_check_detail_summary import TaskCheckDetailSummary
 from .task_result import TaskResult
 from .tool_call import ToolCall
 from .tool_catalog import ToolCatalog
+from .tool_catalog_down_item import ToolCatalogDownItem
 from .tool_catalog_platforms_item import ToolCatalogPlatformsItem
 from .tool_details import ToolDetails
 from .tool_details_example_input import ToolDetailsExampleInput
@@ -664,6 +663,7 @@ __all__ = (
     "EvalRunUsageChargedCredits",
     "EvalRunUsageModelCredits",
     "EvalRunUsageRefundedCredits",
+    "EvalRunUsageToolCredits",
     "EvalRunUsageVerifierModelCredits",
     "EvalTrial",
     "EvalTrialRewardsType0",
@@ -844,7 +844,6 @@ __all__ = (
     "StartEvalRunRequestAgent",
     "StartEvalRunRequestAgentEnv",
     "StartEvalRunRequestAgentKwargs",
-    "StartEvalRunRequestAgentKwargsTrialTool",
     "StartEvalRunRequestAgentName",
     "StartEvalRunRequestBenchmark",
     "StartEvalRunRequestSandbox",
@@ -872,6 +871,7 @@ __all__ = (
     "TaskResult",
     "ToolCall",
     "ToolCatalog",
+    "ToolCatalogDownItem",
     "ToolCatalogPlatformsItem",
     "ToolDetails",
     "ToolDetailsExampleInput",

@@ -67,8 +67,8 @@ def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentP
     run.add_argument("-l", "--limit", type=positive, help=_("take only the first N tasks of the split, in its fixed order"))
     run.add_argument("--runtime", help=_("the sandbox runtime (see se runtimes)"))
     run.add_argument("--ak", action="append", default=[], metavar="KEY=VALUE", help=_(
-        "a driver argument. deadline_sec is the time limit per task, in seconds. On train only, trial_tool takes a JSON object "
-        "naming one tool and its cap in micro-credits per trial (0 allows free calls only)"))
+        "a driver argument. deadline_sec is the time limit per task, in seconds. tools=true lets the agent find and call "
+        "the workspace's tools while it works; each successful call costs its price"))
     run.add_argument("--judge-model", metavar="PROVIDER/MODEL", help=_("platform model for grading, from se models. Omit for the platform default or tasks graded by rules alone"))
     run.add_argument("--verifier-env", help=argparse.SUPPRESS)
     run.add_argument("--wait", action=argparse.BooleanOptionalAction, default=True, help=_("wait until the run ends (the default); --no-wait returns once it is submitted"))
@@ -156,15 +156,7 @@ def request_of(args: argparse.Namespace) -> dict[str, Any]:
         if args.model is not None:
             agent["model"] = args.model
         if args.ak:
-            kwargs = pairs(args.ak, "--ak")
-            if "web_search_max_micro_credits" in kwargs:
-                raise usage(_("use --ak trial_tool to give the tool's name and its charge cap per trial"))
-            if "trial_tool" in kwargs:
-                if args.split != "train":
-                    raise usage(_("a trial tool can only be granted with -s train"))
-                if not isinstance(kwargs["trial_tool"], dict):
-                    raise usage(_("trial_tool needs a JSON object with name and max_charge_micro_credits"))
-            agent["kwargs"] = kwargs
+            agent["kwargs"] = pairs(args.ak, "--ak")
         if args.entrypoint is not None:
             if args.agent is None or args.driver not in (None, "custom"):
                 raise usage(_("--entrypoint is only for the custom driver with --agent"))
