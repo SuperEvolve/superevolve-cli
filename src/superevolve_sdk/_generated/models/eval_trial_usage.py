@@ -19,13 +19,16 @@ class EvalTrialUsage:
             receipt.
         verifier_model_credits (float | None | Unset): This trial's model credits for grading. Null without a matching
             receipt.
-        charged_credits (float | None | Unset): Customer credits charged for this trial's agent and verifier model calls
-            at settlement, less what was given back when the trial failed for the platform's reason; null without receipts.
+        tool_credits (float | None | Unset): This trial's credits for the tools its agent called. Null without a charged
+            call.
+        charged_credits (float | None | Unset): Customer credits charged for this trial's model and tool calls at
+            settlement, less what was given back when the trial failed for the platform's reason; null without receipts.
             Sandbox charges belong to the whole run.
     """
 
     agent_model_credits: float | None | Unset = UNSET
     verifier_model_credits: float | None | Unset = UNSET
+    tool_credits: float | None | Unset = UNSET
     charged_credits: float | None | Unset = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
@@ -42,6 +45,12 @@ class EvalTrialUsage:
         else:
             verifier_model_credits = self.verifier_model_credits
 
+        tool_credits: float | None | Unset
+        if isinstance(self.tool_credits, Unset):
+            tool_credits = UNSET
+        else:
+            tool_credits = self.tool_credits
+
         charged_credits: float | None | Unset
         if isinstance(self.charged_credits, Unset):
             charged_credits = UNSET
@@ -55,6 +64,8 @@ class EvalTrialUsage:
             field_dict["agent_model_credits"] = agent_model_credits
         if verifier_model_credits is not UNSET:
             field_dict["verifier_model_credits"] = verifier_model_credits
+        if tool_credits is not UNSET:
+            field_dict["tool_credits"] = tool_credits
         if charged_credits is not UNSET:
             field_dict["charged_credits"] = charged_credits
 
@@ -86,6 +97,15 @@ class EvalTrialUsage:
             d.pop("verifier_model_credits", UNSET)
         )
 
+        def _parse_tool_credits(data: object) -> float | None | Unset:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            return cast(float | None | Unset, data)
+
+        tool_credits = _parse_tool_credits(d.pop("tool_credits", UNSET))
+
         def _parse_charged_credits(data: object) -> float | None | Unset:
             if data is None:
                 return data
@@ -98,6 +118,7 @@ class EvalTrialUsage:
         eval_trial_usage = cls(
             agent_model_credits=agent_model_credits,
             verifier_model_credits=verifier_model_credits,
+            tool_credits=tool_credits,
             charged_credits=charged_credits,
         )
 

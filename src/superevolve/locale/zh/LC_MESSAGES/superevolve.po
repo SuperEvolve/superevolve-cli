@@ -1610,8 +1610,8 @@ msgid "a draft's task id or digest is invalid"
 msgstr "草稿题号或摘要不合法"
 
 #: commands/runs.py
-msgid "a driver argument. deadline_sec is the time limit per task, in seconds. On train only, trial_tool takes a JSON object naming one tool and its cap in micro-credits per trial (0 allows free calls only)"
-msgstr "驱动参数。deadline_sec 为单题时限（秒）。仅 train 可用 trial_tool 的 JSON 对象指定一个工具和每次试跑的微积分上限（0 仅免费）"
+msgid "a driver argument. deadline_sec is the time limit per task, in seconds. tools=true lets the agent find and call the workspace's tools while it works; each successful call costs its price"
+msgstr "驱动参数。deadline_sec 为单题时限（秒）。tools=true 让智能体答题时能查找和调用工作区的工具，成功的调用按单价扣积分"
 
 #: commands/files.py
 msgid "a file's path, such as agent/trajectory.json"
@@ -1661,10 +1661,6 @@ msgstr "题目或评测集目录（查询已有 --check-id 时省略）"
 #: commands/files.py
 msgid "a trial id, a trial name, or a task id (when the task ran only once)"
 msgstr "试验编号、试验名，或题号（这道题只跑了一次时）"
-
-#: commands/runs.py
-msgid "a trial tool can only be granted with -s train"
-msgstr "试跑工具仅可在 -s train 下授权"
 
 #: commands/datasets.py
 msgid "a version number, or latest for the latest version only"
@@ -3979,10 +3975,6 @@ msgstr "本工作区没有评测集 {name}：请先用 se benchmark import 导�
 msgid "treat missing solution/solve.sh as an error instead of a warning"
 msgstr "将缺少 solution/solve.sh 视为报错而非警告"
 
-#: commands/runs.py
-msgid "trial_tool needs a JSON object with name and max_charge_micro_credits"
-msgstr "trial_tool 需要含 name 和 max_charge_micro_credits 的 JSON 对象"
-
 #: commands/evolve.py
 msgid "tries changes and picks the best on train only, without held-out validation"
 msgstr "仅用训练集试改和选优，未做留出验证"
@@ -4039,10 +4031,6 @@ msgstr "上传一次性试跑包（目录或 tar.gz），返回候选编号"
 #, python-brace-format
 msgid "uploading part {done}/{total} ({seconds}s so far)"
 msgstr "上传中 {done}/{total} 片（已用 {seconds} 秒）"
-
-#: commands/runs.py
-msgid "use --ak trial_tool to give the tool's name and its charge cap per trial"
-msgstr "请用 --ak trial_tool 指定工具名称和单次费用上限"
 
 #: commands/bridge.py
 msgid "use an HTTPS address with no credentials, query or fragment; a loopback address may use HTTP"

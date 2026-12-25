@@ -5,6 +5,13 @@ rename or remove commands, flags, error codes, exit codes and `--json` fields; e
 listed under **Breaking** with its old and new form. A patch release (0.3.0 → 0.3.1) only fixes and
 adds, and never breaks a command line that worked.
 
+## Unreleased
+
+### Breaking
+
+- `se eval run --ak tools=true` lets the evaluated agent find and call all of the workspace's tools, on
+  any split. It replaces `--ak trial_tool=<JSON>`, one named tool on `train` with a cap, which is gone.
+
 ## 0.4.10
 
 ### Added

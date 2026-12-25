@@ -9,6 +9,7 @@ from attrs import field as _attrs_field
 from ..types import UNSET, Unset
 
 if TYPE_CHECKING:
+    from ..models.tool_catalog_down_item import ToolCatalogDownItem
     from ..models.tool_catalog_platforms_item import ToolCatalogPlatformsItem
     from ..models.tool_summary import ToolSummary
 
@@ -27,6 +28,8 @@ class ToolCatalog:
         tools (list[ToolSummary]):
         platforms (list[ToolCatalogPlatformsItem] | Unset): Without q, the platforms the suppliers' tools cover and how
             many tools each has. Name one in q to list them. Absent where the site has no such tools.
+        down (list[ToolCatalogDownItem] | Unset): Suppliers' tools that match q but cannot be used right now, because
+            their data source is failing. They come back by themselves. Absent when there are none.
         status (str | Unset): Present when something is missing from the listing. The tools listed work.
         missing (list[str] | Unset): What is missing, with status. tool_service is the suppliers' tools, away for the
             moment.
@@ -37,6 +40,7 @@ class ToolCatalog:
     next_offset: int | None
     tools: list[ToolSummary]
     platforms: list[ToolCatalogPlatformsItem] | Unset = UNSET
+    down: list[ToolCatalogDownItem] | Unset = UNSET
     status: str | Unset = UNSET
     missing: list[str] | Unset = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
@@ -61,6 +65,13 @@ class ToolCatalog:
                 platforms_item = platforms_item_data.to_dict()
                 platforms.append(platforms_item)
 
+        down: list[dict[str, Any]] | Unset = UNSET
+        if not isinstance(self.down, Unset):
+            down = []
+            for down_item_data in self.down:
+                down_item = down_item_data.to_dict()
+                down.append(down_item)
+
         status = self.status
 
         missing: list[str] | Unset = UNSET
@@ -79,6 +90,8 @@ class ToolCatalog:
         )
         if platforms is not UNSET:
             field_dict["platforms"] = platforms
+        if down is not UNSET:
+            field_dict["down"] = down
         if status is not UNSET:
             field_dict["status"] = status
         if missing is not UNSET:
@@ -88,6 +101,7 @@ class ToolCatalog:
 
     @classmethod
     def from_dict(cls, src_dict: Mapping[str, Any]) -> Self:
+        from ..models.tool_catalog_down_item import ToolCatalogDownItem
         from ..models.tool_catalog_platforms_item import ToolCatalogPlatformsItem
         from ..models.tool_summary import ToolSummary
 
@@ -119,6 +133,15 @@ class ToolCatalog:
 
                 platforms.append(platforms_item)
 
+        _down = d.pop("down", UNSET)
+        down: list[ToolCatalogDownItem] | Unset = UNSET
+        if _down is not UNSET:
+            down = []
+            for down_item_data in _down:
+                down_item = ToolCatalogDownItem.from_dict(down_item_data)
+
+                down.append(down_item)
+
         status = d.pop("status", UNSET)
 
         missing = cast(list[str], d.pop("missing", UNSET))
@@ -129,6 +152,7 @@ class ToolCatalog:
             next_offset=next_offset,
             tools=tools,
             platforms=platforms,
+            down=down,
             status=status,
             missing=missing,
         )
