@@ -24,7 +24,7 @@ from superevolve_sdk import (
     Retry,
 )
 
-from . import __version__, telemetry
+from . import __version__, autoupdate, telemetry
 from .commands import (
     agent,
     agent_connect,
@@ -281,4 +281,7 @@ def _run(words: list[str], recorder: telemetry.Recorder, out: Output, *, environ
 
 
 def run() -> NoReturn:
-    sys.exit(main())
+    code = main()
+    if sys.argv[1:2] != ["update"]:
+        autoupdate.start(Path.home(), os.environ)
+    sys.exit(code)

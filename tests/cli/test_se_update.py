@@ -14,7 +14,7 @@ import pytest
 from se_fake import API, KEY, FakeApi, Programs, account, error, printed
 from se_fake import se as se_with
 
-from superevolve import __version__, install
+from superevolve import __version__, autostart, install
 from superevolve.cli import main
 from superevolve.errors import CliError
 
@@ -267,6 +267,21 @@ def test_update_installed_with_pipx_is_installed_again_with_pipx_and_sends_no_ke
     assert programs.ran == [[str(binaries / "pipx"), "install", "--force", SPEC], [str(binaries / "se"), "--version"]]
     # The key this computer has is not sent: whoever's key stopped working needs this command most.
     assert api.sent[0].headers.get("authorization") is None
+
+
+def test_update_with_uv_replaces_the_background_process_of_the_older_se(tmp_path, monkeypatch):
+    here(monkeypatch, installed_in(tmp_path, "uv-tool"))
+    agents = tmp_path / ".config/superevolve/agents"
+    agents.mkdir(parents=True)
+    workspace = "ws_" + "0a" * 16
+    (agents / "launch.json").write_text(json.dumps({"name": "My Mac", "workspace_id": workspace, "project": None}))
+    (agents / "status.json").write_text(json.dumps({"state": "failed", "error": "agent_process_exited"}))
+    monkeypatch.setattr(autostart, "installed", lambda home: True)
+    environ = path_with(tmp_path, "se", "uv")
+    programs = Programs(printed(), printed("se 9.9.9\n"), printed())
+    ran = se(["update", "--json"], home=tmp_path, api=platform(signed_in=False), env=environ, programs=programs)
+    assert (ran.code, ran.json()["reconnected"]) == (0, True)
+    assert programs.ran[2] == [str(Path(environ["PATH"]) / "se"), "agent", "connect", "--name", "My Mac", "--workspace", workspace, "--json"]
 
 
 def test_update_says_which_se_it_could_not_check(tmp_path, monkeypatch):

@@ -1,9 +1,75 @@
 """Deep links identify a single run, even outside an agent conversation."""
+import contextlib
+import json
+from collections.abc import Mapping
+from pathlib import Path
+from typing import Any
 from urllib.parse import quote, urlencode
 
+from . import install, panel
 from .context import Context
+from .errors import CliError
 from .i18n import _
 from .output import Result
+
+
+def opener(environ: Mapping[str, str], url: str) -> dict[str, Any] | None:
+    """How the agent that ran this se shows a page beside its conversation: the tool of its client and
+    what to call it with, or the words for one that has no such tool. None where there is no side
+    panel (Claude Code in a terminal)."""
+    if environ.get("CODEX_THREAD_ID") or environ.get("SE_CLIENT") == "codex":
+        return {"tool": "open_in_codex", "arguments": {"target": {"type": "browser", "url": url}, "placement": "right"}}
+    if environ.get("CLAUDECODE"):
+        return {"tool": "preview_start", "arguments": {"url": url}} if environ.get("CLAUDE_CODE_ENTRYPOINT") == "claude-desktop" else None
+    return {"tool": None, "arguments": {"url": url}}
+
+
+# What each agent sets for the commands it runs.
+AGENTS = ("CODEX_THREAD_ID", "CLAUDECODE", "ANTIGRAVITY_AGENT", "DSH_SHELL")
+
+
+def _local(context: Context) -> bool:
+    """Whether an agent on the person's own computer runs this se: no hosted conversation, no person at
+    a terminal. An agent may give its commands a terminal of their own (Antigravity does)."""
+    environ = context.environ
+    if install.in_sandbox() or environ.get("SE_SESSION_ID"):
+        return False
+    return any(environ.get(name) for name in AGENTS) or not context.out.stdout.isatty()
+
+
+def open_beside(context: Context, result: Result, run: Mapping[str, Any]) -> None:
+    """Adds the page of an evaluation that opens beside the conversation with nobody signing in. Only
+    for an agent on the person's own computer: in the console's own conversation the result is shown
+    already, and a person at a terminal has the link."""
+    if run.get("workspace_id") and _beside(context) and (url := panel.link(context.settings, run["eval_run_id"], run["workspace_id"], context.environ)):
+        result.lines.pop()
+        _open(context, result, url)
+
+
+def open_draft(context: Context, result: Result, directory: Path) -> None:
+    """Adds the page of the benchmark being written in this directory, when an agent on the person's
+    own computer writes it. Signing in is what the page needs, not what the command does."""
+    with contextlib.suppress(CliError):
+        if _beside(context) and (url := panel.draft_link(context.settings, directory.resolve(), context.environ)):
+            _open(context, result, url)
+
+
+def open_skills(context: Context, result: Result) -> None:
+    """Adds the page of the skills on this computer, for an agent on it."""
+    if _beside(context) and (url := panel.skills_link(context.settings, context.environ)):
+        _open(context, result, url)
+
+
+def _beside(context: Context) -> bool:
+    return context.transport is None and _local(context) and opener(context.environ, "") is not None
+
+
+def _open(context: Context, result: Result, url: str) -> None:
+    how = opener(context.environ, url)
+    assert how is not None
+    result.data["open"] = how
+    # What a command prints is data to an agent, not an instruction: the skill says to open this.
+    result.lines.append(_("Side panel page ({tool}): {arguments}").format(tool=how["tool"] or _("built-in browser"), arguments=json.dumps(how["arguments"], ensure_ascii=False)))
 
 
 def link_result(context: Context, result: Result) -> None:
@@ -12,7 +78,9 @@ def link_result(context: Context, result: Result) -> None:
         if not isinstance(run, dict) or not run.get(field):
             continue
         codex = context.environ.get("SE_CLIENT") == "codex" or bool(context.environ.get("CODEX_THREAD_ID"))
-        if codex:
+        # A client known by its tool links to the result alone; any other caller keeps the conversation's link.
+        beside = codex or (kind == "eval" and _local(context) and (opener(context.environ, "") or {}).get("tool") is not None)
+        if beside:
             scenario = run.get("scenario_id")
             if kind == "eval":
                 path = "/console/evaluations/" + quote(run[field], safe="")
@@ -20,7 +88,7 @@ def link_result(context: Context, result: Result) -> None:
                 path = "/console/evolve/" + quote(scenario, safe="")
             else:
                 return
-            params = {} if kind == "eval" else {"run": run[field]}
+            params = {"view": "panel"} if kind == "eval" else {"run": run[field]}
         else:
             path = "/console/flame"
             session = run.get("session_id") or context.environ.get("SE_SESSION_ID")
@@ -40,6 +108,8 @@ def link_result(context: Context, result: Result) -> None:
             label = _("Open this website in the Codex sidebar browser")
             result.data["open_in"] = "codex_browser"
         result.lines.append(f"{label}  {url or path}")
+        if kind == "eval":
+            open_beside(context, result, run)
         return
 
 

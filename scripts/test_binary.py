@@ -55,7 +55,7 @@ def wait_until(check):
 
 
 def smoke(program, home, server, websocket):
-    env = {k: os.environ[k] for k in ("SYSTEMROOT", "TEMP", "TMP", "TMPDIR") if k in os.environ}
+    env = {"SE_AUTO_UPDATE": "0", **{k: os.environ[k] for k in ("SYSTEMROOT", "TEMP", "TMP", "TMPDIR") if k in os.environ}}
     env.update(HOME=str(home), USERPROFILE=str(home), PATH="", LC_ALL="zh_CN.UTF-8")
     def run(*args):
         result = subprocess.run([program, *args, "--json"], cwd=home, env=env, capture_output=True, check=False, timeout=30)

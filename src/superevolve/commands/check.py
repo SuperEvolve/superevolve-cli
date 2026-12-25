@@ -1,4 +1,4 @@
-"""se benchmark check (static | sandbox | agent) and se benchmark init."""
+"""se benchmark check (static | sandbox | agent), se benchmark init and se benchmark preview."""
 
 from __future__ import annotations
 
@@ -17,9 +17,11 @@ from superevolve_sdk import ApiConnectionError, ApiError, Client, models
 
 from .. import text
 from ..context import Context, chunks, pack
+from ..draft import read_draft
 from ..errors import FAILED, invalid_input, unanswered, usage, while_waiting
 from ..i18n import _, ngettext, spoken, task_locale
 from ..output import Result, Table, plain_table
+from ..side_panel import open_draft
 from ..static_check import BenchmarkStaticReport, check_benchmark_static
 from ..templates import ENVIRONMENT_FILE, descriptions, task_files
 from .benchmark_policy import ensure_publishable, language_flag
@@ -105,6 +107,12 @@ def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentP
     init.add_argument("--environment", metavar="REF", type=environment_ref, help=_(
         "a prepared environment, such as python-312@v1, written to environment/se-environment.json; se environments lists them"))
     init.set_defaults(handler=init_command)
+
+    preview = subcommands.add_parser("preview", parents=[common], help=_("read a benchmark being written on this computer: each task's question, reference answer and grading"), description=_(
+        "Reads the tasks in the directory and runs nothing. For an agent on your own computer it comes with `open`: the page that shows them "
+        "beside the conversation and follows every change to the files. Nothing is uploaded."))
+    preview.add_argument("directory", help=_("a task directory (with task.toml), or a benchmark directory with one subdirectory per task"))
+    preview.set_defaults(handler=preview_command)
 
 
 def environment_ref(value: str) -> str:
@@ -540,7 +548,27 @@ async def agent_check_command(context: Context, args: argparse.Namespace) -> Res
 
 
 async def init_command(context: Context, args: argparse.Namespace) -> Result:
-    return init_task(context.path(args.directory), args.directory, args.language, args.environment)
+    directory = context.path(args.directory)
+    result = init_task(directory, args.directory, args.language, args.environment)
+    open_draft(context, result, directory.parent)
+    return result
+
+
+async def preview_command(context: Context, args: argparse.Namespace) -> Result:
+    directory = context.path(args.directory).resolve()
+    if (directory / "task.toml").is_file():
+        directory = directory.parent
+    if not directory.is_dir():
+        raise invalid_input(_("{path} is not a directory").format(path=args.directory))
+    draft = read_draft(directory)
+    if not draft["tasks"]:
+        raise invalid_input(_("{path} has no task: a task is a subdirectory with task.toml").format(path=args.directory))
+    lacking = {"prompt": _("question"), "answer": _("reference answer"), "criteria": _("grading")}
+    tasks = [{"id": task["id"], "title": task["title"], "missing": [name for name in lacking if not task[name]]} for task in draft["tasks"]]
+    result = Result(data={"directory": str(directory), "title": draft["title"], "tasks": tasks}, brief=str(len(tasks)), lines=[draft["title"]], table=Table(
+        headers=[_("Task"), _("Title"), _("Not written yet")], rows=[[task["id"], task["title"], _(", ").join(lacking[name] for name in task["missing"]) or "—"] for task in tasks]))
+    open_draft(context, result, directory)
+    return result
 
 
 def init_task(directory: Path, label: str, language: str | None, environment: str | None = None) -> Result:

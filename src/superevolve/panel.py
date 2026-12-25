@@ -1,0 +1,264 @@
+"""The page of one evaluation's result, of a benchmark being written here or of the skills on this computer, served here
+for the side panel of the agent that ran `se` (Codex, Claude Code, Antigravity, WorkBuddy), so that
+nobody has to sign in there.
+
+The page is the console's own (`/console/panel.html`, the component its conversations show), passed on
+from the site; what it reads is asked of the eval service with the key `se login` saved. The process
+listens on 127.0.0.1 only and passes on nothing but reads of evaluation runs. The key comes on its
+standard input and never reaches the page. A page needs the secret of its link, kept as a cookie from
+then on, and a request must name this very address, so other sites open in a browser get nothing. A
+benchmark's directory and the skills are read here and sent nowhere; a benchmark's link is signed, so a page
+reads that one only, and a skill is named by its agent and its name, never by a path.
+
+One process serves every run of a key and a site; it leaves after two hours without a request."""
+
+from __future__ import annotations
+
+import contextlib
+import getpass
+import hashlib
+import hmac
+import json
+import os
+import re
+import secrets
+import stat
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from collections.abc import Mapping
+from http.cookies import CookieError, SimpleCookie
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+from urllib.parse import parse_qs, urlencode, urlsplit
+
+import httpx
+
+from . import __version__
+from .config import Settings
+from .draft import read_draft
+from .icons import icons_of
+from .local_agents import installed, skill_text, skills_of
+from .workers import worker_command
+
+PAGE = "/console/panel.html"
+MARK = 'name="superevolve-panel"'
+API = "/api/eval"
+DRAFT = "/api/draft"
+SKILLS = "/api/skills"
+READS = re.compile(r"/v1/eval-runs(?:/[^/?]+(?:/notes|/trials(?:/[^/?]+/artifacts(?:/[^?]+)?)?)?)?")
+FILES = re.compile(r"/console/(?:assets/[A-Za-z0-9._-]+|favicon-[0-9]+\.png)")
+IDLE_SECONDS = 2 * 60 * 60
+KEPT = {"PATH", "HOME", "TMPDIR", "TEMP", "TMP", "SYSTEMROOT", "SSL_CERT_FILE", "SSL_CERT_DIR", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY",
+        "CODEX_HOME", "DSH_HOME", "DSH_AGENTS_HOME"}
+
+
+def signed(secret: str, directory: str) -> str:
+    return hmac.new(secret.encode(), directory.encode(), hashlib.sha256).hexdigest()
+
+
+class Panel(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def __init__(self, config: Mapping[str, Any], transport: httpx.BaseTransport | None = None) -> None:
+        super().__init__(("127.0.0.1", 0), Handler)
+        self.host = f"127.0.0.1:{self.server_port}"
+        self.secret: str = config["secret"]
+        self.site: str = config["console"]
+        self.eval: str = config["eval"]
+        self.key: str = config["key"]
+        self.seen = time.monotonic()
+        self.upstream = httpx.Client(timeout=60, transport=transport)
+
+    def ready(self) -> bool:
+        """Whether the site has this page: an older one answers its address with the console."""
+        with contextlib.suppress(httpx.HTTPError):
+            answer = self.upstream.get(self.site + PAGE)
+            return answer.status_code == 200 and MARK in answer.text
+        return False
+
+
+class Handler(BaseHTTPRequestHandler):
+    server: Panel
+
+    def log_message(self, format: str, *args: Any) -> None:
+        pass
+
+    def _answer(self, status: int, body: bytes = b"", **headers: str) -> None:
+        self.send_response(status)
+        for name, value in {"content-length": str(len(body)), "cache-control": "no-store", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", **{k.replace("_", "-"): v for k, v in headers.items()}}.items():
+            self.send_header(name, value)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _json(self, value: Any) -> None:
+        self._answer(200, json.dumps(value, ensure_ascii=False).encode(), content_type="application/json; charset=utf-8")
+
+    def _known(self, given: str) -> bool:
+        return hmac.compare_digest(given.encode(), self.server.secret.encode())
+
+    def do_GET(self) -> None:
+        server = self.server
+        if self.headers.get("host") != server.host:
+            return self._answer(403)
+        url = urlsplit(self.path)
+        cookie = f"se_panel_{server.server_port}"
+        if url.path == PAGE and self._known(parse_qs(url.query).get("key", [""])[0]):
+            server.seen = time.monotonic()
+            return self._pass(server.site + PAGE, set_cookie=f"{cookie}={server.secret}; Path=/; HttpOnly; SameSite=Strict")
+        jar: SimpleCookie = SimpleCookie()
+        with contextlib.suppress(CookieError):
+            jar.load(self.headers.get("cookie", ""))
+        if cookie not in jar or not self._known(jar[cookie].value):
+            return self._answer(403)
+        server.seen = time.monotonic()
+        if url.path.startswith("/console/evaluations/"):  # The page's link to the full one, on the site.
+            return self._answer(302, location=server.site + self.path)
+        if FILES.fullmatch(url.path):
+            return self._pass(server.site + url.path)
+        if url.path == DRAFT:
+            asked = parse_qs(url.query)
+            directory = asked.get("dir", [""])[0]
+            if not hmac.compare_digest(asked.get("sign", [""])[0].encode(), signed(server.secret, directory).encode()):
+                return self._answer(403)
+            try:
+                draft = read_draft(Path(directory))
+            except OSError:
+                return self._answer(404)
+            return self._json(draft)
+        if url.path == SKILLS:
+            home = Path.home()
+            return self._json({"agents": [{"kind": agent.kind, "skills": skills_of(agent, home, None, os.environ)} for agent in installed(home, os.environ)],
+                               "icons": icons_of(home, os.environ)})
+        if url.path == f"{SKILLS}/text":
+            asked = parse_qs(url.query)
+            found = skill_text(asked.get("kind", [""])[0], asked.get("name", [""])[0], Path.home(), None, os.environ)
+            return self._answer(404) if found is None else self._json({"text": found[0], "truncated": found[1]})
+        path = url.path.removeprefix(API)
+        if url.path.startswith(API) and READS.fullmatch(path) and ".." not in path and "%2e" not in path.lower():
+            headers = {"authorization": f"Bearer {server.key}"}
+            if workspace := self.headers.get("x-workspace-id"):
+                headers["x-workspace-id"] = workspace
+            return self._pass(server.eval + path + (f"?{url.query}" if url.query else ""), headers)
+        self._answer(404)
+
+    def _pass(self, address: str, headers: Mapping[str, str] | None = None, **more: str) -> None:
+        try:
+            answer = self.server.upstream.get(address, headers=headers)
+        except httpx.HTTPError:
+            return self._answer(502)
+        self._answer(answer.status_code, answer.content, content_type=answer.headers.get("content-type", "application/octet-stream"), **more)
+
+
+def worker(config: Mapping[str, Any]) -> int:
+    """Serves until nobody has asked for two hours. Says where it listens in a file only its owner reads."""
+    state = Path(config["state"])
+    with Panel(config) as server:
+        if not server.ready():
+            return 1
+        part = state.with_name(f"{state.name}.{os.getpid()}.tmp")
+        with os.fdopen(os.open(part, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as file:
+            json.dump({"port": server.server_port, "secret": server.secret}, file)
+        part.replace(state)
+
+        def leave() -> None:
+            while time.monotonic() - server.seen < IDLE_SECONDS:
+                time.sleep(30)
+            server.shutdown()
+
+        threading.Thread(target=leave, daemon=True).start()
+        server.serve_forever()
+    return 0
+
+
+def main() -> int:
+    return worker(json.load(sys.stdin))
+
+
+def _listening(state: Path) -> str | None:
+    """The address of the process that wrote the file, with its secret, if it still answers."""
+    with contextlib.suppress(OSError, ValueError, KeyError, httpx.HTTPError):
+        found = json.loads(state.read_text(encoding="utf-8"))
+        address = f"http://127.0.0.1:{found['port']}{PAGE}?{urlencode({'key': found['secret']})}"
+        with httpx.Client(trust_env=False, timeout=5) as client:
+            if client.get(address).status_code == 200:
+                return address
+    return None
+
+
+def _writable(directory: Path) -> bool:
+    """Whether the state can be kept there, in a directory that is this person's alone: another one's
+    in the shared temporary directory would be told the key's secret."""
+    try:
+        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        with tempfile.TemporaryFile(dir=directory):
+            pass
+        about = directory.lstat()
+    except OSError:
+        return False
+    return sys.platform == "win32" or (stat.S_ISDIR(about.st_mode) and about.st_uid == os.getuid() and not about.st_mode & 0o077)
+
+
+def link(settings: Settings, run_id: str, workspace_id: str, environ: Mapping[str, str]) -> str | None:
+    """The page of this run on this computer; None when it cannot be had."""
+    address = _serve(settings, environ)
+    return address and f"{address}&{urlencode({'run': run_id, 'workspace_id': workspace_id})}"
+
+
+def draft_link(settings: Settings, directory: Path, environ: Mapping[str, str]) -> str | None:
+    """The page of the benchmark being written in this directory; None when it cannot be had."""
+    address = _serve(settings, environ)
+    if address is None:
+        return None
+    secret = parse_qs(urlsplit(address).query)["key"][0]
+    return f"{address}&{urlencode({'draft': str(directory), 'sign': signed(secret, str(directory))})}"
+
+
+def skills_link(settings: Settings, environ: Mapping[str, str]) -> str | None:
+    """The page of the skills the agents on this computer read; None when it cannot be had. In Codex it
+    carries the conversation's id, which is what puts a sentence into that conversation's box."""
+    address = _serve(settings, environ)
+    thread = environ.get("CODEX_THREAD_ID")
+    return address and f"{address}&{urlencode({'skills': '1', **({'thread': thread} if thread else {})})}"
+
+
+def _serve(settings: Settings, environ: Mapping[str, str]) -> str | None:
+    """The page's address, starting the process when none runs; None without a console address, with a
+    site that has no such page, or in a sandbox that refuses to listen."""
+    service = settings.services.get("eval") or settings.api
+    if settings.console is None or settings.key is None or service is None:
+        return None
+    # Another key, site, service or version of se is another process.
+    whose = hashlib.sha256(f"{__version__}\n{settings.console}\n{service}\n{settings.key}".encode()).hexdigest()[:16]
+    state = settings.path.parent / "panels" / f"{whose}.json"
+    address = _listening(state)
+    if address is None and not _writable(state.parent):
+        # An agent's sandbox may let its commands write in the project and the temporary directory only.
+        state = Path(tempfile.gettempdir()) / f"superevolve-panels-{getpass.getuser()}" / state.name
+        address = _listening(state) if _writable(state.parent) else None
+    if address is None:
+        try:
+            state.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            state.unlink(missing_ok=True)
+            config = {"state": str(state), "secret": secrets.token_urlsafe(24), "console": settings.console, "eval": service, "key": settings.key}
+            process = subprocess.Popen(worker_command("panel"), env={k: v for k, v in environ.items() if k.upper() in KEPT}, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                       start_new_session=True, creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0, cwd=state.parent.anchor)
+            assert process.stdin is not None
+            with process.stdin as pipe:
+                pipe.write(json.dumps(config).encode())
+        except OSError:
+            return None
+        for _attempt in range(100):
+            if state.exists() or process.poll() is not None:
+                break
+            time.sleep(0.1)
+        process.returncode = process.returncode or 0  # left to itself: Python would otherwise warn that it still runs
+        address = _listening(state)
+    return address
+
+
+if __name__ == "__main__":
+    sys.exit(main())

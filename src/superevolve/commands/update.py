@@ -24,7 +24,8 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from .. import __version__, autostart, install, plugin
+from .. import __version__, autostart, autoupdate, install, plugin
+from ..config import CONFIG_FILE, read_config, write_config
 from ..context import Context
 from ..errors import UNAVAILABLE, USAGE, CliError
 from ..i18n import _
@@ -40,7 +41,18 @@ def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentP
         "The platform says which version of se it runs and the commit it was built at: the se its member sandboxes hold. se installs that commit of its own "
         "repository the way this se was installed (the binary release, uv tool, pipx, or pip), then checks that the se on your PATH says the new version. It asks the platform se already "
         "uses (from se login, or SE_API) and sends no API key, so a key that stopped working is no reason to be turned away."))
+    update.add_argument("--auto", choices=("on", "off"), help=_("whether se updates itself in the background (it does unless turned off); changes only that, and installs nothing now"))
     update.set_defaults(handler=update_command)
+
+
+def _auto(context: Context, on: bool) -> Result:
+    path = context.home / CONFIG_FILE
+    kept = {name: value for name, value in read_config(path).items() if name != "auto_update"}
+    write_config(path, kept if on else {**kept, "auto_update": False})
+    by = autoupdate.switched_off(context.home, context.environ)
+    line = (_("se updates itself in the background") if by is None else _("se updates only when you run se update") if by == "config"
+            else _("se updates only when you run se update: {variable} turns the rest off").format(variable=by))
+    return Result(data={"auto": by is None, **({"disabled_by": by} if by else {})}, lines=[line], brief="on" if by is None else "off")
 
 
 async def _platform(context: Context) -> Published:
@@ -114,6 +126,8 @@ async def _update_binary(context: Context, how: install.Install, wanted: Publish
 
 
 async def update_command(context: Context, args: argparse.Namespace) -> Result:
+    if args.auto is not None:
+        return _auto(context, args.auto == "on")
     wanted = await _platform(context)
     data = {"se": __version__, "platform": {"version": wanted.version, "commit": wanted.commit}, "source": install.SOURCE}
     # Only forward: an se newer than the platform's (installed from main before the platform names it)
@@ -136,8 +150,10 @@ async def update_command(context: Context, args: argparse.Namespace) -> Result:
     if running != wanted.version:
         raise CliError("update_unverified", _("se {version} was installed, but {path} --version says {running}: that se is not the one that was installed").format(
             version=wanted.version, path=se, running=running), USAGE, extra={"expected": wanted.version, "running": running, "se": str(se)})
+    connected = _reconnect(context, str(se))
     return Result(
-        data={**data, "updated": True, "install": {"manner": how.manner, "path": str(how.path), "command": command, "se": str(se)}},
-        lines=[_("✓ Updated se {old} → {new}").format(old=__version__, new=wanted.version), f"  {wanted.spec}"],
+        data={**data, "updated": True, "install": {"manner": how.manner, "path": str(how.path), "command": command, "se": str(se)}, "reconnected": connected},
+        lines=[_("✓ Updated se {old} → {new}").format(old=__version__, new=wanted.version), f"  {wanted.spec}",
+               *([_("The background process still runs the older se: run se agent connect")] if connected is False else [])],
         brief=wanted.version,
     )

@@ -1,0 +1,17 @@
+{
+  "name": "@superevolve/dsh-result-panel",
+  "version": "1.0.0",
+  "description": "Opens the result of a SuperEvolve evaluation beside the conversation",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": { ".": "./index.js", "./client": "./client.js", "./package.json": "./package.json" },
+  "files": ["index.js", "client.js", "cordis.patch.yml"],
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": ["@deepseek-ai/dsh-api-session-controller", "@deepseek-ai/dsh-client-ui-sidebar-right", "@deepseek-ai/dsh-client-ui-sidebar-browser"]
+    }
+  }
+}

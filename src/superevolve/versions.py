@@ -26,7 +26,7 @@ from pathlib import Path
 
 from superevolve_sdk import ApiConnectionError, ApiError, Client, Retry
 
-from . import CLIENT, __version__, install
+from . import CLIENT, __version__, autoupdate, install
 from .config import Settings, write_config
 from .context import Context
 from .errors import UNAVAILABLE, CliError, from_failure
@@ -171,4 +171,6 @@ def check(context: Context, command: str | None) -> None:
         return
     _write(out, path, now, version)
     if newer(version, __version__):
-        out.progress(_("se {current} is older than the se the platform runs ({platform}): run se update").format(current=__version__, platform=version))
+        said = (_("se {current} is older than the se the platform runs ({platform}): it updates itself in the background, or run se update to do it now")
+                if autoupdate.allowed(context.home, context.environ) else _("se {current} is older than the se the platform runs ({platform}): run se update"))
+        out.progress(said.format(current=__version__, platform=version))

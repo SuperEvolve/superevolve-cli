@@ -952,6 +952,10 @@ msgstr "{target} 不读、没装的：{names}"
 msgid "Not logged in: no key is saved in {path}"
 msgstr "未登录：{path} 里没有保存密钥"
 
+#: commands/check.py
+msgid "Not written yet"
+msgstr "还没写"
+
 #: commands/runs.py
 msgid "Nothing submitted (--dry-run)"
 msgstr "没有提交任务（--dry-run）"
@@ -1070,6 +1074,10 @@ msgstr "质检"
 #: templates.py
 msgid "Read the integers in `/app/input.txt` (one per line) and write their sum, as a single integer followed by a newline, to `/app/output.txt`. Then write one sentence to `/app/explanation.txt` saying how you found the sum.\n"
 msgstr "读取 `/app/input.txt` 里的整数（每行一个），把它们的和写入 `/app/output.txt`，只写一个整数，末尾换行。再在 `/app/explanation.txt` 里用一句话说明你是怎么求和的。\n"
+
+#: commands/check.py
+msgid "Reads the tasks in the directory and runs nothing. For an agent on your own computer it comes with `open`: the page that shows them beside the conversation and follows every change to the files. Nothing is uploaded."
+msgstr "读取目录里的题目，不运行任何东西。在你自己电脑的智能体里运行时，返回里带 `open`：一个在对话旁边显示这些题目的页面，文件一改就跟着变。不上传任何内容。"
 
 #: commands/evolve.py
 msgid "Reason"
@@ -1237,6 +1245,11 @@ msgstr "这次运行在训练集上一共发出了 {trials} / {limit} 题次的�
 #, python-brace-format
 msgid "Sent {trials} / {limit} train trials in all; the train trial limit was reached before the proposal limit ({proposals})"
 msgstr "这次运行在训练集上一共发出了 {trials} / {limit} 题次的评测，训练题次达到上限，没提满 {proposals} 个提案就结束了"
+
+#: side_panel.py
+#, python-brace-format
+msgid "Side panel page ({tool}): {arguments}"
+msgstr "侧边栏结果页（{tool}）：{arguments}"
 
 #: commands/datasets.py commands/files.py
 msgid "Size"
@@ -1424,7 +1437,7 @@ msgstr "当前工作区没有可用的预设环境。"
 msgid "Time"
 msgstr "时间"
 
-#: commands/author.py commands/plaza.py commands/tools.py
+#: commands/author.py commands/check.py commands/plaza.py commands/tools.py
 msgid "Title"
 msgstr "标题"
 
@@ -1849,6 +1862,10 @@ msgstr "二进制文件"
 msgid "browse the public Agent Plaza, inspect an agent, and clone it into the workspace"
 msgstr "浏览公开智能体广场、查看详情并一键导入工作区"
 
+#: side_panel.py
+msgid "built-in browser"
+msgstr "内置浏览器"
+
 #: commands/tools.py
 msgid "call a tool by its name in the catalog; takes only registered tools and JSON input"
 msgstr "按目录名称调用工具，仅接收已登记的工具和 JSON 参数"
@@ -2220,6 +2237,10 @@ msgstr "请填写保存密钥的环境变量名"
 #: commands/dataset_git.py
 msgid "give the repository's address without a user name or password: se records it with the benchmark for every member of the workspace to read, and git takes credentials from its credential helper"
 msgstr "请给出不带用户名和密码的仓库地址：se 会把地址随评测集记录下来，工作区每个成员都能看到；凭据由 git 的凭据助手提供"
+
+#: commands/check.py
+msgid "grading"
+msgstr "评分标准"
 
 #: commands/author.py
 msgid "hand a new authoring job to AutoBench"
@@ -2808,9 +2829,17 @@ msgstr "将某版拉到空目录，并在目录外记下它的版本、指纹和
 msgid "put se and its skills into the agents on this computer"
 msgstr "把 se 和它的技能装进这台电脑上的智能体"
 
+#: commands/check.py
+msgid "question"
+msgstr "题目"
+
 #: text.py
 msgid "queued"
 msgstr "排队中"
+
+#: commands/check.py
+msgid "read a benchmark being written on this computer: each task's question, reference answer and grading"
+msgstr "查看本机正在写的评测集：每道题的题目、参考答案和评分标准"
 
 #: commands/tools.py
 msgid "read a call's result again, until it expires"
@@ -2831,6 +2860,10 @@ msgstr "按工具名称和请求编号找回断线前的回执，不发起新调
 #: commands/trajectories.py
 msgid "redact a trajectory and store it in ~/files/trajectories: a known format becomes ATIF, anything else is kept as redacted text"
 msgstr "脱敏后存进 ~/files/trajectories：认得的格式转成 ATIF，其余存脱敏后的原文"
+
+#: commands/check.py
+msgid "reference answer"
+msgstr "参考答案"
 
 #: commands/benchmark_policy.py
 msgid "regression and comparison use all tasks; evolution keeps a held-out test set"
@@ -3007,6 +3040,19 @@ msgstr "se 正在上报运行过的命令。运行 se telemetry off 可以关闭
 msgid "se reports which commands run, how long they take and how they end, never their arguments or content. Run se telemetry off to stop it"
 msgstr "se 会上报运行了哪些命令、用时和结果，不上报参数和内容。运行 se telemetry off 可以关闭"
 
+#: commands/update.py
+msgid "se updates itself in the background"
+msgstr "se 会在后台自动更新"
+
+#: commands/update.py
+msgid "se updates only when you run se update"
+msgstr "se 只在你运行 se update 时更新"
+
+#: commands/update.py
+#, python-brace-format
+msgid "se updates only when you run se update: {variable} turns the rest off"
+msgstr "se 只在你运行 se update 时更新：{variable} 关掉了自动更新"
+
 #: install.py
 #, python-brace-format
 msgid "se was installed with pip, but {python} has no pip to install with: install pip there, or install se with uv tool or pipx"
@@ -3021,6 +3067,11 @@ msgstr "se 是用 {tool} 装的，但 PATH 里找不到 {tool}：把它放回 PA
 #, python-brace-format
 msgid "se will not overwrite {names} in {directory}, which it did not install: move them away and install again (nothing was changed)"
 msgstr "{directory} 里已有不是 se 装的 {names}，不覆盖；挪走它们再装（哪里都没有改）"
+
+#: versions.py
+#, python-brace-format
+msgid "se {current} is older than the se the platform runs ({platform}): it updates itself in the background, or run se update to do it now"
+msgstr "se {current} 比平台在用的 se（{platform}）旧：它会在后台自动更新，也可以运行 se update 马上更新"
 
 #: versions.py
 #, python-brace-format
@@ -4077,6 +4128,10 @@ msgstr "这次想改进什么；不写由进化引擎定"
 msgid "where to install: {targets}, or a directory; may be given more than once; defaults to claude and agents (all three tools read those)"
 msgstr "装到哪里：{targets} 或一个目录，可写多次；默认 claude 和 agents（三种工具都读得到）"
 
+#: commands/update.py
+msgid "whether se updates itself in the background (it does unless turned off); changes only that, and installs nothing now"
+msgstr "se 是否在后台自动更新（默认开启）；只改这个设置，这次不安装"
+
 #: commands/author.py
 msgid "whole draft"
 msgstr "整套"
@@ -4455,6 +4510,11 @@ msgstr "{path} 不存在"
 #, python-brace-format
 msgid "{path} has no content"
 msgstr "{path} 里没有内容"
+
+#: commands/check.py
+#, python-brace-format
+msgid "{path} has no task: a task is a subdirectory with task.toml"
+msgstr "{path} 里没有题目：一道题是一个含 task.toml 的子目录"
 
 #: commands/check.py
 #, python-brace-format

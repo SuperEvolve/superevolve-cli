@@ -20,6 +20,9 @@ def main():
     if sys.argv[1:] == ["--se-worker-telemetry"]:
         from superevolve.telemetry import main as telemetry
         return telemetry()
+    if sys.argv[1:] == ["--se-worker-panel"]:
+        from superevolve.panel import main as panel
+        return panel()
     from superevolve.cli import run
     return run()
 

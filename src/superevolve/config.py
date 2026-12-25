@@ -74,11 +74,11 @@ def flag_address(value: str, flag: str) -> str:
 
 def read_config(path: Path) -> dict[str, Any]:
     """The config file as its fields, checked: {} when there is none."""
-    if not path.exists():
-        return {}
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-    except OSError as error:
+    except (FileNotFoundError, NotADirectoryError):
+        return {}
+    except OSError as error:  # An agent's sandbox may keep its commands from the file.
         raise invalid(str(path), _("cannot be read ({error})").format(error=error)) from error
     except (ValueError, UnicodeDecodeError) as error:
         raise invalid(str(path), _("not JSON ({error})").format(error=error)) from error

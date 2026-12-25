@@ -7,8 +7,26 @@ adds, and never breaks a command line that worked.
 
 ## Unreleased
 
+### Added
+
+- An evaluation run started or read by an agent on your computer comes with `open`: the page of its
+  result, to be shown beside the conversation with nobody signing in, and the tool that shows it
+  (`open_in_codex` in Codex, `preview_start` in the Claude desktop app, the built-in browser elsewhere).
+  `se` serves that page on 127.0.0.1, read-only, and stops after two hours without use.
+- `se benchmark preview DIR` reads a benchmark being written on this computer: each task's question,
+  reference answer and grading, and what is not written yet. For an agent it comes with `open`, a page
+  that follows every change to the files; `se benchmark init` gives the same page. Nothing is uploaded.
+- `se agent skills` run by an agent on your computer comes with `open`: a page of the skills its agents
+  read, each with its SKILL.md, read on this computer and sent nowhere.
+- `se` updates itself in the background, at most once in six hours, when it was installed as the binary
+  release or with uv tool or pipx. `se update --auto off` or `SE_AUTO_UPDATE=0` stops it.
+- A plugin for DeepSeek Harness (`runtime/dsh`) opens the result page beside its conversation.
+
 ### Fixed
 
+- `se update` of an se installed with uv tool, pipx or pip has the new se take over the background process
+  of `se agent connect`, which went on running the old one.
+- A config file the agent's sandbox does not let `se` read is reported as `config_invalid`, not as a bug.
 - `se benchmark check` accepts Harbor's `public`, `no-network` and `allowlist` modes. It
   reports invalid network declarations before uploading tasks for sandbox or agent checks.
 
