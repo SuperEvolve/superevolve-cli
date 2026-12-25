@@ -5,7 +5,7 @@ rename or remove commands, flags, error codes, exit codes and `--json` fields; e
 listed under **Breaking** with its old and new form. A patch release (0.3.0 → 0.3.1) only fixes and
 adds, and never breaks a command line that worked.
 
-## Unreleased
+## 0.4.10
 
 ### Added
 
@@ -27,6 +27,9 @@ adds, and never breaks a command line that worked.
 - `se update` of an se installed with uv tool, pipx or pip has the new se take over the background process
   of `se agent connect`, which went on running the old one.
 - A config file the agent's sandbox does not let `se` read is reported as `config_invalid`, not as a bug.
+- `se benchmark check` passes a task whose reference solution scores above 0, where it asked for 0.2; a
+  score under 0.2 comes with a warning. An open-ended task may leave out `solution/solve.sh`, and files
+  nested under `tests/reference/` are no longer taken for a leaked answer.
 - `se benchmark check` accepts Harbor's `public`, `no-network` and `allowlist` modes. It
   reports invalid network declarations before uploading tasks for sandbox or agent checks.
 
