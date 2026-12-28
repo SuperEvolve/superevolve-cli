@@ -12,6 +12,11 @@ adds, and never breaks a command line that worked.
 - `se eval run --ak tools=true` lets the evaluated agent find and call all of the workspace's tools, on
   any split. It replaces `--ak trial_tool=<JSON>`, one named tool on `train` with a cap, which is gone.
 
+### Added
+
+- In Codex, a text selected on the page of an evaluation's result or of a benchmark being written goes
+  into the conversation's box with where it is from, as on the page of the skills. Nothing is sent.
+
 ## 0.4.10
 
 ### Added

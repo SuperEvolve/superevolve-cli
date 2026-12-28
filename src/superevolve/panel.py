@@ -202,10 +202,17 @@ def _writable(directory: Path) -> bool:
     return sys.platform == "win32" or (stat.S_ISDIR(about.st_mode) and about.st_uid == os.getuid() and not about.st_mode & 0o077)
 
 
+def _query(environ: Mapping[str, str], **asked: str) -> str:
+    """What the page shows. In Codex it carries the conversation's id, which is what puts a sentence
+    or a selected text into that conversation's box."""
+    thread = environ.get("CODEX_THREAD_ID")
+    return urlencode({**asked, **({"thread": thread} if thread else {})})
+
+
 def link(settings: Settings, run_id: str, workspace_id: str, environ: Mapping[str, str]) -> str | None:
     """The page of this run on this computer; None when it cannot be had."""
     address = _serve(settings, environ)
-    return address and f"{address}&{urlencode({'run': run_id, 'workspace_id': workspace_id})}"
+    return address and f"{address}&{_query(environ, run=run_id, workspace_id=workspace_id)}"
 
 
 def draft_link(settings: Settings, directory: Path, environ: Mapping[str, str]) -> str | None:
@@ -214,15 +221,13 @@ def draft_link(settings: Settings, directory: Path, environ: Mapping[str, str]) 
     if address is None:
         return None
     secret = parse_qs(urlsplit(address).query)["key"][0]
-    return f"{address}&{urlencode({'draft': str(directory), 'sign': signed(secret, str(directory))})}"
+    return f"{address}&{_query(environ, draft=str(directory), sign=signed(secret, str(directory)))}"
 
 
 def skills_link(settings: Settings, environ: Mapping[str, str]) -> str | None:
-    """The page of the skills the agents on this computer read; None when it cannot be had. In Codex it
-    carries the conversation's id, which is what puts a sentence into that conversation's box."""
+    """The page of the skills the agents on this computer read; None when it cannot be had."""
     address = _serve(settings, environ)
-    thread = environ.get("CODEX_THREAD_ID")
-    return address and f"{address}&{urlencode({'skills': '1', **({'thread': thread} if thread else {})})}"
+    return address and f"{address}&{_query(environ, skills='1')}"
 
 
 def _serve(settings: Settings, environ: Mapping[str, str]) -> str | None:
