@@ -9,10 +9,8 @@ from attrs import field as _attrs_field
 from ..types import UNSET, Unset
 
 if TYPE_CHECKING:
-    from ..models.tool_details_example_input import ToolDetailsExampleInput
     from ..models.tool_details_input_schema import ToolDetailsInputSchema
     from ..models.tool_details_last_call_type_0 import ToolDetailsLastCallType0
-    from ..models.tool_summary import ToolSummary
 
 
 T = TypeVar("T", bound="ToolDetails")
@@ -26,16 +24,10 @@ class ToolDetails:
         title (str):
         description (str):
         platform (str):
-        category (str):
         max_charge_micro_credits (int):
         price_micro_credits (int):
         workspace_id (str):
         input_schema (ToolDetailsInputSchema): JSON Schema of the public input object.
-        tags (list[str]):
-        related (list[ToolSummary]):
-        output (str | Unset):
-        limits (str | Unset):
-        example_input (ToolDetailsExampleInput | Unset):
         last_call (None | ToolDetailsLastCallType0 | Unset): This caller's last direct, non-running request here. Null
             means no observations.
     """
@@ -44,16 +36,10 @@ class ToolDetails:
     title: str
     description: str
     platform: str
-    category: str
     max_charge_micro_credits: int
     price_micro_credits: int
     workspace_id: str
     input_schema: ToolDetailsInputSchema
-    tags: list[str]
-    related: list[ToolSummary]
-    output: str | Unset = UNSET
-    limits: str | Unset = UNSET
-    example_input: ToolDetailsExampleInput | Unset = UNSET
     last_call: None | ToolDetailsLastCallType0 | Unset = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
@@ -68,8 +54,6 @@ class ToolDetails:
 
         platform = self.platform
 
-        category = self.category
-
         max_charge_micro_credits = self.max_charge_micro_credits
 
         price_micro_credits = self.price_micro_credits
@@ -77,21 +61,6 @@ class ToolDetails:
         workspace_id = self.workspace_id
 
         input_schema = self.input_schema.to_dict()
-
-        tags = self.tags
-
-        related = []
-        for related_item_data in self.related:
-            related_item = related_item_data.to_dict()
-            related.append(related_item)
-
-        output = self.output
-
-        limits = self.limits
-
-        example_input: dict[str, Any] | Unset = UNSET
-        if not isinstance(self.example_input, Unset):
-            example_input = self.example_input.to_dict()
 
         last_call: dict[str, Any] | None | Unset
         if isinstance(self.last_call, Unset):
@@ -109,21 +78,12 @@ class ToolDetails:
                 "title": title,
                 "description": description,
                 "platform": platform,
-                "category": category,
                 "max_charge_micro_credits": max_charge_micro_credits,
                 "price_micro_credits": price_micro_credits,
                 "workspace_id": workspace_id,
                 "input_schema": input_schema,
-                "tags": tags,
-                "related": related,
             }
         )
-        if output is not UNSET:
-            field_dict["output"] = output
-        if limits is not UNSET:
-            field_dict["limits"] = limits
-        if example_input is not UNSET:
-            field_dict["example_input"] = example_input
         if last_call is not UNSET:
             field_dict["last_call"] = last_call
 
@@ -131,10 +91,8 @@ class ToolDetails:
 
     @classmethod
     def from_dict(cls, src_dict: Mapping[str, Any]) -> Self:
-        from ..models.tool_details_example_input import ToolDetailsExampleInput
         from ..models.tool_details_input_schema import ToolDetailsInputSchema
         from ..models.tool_details_last_call_type_0 import ToolDetailsLastCallType0
-        from ..models.tool_summary import ToolSummary
 
         d = dict(src_dict)
         name = d.pop("name")
@@ -145,8 +103,6 @@ class ToolDetails:
 
         platform = d.pop("platform")
 
-        category = d.pop("category")
-
         max_charge_micro_credits = d.pop("max_charge_micro_credits")
 
         price_micro_credits = d.pop("price_micro_credits")
@@ -154,26 +110,6 @@ class ToolDetails:
         workspace_id = d.pop("workspace_id")
 
         input_schema = ToolDetailsInputSchema.from_dict(d.pop("input_schema"))
-
-        tags = cast(list[str], d.pop("tags"))
-
-        related = []
-        _related = d.pop("related")
-        for related_item_data in _related:
-            related_item = ToolSummary.from_dict(related_item_data)
-
-            related.append(related_item)
-
-        output = d.pop("output", UNSET)
-
-        limits = d.pop("limits", UNSET)
-
-        _example_input = d.pop("example_input", UNSET)
-        example_input: ToolDetailsExampleInput | Unset
-        if isinstance(_example_input, Unset):
-            example_input = UNSET
-        else:
-            example_input = ToolDetailsExampleInput.from_dict(_example_input)
 
         def _parse_last_call(data: object) -> None | ToolDetailsLastCallType0 | Unset:
             if data is None:
@@ -197,16 +133,10 @@ class ToolDetails:
             title=title,
             description=description,
             platform=platform,
-            category=category,
             max_charge_micro_credits=max_charge_micro_credits,
             price_micro_credits=price_micro_credits,
             workspace_id=workspace_id,
             input_schema=input_schema,
-            tags=tags,
-            related=related,
-            output=output,
-            limits=limits,
-            example_input=example_input,
             last_call=last_call,
         )
 

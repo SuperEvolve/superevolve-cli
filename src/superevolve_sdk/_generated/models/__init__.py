@@ -397,6 +397,22 @@ from .redeem_invite_code_body import RedeemInviteCodeBody
 from .reject_acceptance_request import RejectAcceptanceRequest
 from .reject_acceptance_response_4xx import RejectAcceptanceResponse4XX
 from .rename_workspace_body import RenameWorkspaceBody
+from .replay_session_trace_response_200 import ReplaySessionTraceResponse200
+from .replay_session_trace_response_200_charges_item import (
+    ReplaySessionTraceResponse200ChargesItem,
+)
+from .replay_session_trace_response_200_events_item import (
+    ReplaySessionTraceResponse200EventsItem,
+)
+from .replay_session_trace_response_200_events_item_event import (
+    ReplaySessionTraceResponse200EventsItemEvent,
+)
+from .replay_session_trace_response_200_files_item import (
+    ReplaySessionTraceResponse200FilesItem,
+)
+from .replay_session_trace_response_200_tools_item import (
+    ReplaySessionTraceResponse200ToolsItem,
+)
 from .request_local_skill_read_body import RequestLocalSkillReadBody
 from .request_local_skill_read_body_kind import RequestLocalSkillReadBodyKind
 from .rewind_session_body import RewindSessionBody
@@ -473,7 +489,6 @@ from .tool_catalog import ToolCatalog
 from .tool_catalog_down_item import ToolCatalogDownItem
 from .tool_catalog_platforms_item import ToolCatalogPlatformsItem
 from .tool_details import ToolDetails
-from .tool_details_example_input import ToolDetailsExampleInput
 from .tool_details_input_schema import ToolDetailsInputSchema
 from .tool_details_last_call_type_0 import ToolDetailsLastCallType0
 from .tool_request import ToolRequest
@@ -802,6 +817,12 @@ __all__ = (
     "RejectAcceptanceRequest",
     "RejectAcceptanceResponse4XX",
     "RenameWorkspaceBody",
+    "ReplaySessionTraceResponse200",
+    "ReplaySessionTraceResponse200ChargesItem",
+    "ReplaySessionTraceResponse200EventsItem",
+    "ReplaySessionTraceResponse200EventsItemEvent",
+    "ReplaySessionTraceResponse200FilesItem",
+    "ReplaySessionTraceResponse200ToolsItem",
     "RequestLocalSkillReadBody",
     "RequestLocalSkillReadBodyKind",
     "RewindSessionBody",
@@ -874,7 +895,6 @@ __all__ = (
     "ToolCatalogDownItem",
     "ToolCatalogPlatformsItem",
     "ToolDetails",
-    "ToolDetailsExampleInput",
     "ToolDetailsInputSchema",
     "ToolDetailsLastCallType0",
     "ToolRequest",

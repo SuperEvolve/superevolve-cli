@@ -17,7 +17,6 @@ class ToolSummary:
         title (str):
         description (str):
         platform (str):
-        category (str):
         max_charge_micro_credits (int):
         price_micro_credits (int):
     """
@@ -26,7 +25,6 @@ class ToolSummary:
     title: str
     description: str
     platform: str
-    category: str
     max_charge_micro_credits: int
     price_micro_credits: int
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
@@ -40,8 +38,6 @@ class ToolSummary:
 
         platform = self.platform
 
-        category = self.category
-
         max_charge_micro_credits = self.max_charge_micro_credits
 
         price_micro_credits = self.price_micro_credits
@@ -54,7 +50,6 @@ class ToolSummary:
                 "title": title,
                 "description": description,
                 "platform": platform,
-                "category": category,
                 "max_charge_micro_credits": max_charge_micro_credits,
                 "price_micro_credits": price_micro_credits,
             }
@@ -73,8 +68,6 @@ class ToolSummary:
 
         platform = d.pop("platform")
 
-        category = d.pop("category")
-
         max_charge_micro_credits = d.pop("max_charge_micro_credits")
 
         price_micro_credits = d.pop("price_micro_credits")
@@ -84,7 +77,6 @@ class ToolSummary:
             title=title,
             description=description,
             platform=platform,
-            category=category,
             max_charge_micro_credits=max_charge_micro_credits,
             price_micro_credits=price_micro_credits,
         )

@@ -3098,6 +3098,10 @@ msgstr "se {version} 已装上，但 {path} --version 显示的是 {running}：�
 msgid "search public web pages"
 msgstr "搜索公开网页"
 
+#: commands/tools.py
+msgid "search this site alone: its full host, as in www.gov.cn"
+msgstr "只在这个网站里搜，写完整主机名，例如 www.gov.cn"
+
 #: commands/telemetry.py
 msgid "see or change whether se reports the commands it runs"
 msgstr "查看或修改 se 是否上报运行过的命令"
