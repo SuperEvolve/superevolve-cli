@@ -41,12 +41,13 @@ Plugins bring skills too, and only enabled ones count:
 
 Where a skill was installed from is its plugin's name, or the GitHub repository (`owner/repo`) the
 skills command line recorded for its folder in `~/.agents/.skill-lock.json`
-(github.com/vercel-labs/skills). Any other origin, such as a path on this computer, is not sent.
+(github.com/vercel-labs/skills). A skill linked from a plugin's `skills/` belongs to that plugin. Any other origin, such as a path on this computer, is not sent.
 
 A skill is a directory holding SKILL.md; a directory without one is looked into once more (Claude
 Code keeps the skills of a claude.ai account in `skills/synced/`, Antigravity versioned skills in
 `<skill>/<version>/`). The SuperEvolve skills se put into a directory (its
-`.superevolve-skills.json` names them) are not the person's own and are left out.
+`.superevolve-skills.json` names them), for an agent that takes no plugin, are reported as the plugin
+`se` has them, so every agent shows the same one.
 """
 
 from __future__ import annotations
@@ -72,6 +73,8 @@ READ_LIMIT = 64 * 1024
 # The most of a SKILL.md sent when its owner opens it, in UTF-16 units as the service counts them.
 TEXT_LIMIT = 256 * 1024
 RECORD = ".superevolve-skills.json"
+OURS = "se"
+MANIFESTS = (".codex-plugin/plugin.json", ".cursor-plugin/plugin.json", ".claude-plugin/plugin.json", "plugin.json")
 LOCK = ".agents/.skill-lock.json"
 # A GitHub repository, as the service takes it.
 REPOSITORY = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+")
@@ -219,10 +222,7 @@ def _folders(directory: Path) -> Iterable[Path]:
         children = sorted(path for path in directory.iterdir() if path.is_dir() and not path.name.startswith("."))
     except OSError:
         return
-    ours = _superevolve_skills(directory)
     for child in children:
-        if child.name in ours:
-            continue
         if (child / "SKILL.md").is_file():
             yield child
             continue
@@ -249,6 +249,24 @@ def repositories(home: Path) -> dict[str, str]:
         if isinstance(source, str) and len(source) <= REPOSITORY_LIMIT and REPOSITORY.fullmatch(source):
             found[folder] = source
     return found
+
+
+def linked_plugin(folder: Path) -> str | None:
+    """The plugin a skill folder is a link into: `<plugin>/skills/<skill>`, named by the plugin's manifest."""
+    try:
+        if not folder.is_symlink():
+            return None
+        skills = folder.resolve().parent
+    except (OSError, RuntimeError):
+        return None
+    if skills.name != "skills":
+        return None
+    for name in MANIFESTS:
+        manifest = _json(skills.parent / name)
+        plugin = manifest.get("name") if isinstance(manifest, dict) else None
+        if isinstance(plugin, str) and plugin.strip():
+            return plugin.strip()[:NAME_LIMIT]
+    return None
 
 
 def _enabled_claude_plugins(home: Path, project: Path | None) -> dict[str, bool]:
@@ -350,11 +368,13 @@ def _skills(agent: Agent, home: Path, project: Path | None, environ: Mapping[str
     places += plugin_dirs(agent, home, environ or {}, project)
     installed_from = repositories(home)
     found: dict[str, tuple[Path, dict[str, Any]]] = {}
-    for directory, scope, plugin in places:
+    for directory, scope, given in places:
+        ours = set() if given else _superevolve_skills(directory)
         for folder in _folders(directory):
             skill = read_skill(folder)
             if skill is None:
                 continue
+            plugin = given or (OURS if folder.name in ours else "")
             if plugin:
                 skill["name"] = f"{plugin}:{skill['name']}"[:NAME_LIMIT]
             if skill["name"] not in found and len(found) < SKILL_LIMIT:
@@ -363,6 +383,8 @@ def _skills(agent: Agent, home: Path, project: Path | None, environ: Mapping[str
                     entry["source"] = {"type": "plugin", "name": plugin[:NAME_LIMIT]}
                 elif scope == "user" and folder.name in installed_from:
                     entry["source"] = {"type": "repository", "name": installed_from[folder.name]}
+                elif scope == "user" and (linked := linked_plugin(folder)):
+                    entry["source"] = {"type": "plugin", "name": linked}
                 found[skill["name"]] = (folder, entry)
     return found
 

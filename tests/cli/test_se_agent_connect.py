@@ -85,7 +85,7 @@ def test_agents_are_told_installed_by_their_home_directory_program_or_app(machin
     assert "codex" in [agent.kind for agent in installed(machine, {"CODEX_HOME": str(codex_home)})]
 
 
-def test_each_agent_reads_its_own_directories_project_first_and_superevolves_skills_are_left_out(machine, tmp_path):
+def test_each_agent_reads_its_own_directories_project_first_and_superevolves_skills_are_its_plugins(machine, tmp_path):
     project = tmp_path / "project"
     skill(machine / ".claude/skills", "xhs-topics")
     skill(machine / ".claude/skills/synced", "viral-titles")  # a claude.ai account's skills, one level further
@@ -95,7 +95,9 @@ def test_each_agent_reads_its_own_directories_project_first_and_superevolves_ski
     skill(project / ".claude/skills", "xhs-topics", front="name: xhs-topics\ndescription: the project's own")
     claude, codex = (next(a for a in local_agents.AGENTS if a.kind == kind) for kind in ("claude-code", "codex"))
 
-    assert [s["name"] for s in skills_of(claude, machine)] == ["viral-titles", "xhs-topics"]
+    assert [s["name"] for s in skills_of(claude, machine)] == ["se:superevolve-eval", "viral-titles", "xhs-topics"]
+    assert skills_of(claude, machine)[0]["source"] == {"type": "plugin", "name": "se"}
+    assert local_agents.skill_text("claude-code", "se:superevolve-eval", machine) is not None
     with_project = skills_of(claude, machine, project)
     assert with_project[0] == {"name": "xhs-topics", "description": "the project's own", "scope": "project"}
     assert [s["name"] for s in skills_of(codex, machine)] == ["data-review"]
@@ -104,7 +106,7 @@ def test_each_agent_reads_its_own_directories_project_first_and_superevolves_ski
     (machine / ".codex").mkdir()
     sent = report(machine, {}, "laptop")
     assert sent["name"] == "laptop"
-    assert [(a["kind"], [s["name"] for s in a["skills"]]) for a in sent["agents"]] == [("claude-code", ["viral-titles", "xhs-topics"]), ("codex", ["data-review"])]
+    assert [(a["kind"], [s["name"] for s in a["skills"]]) for a in sent["agents"]] == [("claude-code", ["se:superevolve-eval", "viral-titles", "xhs-topics"]), ("codex", ["data-review"])]
     assert BODY_TEXT not in json.dumps(sent) and "private" not in json.dumps(sent)
 
 
@@ -125,6 +127,22 @@ def test_a_skill_names_the_github_repository_it_was_installed_from_and_no_other_
     assert [s["source"] for s in skills_of(claude, machine)] == [repository]
     for broken in ("not json", "[]", '{"skills": []}', '{"skills": {"lark-doc": 1}}'):
         lock.write_text(broken)
+        assert all("source" not in s for s in skills_of(codex, machine))
+
+
+def test_a_skill_linked_from_a_plugin_belongs_to_that_plugin(machine, tmp_path):
+    root = tmp_path / "plugins/se-1"
+    skill(root / "skills", "se-cli")
+    skill(tmp_path / "notes/skills", "loose")
+    (root / "plugin.json").write_text(json.dumps({"name": "se"}))
+    skills = machine / ".agents/skills"
+    skills.mkdir(parents=True)
+    (skills / "se-cli").symlink_to(root / "skills/se-cli")
+    (skills / "loose").symlink_to(tmp_path / "notes/skills/loose")
+    codex = next(a for a in local_agents.AGENTS if a.kind == "codex")
+    assert {s["name"]: s.get("source") for s in skills_of(codex, machine)} == {"se-cli": {"type": "plugin", "name": "se"}, "loose": None}
+    for broken in ("not json", "[]", '{"name": 1}', '{"name": " "}'):
+        (root / "plugin.json").write_text(broken)
         assert all("source" not in s for s in skills_of(codex, machine))
 
 

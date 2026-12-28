@@ -1,0 +1,196 @@
+"""Validate and snapshot local results. The standalone EvalResult component renders them."""
+
+import hashlib
+import json
+import os
+import re
+import tempfile
+from pathlib import Path
+
+from .config import CONFIG_FILE
+from .errors import CliError, invalid_input
+from .i18n import _
+
+
+def _text(value: object) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def snapshot(value: object) -> tuple[str, int]:
+    if not isinstance(value, dict) or not isinstance(value.get("rows"), list) or not value["rows"]:
+        raise invalid_input(_("Expected a JSON object with a non-empty rows array"))
+    title = value.get("title", _("Local comparison"))
+    columns = value.get("columns", [_("Original"), _("Before"), _("After")])
+    if not _text(title) or not isinstance(columns, list) or len(columns) != 3 or not all(map(_text, columns)):
+        raise invalid_input(_("Use a text title and three non-empty strings for columns"))
+    rows = value["rows"]
+    items = []
+    for number, row in enumerate(rows, 1):
+        if not isinstance(row, dict) or not all(_text(row.get(key)) for key in ("original", "before", "after")) or any(
+            key in row and not (key == "context" and row[key] is None) and not _text(row[key]) for key in ("group", "context")
+        ):
+            raise invalid_input(_("Row {number} needs original, before and after as text. Optional group and context must be text too.").format(number=number))
+        group = row.get("group", _("Other"))
+        items.append({"original": row["original"], "before": row["before"], "after": row["after"],
+                      "group": group, "context": row.get("context")})
+        for key in ("before_meta", "after_meta"):
+            if key not in row:
+                continue
+            meta = row[key]
+            if (not isinstance(meta, dict) or not _text(meta.get("description"))
+                    or not isinstance(meta.get("tags", []), list) or not all(map(_text, meta.get("tags", [])))):
+                raise invalid_input(_("Row {number}: {key} needs a description and optional tags as a list of strings").format(number=number, key=key))
+            items[-1][key] = {"description": meta["description"], "tags": meta.get("tags", [])}
+    page = {"title": title, "columns": columns, "rows": items}
+    if "guidance" in value:
+        if not _text(value["guidance"]):
+            raise invalid_input(_("Expected guidance to be non-empty text"))
+        page["guidance"] = value["guidance"]
+    return json.dumps(page, ensure_ascii=False), len(rows)
+
+
+def directory(home: Path) -> Path:
+    return (home / CONFIG_FILE).parent / "comparisons"
+
+
+def identity(page: str) -> str:
+    return hashlib.sha256(page.encode()).hexdigest()
+
+
+def save(root: Path, page: str) -> None:
+    """Publish complete private snapshots once, including when two panels open concurrently."""
+    _publish(root, identity(page), page)
+
+
+def artifacts(value: dict) -> list[dict] | None:
+    """Only explicit Markdown, never file paths, remote URLs or conversation history."""
+    if "artifacts" not in value:
+        return None
+    supplied = value["artifacts"]
+    if not isinstance(supplied, list) or not supplied:
+        raise invalid_input(_("Expected a non-empty list of artifacts"))
+    items = []
+    names = set()
+    for item in supplied:
+        name = item.get("name") if isinstance(item, dict) else None
+        if (not _text(name) or name.strip() != name or name in names or not _text(item.get("content"))
+                or not re.fullmatch(r"[\w .()·-]+", name) or name in (".", "..")):
+            raise invalid_input(_("Each artifact needs a unique display name and Markdown content"))
+        names.add(name)
+        items.append({"name": name, "content": item["content"]})
+    return items
+
+
+def attach(root: Path, page: str, detail: list[dict]) -> None:
+    _publish(root / "artifacts", identity(page), json.dumps(detail, ensure_ascii=False))
+
+
+def with_artifacts(root: Path, page: str) -> str:
+    path = root / "artifacts" / (identity(page) + ".json")
+    if path.is_symlink() or not path.is_file():
+        return page
+    try:
+        items = json.loads(path.read_text(encoding="utf-8"))
+        checked = artifacts({"artifacts": items})
+        return json.dumps({**json.loads(page), "artifacts": checked}, ensure_ascii=False)
+    except (OSError, ValueError, CliError):
+        return page
+
+
+def _publish(root: Path, key: str, page: str) -> None:
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    destination = root / (key + ".json")
+    with tempfile.NamedTemporaryFile(dir=root, mode="w", encoding="utf-8", delete=False) as tmp:
+        try:
+            tmp.write(page)
+            tmp.close()
+            os.link(tmp.name, destination)
+        except FileExistsError:
+            if destination.is_symlink() or destination.read_text(encoding="utf-8") != page:
+                raise invalid_input(_("A different record is already attached to this comparison")) from None
+        finally:
+            Path(tmp.name).unlink(missing_ok=True)
+
+
+def read(root: Path, key: str) -> str | None:
+    if not re.fullmatch("[a-f0-9]{64}", key):
+        return None
+    path = root / (key + ".json")
+    try:
+        if path.is_symlink() or not path.is_file():
+            return None
+        page = path.read_text(encoding="utf-8")
+        return page if identity(page) == key else None
+    except (OSError, UnicodeError):
+        return None
+
+
+def versions(root: Path) -> list[dict]:
+    entries = []
+    for path in root.glob("*.json"):
+        page = read(root, path.stem)
+        if page is None:
+            continue
+        try:
+            data = json.loads(page)
+            entries.append({**related(root, path.stem), "id": path.stem, "title": data["title"], "columns": data["columns"],
+                            "count": len(data["rows"]), "saved": path.stat().st_mtime_ns // 1000})
+        except (OSError, ValueError, TypeError, KeyError):
+            continue
+    return sorted(entries, key=lambda entry: entry["saved"], reverse=True)
+
+def association(skills: list[str], change: str | None) -> dict:
+    if not isinstance(skills, list) or not skills or not all(
+        _text(name) and re.fullmatch(r"[\w.@+-]+(?::[\w.@+-]+)?", name) for name in skills
+    ) or (change is not None and not _text(change)):
+        raise invalid_input(_("Provide skill names and an optional description of the change"))
+    return {"skills": list(dict.fromkeys(skills)), "change": change}
+
+
+def relate(root: Path, page: str, info: dict) -> None:
+    # Keep the original content ID, ordering and artifacts when indexing older snapshots.
+    _publish(root / "skills", identity(page), json.dumps(info, ensure_ascii=False))
+
+
+def related(root: Path, key: str) -> dict:
+    source = root / "skills" / (key + ".json")
+    if not source.is_symlink() and source.is_file():
+        try:
+            info = json.loads(source.read_text(encoding="utf-8"))
+            if isinstance(info, dict):
+                return association(info.get("skills"), info.get("change"))
+        except (OSError, ValueError, CliError):
+            pass
+    return {}
+
+
+def load_answers(path: Path) -> dict:
+    try:
+        if path.is_file():
+            paths = {"1": path}
+        else:
+            paths = {p.stem: p for p in sorted(path.glob("*.json"))}
+        if not paths or any(p.is_symlink() or not p.is_file() for p in paths.values()):
+            raise invalid_input(_("expected saved answers"))
+        result = {key: json.loads(p.read_text(encoding="utf-8")) for key, p in paths.items()}
+    except (ValueError, OSError) as error:
+        raise invalid_input(str(error)) from error
+    for key, row in result.items():
+        if not (isinstance(row, dict) and row.get("complete") is True and row.get("stop_reason", "end_turn") == "end_turn"
+                and all(isinstance(row.get(k), str) and row[k].strip() for k in ("question", "reply"))):
+            raise invalid_input(_("missing or incomplete reply: {case}").format(case=key))
+    return result
+
+
+def pair_answers(left: Path, right: Path, title: str | None, labels: list[str] | None) -> dict:
+    before, after = load_answers(left), load_answers(right)
+    if before.keys() != after.keys():
+        raise invalid_input(_("the two sets of case names differ"))
+    rows = []
+    for key, a in before.items():
+        b = after[key]
+        if a["question"] != b["question"]:
+            raise invalid_input(_("different questions: {case}").format(case=key))
+        rows.append({"original": a["question"], "before": a["reply"], "after": b["reply"], "context": key})
+    return {"title": title or _("Original replies"), "rows": rows,
+            "columns": [_("Question"), *(labels or [_("Before"), _("After")])]}

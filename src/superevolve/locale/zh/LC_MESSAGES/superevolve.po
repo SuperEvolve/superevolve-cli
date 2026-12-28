@@ -336,6 +336,10 @@ msgstr "--stratify 和 --seed 要和 --auto-split 一起用"
 msgid "--target-driver and --target-model must be given together"
 msgstr "--target-driver 和 --target-model 必须同时提供"
 
+#: commands/compare.py
+msgid "--title and --labels require two answer sets"
+msgstr "--title 和 --labels 需要两组回答"
+
 #: commands/runs.py
 msgid "--verifier-env is unsupported. To select the grading model, use --judge-model PROVIDER/MODEL"
 msgstr "不支持 --verifier-env。指定判分模型请用 --judge-model 供应商/模型名"
@@ -381,6 +385,14 @@ msgstr "<阶段>"
 msgid "A bridge connects a model on this computer to the cloud. se bridge list asks the cloud which bridged models are online in the workspace (from any computer); se bridge status and stop look only at the bridges started on this computer."
 msgstr "连接把这台电脑上的模型接入云端。se bridge list 向云端查询工作区里在线的自带模型（来自任意电脑）；se bridge status 和 stop 只看本机启动的连接。"
 
+#: commands/compare.py
+msgid "A change needs a comparison and a skill"
+msgstr "请为改动指定对比和技能"
+
+#: comparison.py
+msgid "A different record is already attached to this comparison"
+msgstr "当前对比已有不同记录，请核对来源或另存为新版本"
+
 #: commands/benchmark_versions.py
 msgid "AI review"
 msgstr "AI 审题"
@@ -409,6 +421,10 @@ msgstr "在用版本"
 #: commands/auth.py
 msgid "Address"
 msgstr "接入地址"
+
+#: comparison.py
+msgid "After"
+msgstr "改后"
 
 #: commands/agent.py commands/agent_connect.py commands/plaza.py
 msgid "Agent"
@@ -465,6 +481,10 @@ msgstr "AutoBench 返回的数据不完整，{reason}"
 msgid "Available: {amount}"
 msgstr "可用：{amount}"
 
+#: comparison.py
+msgid "Before"
+msgstr "改前"
+
 #: commands/catalog.py commands/datasets.py commands/evolve.py commands/runs.py
 msgid "Benchmark"
 msgstr "评测集"
@@ -509,6 +529,11 @@ msgstr "调用异常 {code}"
 msgid "Candidate {candidate} ({count} file, sha256 {sha256}…), mounted at {path} at run time"
 msgid_plural "Candidate {candidate} ({count} files, sha256 {sha256}…), mounted at {path} at run time"
 msgstr[0] "候选包 {candidate}（{count} 个文件，sha256 {sha256}…），运行时挂在 {path}"
+
+#: commands/compare.py
+#, python-brace-format
+msgid "Cannot open or save local comparison: {error}"
+msgstr "无法打开或保存本机对比记录：{error}"
 
 #: commands/agent_connect.py
 #, python-brace-format
@@ -581,6 +606,10 @@ msgstr "电脑"
 msgid "Connected {name} in workspace {workspace}"
 msgstr "已连接 {name}，工作区 {workspace}"
 
+#: side_panel.py
+msgid "Could not start the local comparison page"
+msgstr "无法启动本地对比页"
+
 #: commands/benchmark_versions.py commands/datasets.py
 msgid "Created"
 msgstr "登记时间"
@@ -650,6 +679,10 @@ msgstr "驱动 {driver}，模型 {model}"
 msgid "Drivers"
 msgstr "驱动"
 
+#: comparison.py
+msgid "Each artifact needs a unique display name and Markdown content"
+msgstr "每份产物需要独立的短名称和 Markdown 正文"
+
 #: commands/runs.py
 #, python-brace-format
 msgid "Each task's result: se eval trials {run}"
@@ -685,6 +718,18 @@ msgstr "进化运行 {run}  {status}  已验证提案 {done} / {limit}"
 #, python-brace-format
 msgid "Evolve run {run}  {status}  proposals {done} / {limit} · {doing}"
 msgstr "进化运行 {run}  {status}  提案 {done} / {limit} · {doing}"
+
+#: comparison.py
+msgid "Expected a JSON object with a non-empty rows array"
+msgstr "请提供一个 JSON 对象，rows 数组至少包含一行"
+
+#: comparison.py
+msgid "Expected a non-empty list of artifacts"
+msgstr "请提供非空的产物列表"
+
+#: comparison.py
+msgid "Expected guidance to be non-empty text"
+msgstr "引导提升的内容须为非空文本"
 
 #: commands/doctor.py
 #, python-brace-format
@@ -814,6 +859,14 @@ msgstr "列出本沙盒中托管智能体的对话：目录、最后一轮开始
 msgid "Lists what se agent connect keeps online: each agent, the computer it is on and its skills, each with its description. Works wherever the key works, a hosted session included, so the hosted agent can read them."
 msgstr "列出 se agent connect 保持在线的内容：每个智能体、它所在的电脑，以及它的技能和描述。只要密钥可用就能运行，托管会话里也可以，托管的智能体因此能读到它们。"
 
+#: commands/compare.py
+msgid "Local JSON file, - for stdin, or omit to reopen saved comparisons"
+msgstr "本机 JSON 文件，- 表示标准输入，省略则打开本机对比历史"
+
+#: comparison.py
+msgid "Local comparison"
+msgstr "本地对比"
+
 #: commands/auth.py
 #, python-brace-format
 msgid "Logged out: the key was revoked and removed from {path}"
@@ -920,6 +973,10 @@ msgstr "没有符合条件的在线 {agent}"
 msgid "No runs yet"
 msgstr "还没有提交过任务"
 
+#: commands/compare.py
+msgid "No saved comparisons. Open a JSON file with se compare FILE first."
+msgstr "本机还没有对比记录。请先用 se compare FILE 打开一个 JSON 文件。"
+
 #: commands/evolve.py
 msgid "No scenarios yet: se evolve start --benchmark <benchmark> --name <name> --effort balanced"
 msgstr "还没有进化项目：se evolve start --benchmark <评测集> --name <名字> --effort balanced"
@@ -990,6 +1047,10 @@ msgstr "只发送每个技能的名字、描述、来源（所属插件或 GitHu
 msgid "Only the key that started this bridge can use it"
 msgstr "当前连接仅供同一 CLI 身份使用"
 
+#: commands/compare.py
+msgid "Open a local three-column table. Each row needs original, before and after strings. Optional: group and context."
+msgstr "打开本地三列对比表。每行用 original、before 和 after 填写原文和两版结果，group 和 context 可选。"
+
 #: side_panel.py
 msgid "Open evaluation in the sidebar"
 msgstr "在侧边栏查看评测进度和结果"
@@ -997,6 +1058,10 @@ msgstr "在侧边栏查看评测进度和结果"
 #: side_panel.py
 msgid "Open evolution in the sidebar"
 msgstr "在侧边栏查看进化进度和结果"
+
+#: commands/compare.py
+msgid "Open one skill without a file or a change"
+msgstr "查看历史时只指定一项技能，不传文件和改动说明"
 
 #: side_panel.py
 msgid "Open this website in the Codex sidebar browser"
@@ -1013,6 +1078,18 @@ msgstr "参考解（> 0）"
 #: commands/check.py
 msgid "Oracle results drifted across repeated runs (> 0.05)"
 msgstr "参考解在两次复测间波动过大（> 0.05）"
+
+#: comparison.py
+msgid "Original"
+msgstr "原文"
+
+#: comparison.py
+msgid "Original replies"
+msgstr "真实回答对照"
+
+#: comparison.py
+msgid "Other"
+msgstr "其他"
 
 #: commands/catalog.py
 msgid "Packages"
@@ -1052,6 +1129,10 @@ msgstr "输出 shell 运行的补全代码，输入时补全 se 的命令、选�
 msgid "Progress: se evolve status {run}; versions: se evolve versions {scenario}"
 msgstr "看进度：se evolve status {run}；看各版：se evolve versions {scenario}"
 
+#: comparison.py
+msgid "Provide skill names and an optional description of the change"
+msgstr "请提供技能名称，可附上改动说明"
+
 #: commands/author.py
 #, python-brace-format
 msgid "Pulled {count} task to {path}; publish with: se benchmark push {path} --name <name> --version <version> --default"
@@ -1070,6 +1151,10 @@ msgstr "新加的题要写进 splits.json 的某个切分；说明、运行时�
 #: commands/benchmark_versions.py
 msgid "Quality"
 msgstr "质检"
+
+#: comparison.py
+msgid "Question"
+msgstr "原问题"
 
 #: templates.py
 msgid "Read the integers in `/app/input.txt` (one per line) and write their sum, as a single integer followed by a newline, to `/app/output.txt`. Then write one sentence to `/app/explanation.txt` saying how you found the sum.\n"
@@ -1114,6 +1199,16 @@ msgstr "奖励类型"
 #: commands/runs.py
 msgid "Rewards"
 msgstr "得分"
+
+#: comparison.py
+#, python-brace-format
+msgid "Row {number} needs original, before and after as text. Optional group and context must be text too."
+msgstr "第 {number} 行需要 original、before 和 after 三段文本。可选的 group 和 context 也应为非空文本。"
+
+#: comparison.py
+#, python-brace-format
+msgid "Row {number}: {key} needs a description and optional tags as a list of strings"
+msgstr "第 {number} 行的 {key} 需要一段说明，标签可选，须为文本列表"
 
 #: commands/runs.py
 msgid "Run"
@@ -1491,6 +1586,10 @@ msgstr "请用 JSON 对象列出各项能力和对应的题目编号数组。"
 #: commands/efficiency.py
 msgid "Use a positive time target in seconds."
 msgstr "目标秒数必须为正数。"
+
+#: comparison.py
+msgid "Use a text title and three non-empty strings for columns"
+msgstr "标题和三个列名都应为非空文本"
 
 #: commands/datasets.py
 #, python-brace-format
@@ -2017,6 +2116,10 @@ msgstr "请从 se models 中选择唯一的模型编号"
 msgid "clone a Plaza agent into the workspace as an agent you can evaluate and evolve"
 msgstr "把广场上的智能体克隆到工作区，成为可评测、可进化的智能体"
 
+#: commands/compare.py
+msgid "compare local outputs side by side without uploading them"
+msgstr "并排展示本地结果，不上传"
+
 #: commands/datasets.py
 msgid "compare task IDs and splits in this workspace without uploading"
 msgstr "只对比当前工作区的题目标识与分组，不上传"
@@ -2024,6 +2127,10 @@ msgstr "只对比当前工作区的题目标识与分组，不上传"
 #: commands/benchmark_versions.py
 msgid "compare two versions: tasks added, removed and changed, and how their files differ"
 msgstr "对比两个版本之间的题目增删改与文件差异"
+
+#: commands/compare.py
+msgid "comparison title for two answer sets"
+msgstr "两组回答的对比标题"
 
 #: commands/agent_connect.py
 msgid "connect the agents from a terminal on your own computer, not from a hosted session"
@@ -2092,6 +2199,11 @@ msgstr "删除评测集的全部版本"
 msgid "delete one version for good (--version), or the whole benchmark (--all)"
 msgstr "永久删除一个版本（--version），或整个评测集（--all）"
 
+#: comparison.py
+#, python-brace-format
+msgid "different questions: {case}"
+msgstr "两组输入不同，无法直接对比：{case}"
+
 #: commands/agent_connect.py
 msgid "do not start keeping them online again when you sign in to this computer"
 msgstr "开机登录这台电脑后不自动重连"
@@ -2144,6 +2256,10 @@ msgstr "进化：在 train 上试改动、在 dev 上给每版打分"
 #, python-brace-format
 msgid "evolve run {run} goes on in the cloud; this computer stopped waiting. To wait again: {resume}"
 msgstr "进化运行 {run} 在云端继续进行，本机不再等待。接着等：{resume}"
+
+#: comparison.py
+msgid "expected saved answers"
+msgstr "请指定包含回答的 JSON 文件或目录"
 
 #: commands/author.py
 msgid "export draft task directories cleanly (ready to inspect or publish via se benchmark push --version)"
@@ -2361,6 +2477,10 @@ msgstr "lead_feedback.{field} 格式不正确"
 msgid "light tweaks"
 msgstr "轻量试改"
 
+#: commands/compare.py
+msgid "link results to a skill, or open its history without a file"
+msgstr "将结果关联至技能，省略文件时查看该技能的历史"
+
 #: commands/catalog.py
 msgid "list a benchmark's tasks and the split each is in"
 msgstr "列出评测集的题目及各自所在切分"
@@ -2451,6 +2571,11 @@ msgid "mean score {mean} ({count} task)"
 msgid_plural "mean score {mean} ({count} tasks)"
 msgstr[0] "平均得分 {mean}（{count} 道）"
 
+#: comparison.py
+#, python-brace-format
+msgid "missing or incomplete reply: {case}"
+msgstr "缺少完整回答，请先取回这道题的原文：{case}"
+
 #: cli.py
 #, python-brace-format
 msgid "missing {names}"
@@ -2468,6 +2593,10 @@ msgstr "模型实扣 {total}（{parts}）"
 #: commands/trajectories.py
 msgid "more words to remove, one a line, or a .env file (only its values are taken); - reads stdin"
 msgstr "还要去掉的词，一行一个，或一段 .env（只取值）；- 从标准输入读"
+
+#: commands/compare.py
+msgid "names for the two sets of replies"
+msgstr "两组回答的显示名称"
 
 #: commands/benchmark_versions.py
 msgid "needs work"
@@ -3101,6 +3230,10 @@ msgstr "搜索公开网页"
 #: commands/tools.py
 msgid "search this site alone: its full host, as in www.gov.cn"
 msgstr "只在这个网站里搜，写完整主机名，例如 www.gov.cn"
+
+#: commands/compare.py
+msgid "second answer file or directory"
+msgstr "另一份回答文件或目录"
 
 #: commands/telemetry.py
 msgid "see or change whether se reports the commands it runs"
@@ -3845,6 +3978,10 @@ msgstr "题目列表缺少切分信息"
 msgid "the trajectory file: a Claude Code, Codex (may be .zst) or dsh session, ATIF, or any other UTF-8 text"
 msgstr "轨迹文件：Claude Code、Codex（可以是 .zst）、dsh 的会话记录，ATIF，或别的 UTF-8 文本"
 
+#: comparison.py
+msgid "the two sets of case names differ"
+msgstr "两组题目的文件名不一致"
+
 #: commands/datasets.py
 #, python-brace-format
 msgid "the upload stopped at {state}, which is neither ready nor failed"
@@ -4102,6 +4239,10 @@ msgstr "排队等开始"
 #: commands/benchmark_versions.py
 msgid "waived"
 msgstr "已豁免"
+
+#: commands/compare.py
+msgid "what changed in this comparison"
+msgstr "本次改动说明"
 
 #: commands/datasets.py
 msgid "what changed in this version"

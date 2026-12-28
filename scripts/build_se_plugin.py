@@ -23,6 +23,8 @@ def main():
         shutil.copytree(ROOT / name, dest / name, ignore=shutil.ignore_patterns(
             "marketplace.json", "__pycache__", "*.pyc", ".DS_Store"))
     copy_skills(ROOT, dest)
+    (dest / "src/superevolve").mkdir(parents=True)
+    shutil.copy2(ROOT / "src/superevolve/icon.png", dest / "src/superevolve")
     subprocess.run(["uv", "build", "--wheel", "--out-dir", str(dest / "dist")], cwd=ROOT, check=True)
     shutil.make_archive(str(dest), "zip", dest.parent, dest.name)
 
