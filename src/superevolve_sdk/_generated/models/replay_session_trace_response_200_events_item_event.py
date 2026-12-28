@@ -6,11 +6,11 @@ from typing import Any, Self, TypeVar
 from attrs import define as _attrs_define
 from attrs import field as _attrs_field
 
-T = TypeVar("T", bound="ToolDetailsExampleInput")
+T = TypeVar("T", bound="ReplaySessionTraceResponse200EventsItemEvent")
 
 
 @_attrs_define
-class ToolDetailsExampleInput:
+class ReplaySessionTraceResponse200EventsItemEvent:
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -23,10 +23,10 @@ class ToolDetailsExampleInput:
     @classmethod
     def from_dict(cls, src_dict: Mapping[str, Any]) -> Self:
         d = dict(src_dict)
-        tool_details_example_input = cls()
+        replay_session_trace_response_200_events_item_event = cls()
 
-        tool_details_example_input.additional_properties = d
-        return tool_details_example_input
+        replay_session_trace_response_200_events_item_event.additional_properties = d
+        return replay_session_trace_response_200_events_item_event
 
     @property
     def additional_keys(self) -> list[str]:

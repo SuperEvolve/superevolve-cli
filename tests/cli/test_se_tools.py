@@ -10,7 +10,7 @@ search = "/v1/tools/bocha.search-web"
 
 def test_search_returns_the_results_and_reads_never_buy_again(tmp_path):
     path = "/v1/tools/calls/" + call
-    tool = {"name": "bocha.search-web", "description": "Search public pages", "title": "搜索公开网页", "category": "网页", "platform": "Web",
+    tool = {"name": "bocha.search-web", "description": "Search public pages", "title": "搜索公开网页", "platform": "Web",
             "max_charge_micro_credits": 5000, "price_micro_credits": 800}
     api = FakeApi({
         "GET /v1/tools": {"workspace_id": workspace, "tools": [tool], "total": 1, "next_offset": None},

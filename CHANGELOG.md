@@ -5,22 +5,21 @@ rename or remove commands, flags, error codes, exit codes and `--json` fields; e
 listed under **Breaking** with its old and new form. A patch release (0.3.0 → 0.3.1) only fixes and
 adds, and never breaks a command line that worked.
 
-## Unreleased
+## 0.5.0
 
 ### Breaking
 
 - `se eval run --ak tools=true` lets the evaluated agent find and call all of the workspace's tools, on
   any split. It replaces `--ak trial_tool=<JSON>`, one named tool on `train` with a cap, which is gone.
+- `se tool search` and `se tool read` call `bocha.search-web` and `web.fetch`, the names `se tool list`
+  shows. `web-search` and `web-read` are no longer tools: `se tool recover` takes the new names.
+- `se tool list` and `se tool show` no longer print `category`, `tags` and `related`, which were the same
+  for every tool.
 
 ### Added
 
 - `se tool search --site www.gov.cn` searches one site alone. Give its full host: `www.gov.cn`, not
   `gov.cn`.
-
-### Changed
-
-- `se tool search` and `se tool read` call `bocha.search-web` and `web.fetch`, the names `se tool list`
-  shows, so their receipts are found with `se tool recover` under those names.
 
 ## 0.4.10
 

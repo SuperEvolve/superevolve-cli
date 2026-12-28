@@ -25,8 +25,7 @@ class ToolCall:
         charged_micro_credits (int | None):
         error_code (None | str):
         result (None | ToolResult):
-        error_message (str | Unset): What went wrong, in the supplier's or the service's words. Present when a
-            supplier's tool brought no result.
+        error_message (str | Unset): What went wrong, for the agent that called. Present when a tool brought no result.
         next_ (str | Unset): What an agent should do now. Present with error_message.
     """
 

@@ -17,7 +17,6 @@ class WorkspaceToolOptionsResponse200ToolsItem:
         title (str):
         description (str):
         platform (str):
-        category (str):
         max_charge_micro_credits (int):
         price_micro_credits (int):
         granted_maximum (int | None):
@@ -27,7 +26,6 @@ class WorkspaceToolOptionsResponse200ToolsItem:
     title: str
     description: str
     platform: str
-    category: str
     max_charge_micro_credits: int
     price_micro_credits: int
     granted_maximum: int | None
@@ -41,8 +39,6 @@ class WorkspaceToolOptionsResponse200ToolsItem:
         description = self.description
 
         platform = self.platform
-
-        category = self.category
 
         max_charge_micro_credits = self.max_charge_micro_credits
 
@@ -59,7 +55,6 @@ class WorkspaceToolOptionsResponse200ToolsItem:
                 "title": title,
                 "description": description,
                 "platform": platform,
-                "category": category,
                 "max_charge_micro_credits": max_charge_micro_credits,
                 "price_micro_credits": price_micro_credits,
                 "granted_maximum": granted_maximum,
@@ -79,8 +74,6 @@ class WorkspaceToolOptionsResponse200ToolsItem:
 
         platform = d.pop("platform")
 
-        category = d.pop("category")
-
         max_charge_micro_credits = d.pop("max_charge_micro_credits")
 
         price_micro_credits = d.pop("price_micro_credits")
@@ -97,7 +90,6 @@ class WorkspaceToolOptionsResponse200ToolsItem:
             title=title,
             description=description,
             platform=platform,
-            category=category,
             max_charge_micro_credits=max_charge_micro_credits,
             price_micro_credits=price_micro_credits,
             granted_maximum=granted_maximum,
