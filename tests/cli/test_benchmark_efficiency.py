@@ -90,3 +90,13 @@ def test_combined_preview_is_one_successful_call():
     assert score(row, [call], 20, "preview-init")["score"] == 100
     assert score(row, [call, call], 20, "preview-init")["repeats"] == 2
     assert score(row, [{**call, "exit": 1}], 20, "preview-init")["score"] == 0
+
+
+def test_list_separates_same_title_by_tags_and_keeps_identifiers():
+    from superevolve.commands import catalog
+    table = catalog.bench_table([
+        {"name": name, "display_metadata": {"title": "Returns", "tags": [tag]}, "description": "Check refund"}
+        for name, tag in (("ret-a", "baseline"), ("ret-b", "holdout"))
+    ])
+    assert [row[0] for row in table.rows] == ["Returns (ret-a) [baseline]", "Returns (ret-b) [holdout]"]
+    assert all(row[-1] == "Check refund" for row in table.rows)

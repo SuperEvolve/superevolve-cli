@@ -32,6 +32,7 @@ from .commands import (
     benchmark,
     bridge,
     catalog,
+    compare,
     completion,
     conversations,
     doctor,
@@ -63,7 +64,7 @@ if TYPE_CHECKING:
     import httpx
 
 # In the order `se --help` lists them.
-AREAS = (auth, workspace, benchmark, runs, agent, plaza, evolve, bridge, skills, tools, trajectories, catalog, doctor, update, telemetry_command, completion, conversations)
+AREAS = (auth, workspace, benchmark, runs, compare, agent, plaza, evolve, bridge, skills, tools, trajectories, catalog, doctor, update, telemetry_command, completion, conversations)
 
 
 # argparse's own messages, which it writes in English whatever the language: each is said again
@@ -208,7 +209,7 @@ def main(
     stdin: TextIO | None = None, stdout: TextIO | None = None, stderr: TextIO | None = None,
     transport: httpx.AsyncBaseTransport | None = None, poll: float = 5.0, retry: Retry = Retry(), patience: Patience = Patience(),
     browser: Callable[[str], bool] = webbrowser.open, sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
-    runner: Callable[[list[str]], subprocess.CompletedProcess[str]] = run_program,
+    runner: Callable[[list[str]], subprocess.CompletedProcess[str]] = run_program, auto_update: bool = False,
 ) -> int:
     """Runs one command and returns its exit code (errors.py lists them). The keyword arguments
     stand in for the process's own (tests give a fake API as `transport`, and shorter waits)."""
@@ -221,7 +222,10 @@ def main(
                     poll=poll, retry=retry, patience=patience, browser=browser, sleep=sleep, runner=runner)
         return code
     finally:
-        telemetry.report(recorder, code, words, home=home or Path.home(), environ=environment, out=out)
+        if recorder.command != "compare":
+            telemetry.report(recorder, code, words, home=home or Path.home(), environ=environment, out=out)
+            if auto_update and words[:1] != ["update"]:
+                autoupdate.start(home or Path.home(), environment)
 
 
 def _run(words: list[str], recorder: telemetry.Recorder, out: Output, *, environ: Mapping[str, str], home: Path, cwd: Path, stdin: TextIO, **given: Any) -> int:
@@ -237,6 +241,8 @@ def _run(words: list[str], recorder: telemetry.Recorder, out: Output, *, environ
         recorder.command = telemetry.command_name(parser, words)
         with contextlib.redirect_stdout(out.stdout):  # --help and --version print where results go
             args = parser.parse_args(words)
+        if args.command == "compare":
+            recorder.command = "compare"  # argparse also accepts abbreviated global flags
         if args.command is None:
             if out.json_mode:
                 raise usage(_("no command given (see se --help)"))
@@ -276,12 +282,9 @@ def _run(words: list[str], recorder: telemetry.Recorder, out: Output, *, environ
         recorder.finish()
         # Last of all, after the result and after any error: once a day, whether the platform runs a
         # newer se than this one.
-        if context is not None and not stopped:
+        if context is not None and not stopped and command != "compare":
             check(context, command)
 
 
 def run() -> NoReturn:
-    code = main()
-    if sys.argv[1:2] != ["update"]:
-        autoupdate.start(Path.home(), os.environ)
-    sys.exit(code)
+    sys.exit(main(auto_update=True))

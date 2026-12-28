@@ -127,7 +127,12 @@ def test_the_skills_page_reads_this_computer_and_sends_nothing(served, tmp_path,
     assert sent == []
 
 
-def test_the_skills_link_carries_the_conversation_in_codex_only(monkeypatch):
+def test_every_link_carries_the_conversation_in_codex_only(monkeypatch, tmp_path):
     monkeypatch.setattr(panel, "_serve", lambda _settings, _environ: "http://127.0.0.1:1/p?key=k")
-    assert panel.skills_link(None, {"CODEX_THREAD_ID": "t1"}) == "http://127.0.0.1:1/p?key=k&skills=1&thread=t1"
-    assert panel.skills_link(None, {"CLAUDECODE": "1"}) == "http://127.0.0.1:1/p?key=k&skills=1"
+    monkeypatch.setattr(panel, "_start", lambda *args: "http://127.0.0.1:1/p?key=k")
+    assert panel.comparison_link(tmp_path, "", {"CODEX_THREAD_ID": "t1"}, skill="") == "http://127.0.0.1:1/p?key=k&skills=1&thread=t1"
+    assert panel.comparison_link(tmp_path, "", {"CLAUDECODE": "1"}, skill="") == "http://127.0.0.1:1/p?key=k&skills=1"
+    assert panel.link(None, "evr_1", "ws_1", {"CODEX_THREAD_ID": "t1"}).endswith("&run=evr_1&workspace_id=ws_1&thread=t1")
+    assert panel.link(None, "evr_1", "ws_1", {"CLAUDECODE": "1"}).endswith("&run=evr_1&workspace_id=ws_1")
+    assert panel.draft_link(None, tmp_path, {"CODEX_THREAD_ID": "t1"}).endswith("&thread=t1")
+    assert "thread" not in panel.draft_link(None, tmp_path, {"CLAUDECODE": "1"})

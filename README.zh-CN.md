@@ -193,6 +193,22 @@ se connect --site https://your-site.example --workspace WORKSPACE_ID
 
 **命令补全。** bash：在 `~/.bashrc` 加上 `eval "$(se completion bash)"`。zsh：在 `~/.zshrc` 加上 `eval "$(se completion zsh)"`。fish：`se completion fish > ~/.config/fish/completions/se.fish`。
 
+### 在本地并排查看两版结果
+
+一个插件包包含命令、五个 Skill 和本地面板。全程使用包内的 `bin/se`。两批回答直接用 `se compare BEFORE AFTER --title TITLE --skill NAME --change CHANGE --json`。两侧各是一个 JSON 文件或装着它们的目录，每份写 `{"question": "…", "reply": "…", "complete": true}`。按文件名和完整题面核对，未完成或题面不同会停止。无需另外生成 HTML。
+
+已有对比文件也可带 `--skill NAME` 和 `--change CHANGE`。关联多个技能就重复指定 `--skill`。用 `se compare --skill NAME --json` 查看该技能的本机历史。只对有明确来源的记录建立关联，同名任务和回答中提到的技能不自动关联。关联说明保存在原对比旁，不改原答，不代表安装或实际加载。
+
+运行 `se compare FILE --json`，或用 `se compare - --json` 从标准输入读取。按返回的 `open` 打开本机侧栏。每行完整显示原文和两版输出。输入示例
+
+```json
+{"title":"命名对比","columns":["原名","改前","改后"],"rows":[{"original":"guide","before":"使用指南","after":"部署指南","group":"文档","context":"工作区 A"}]}
+```
+
+每行需提供 `original`、`before` 和 `after` 三段文本。可选的 `group` 用于筛选，`context` 显示在原文下方。`title` 和 `columns` 也可省略。命令无需登录，页面和数据均由本机提供，不检查更新、不上报。页面闲置两小时后关闭，版本保存在本机 `~/.config/superevolve/comparisons/`。运行 `se compare --json` 可重新打开。点击标题切换任务，在「历史版本」中查看每次保存的完整对照。同一任务沿用同一个标题，不同任务请用不同标题。重复打开相同内容不会新增版本。可选的顶层字段 `guidance` 用来预填「引导提升」里的改进要求。可以编辑后复制到主对话，不会自动发送。
+
+可选的顶层字段 `artifacts` 是本版产物的数组。每项提供唯一短名称 `name` 和 Markdown 正文 `content`。可在三列对比上方预览、复制或下载。首次补充产物保留原版本，已有产物不可覆盖。
+
 ## 🤖 为智能体设计
 
 - `--json` 在标准输出只输出一个 JSON 文档。出错时，标准错误输出 `{"error": {"code": ..., "message": ..., "request_id": ...}}`。
@@ -253,7 +269,7 @@ API 密钥和令牌、密码、Cookie、私钥、签名链接、邮箱、中国�
 上没有它的电脑上，这几种格式会以 `trajectory_converter_missing` 停下（退出码 2）；其他 UTF-8 文本脱敏后原样保存。规则在 [`rules.json`](src/superevolve_redaction/rules.json)，用 [RE2](https://github.com/google/re2)
 执行，匹配耗时与输入长度成线性关系。
 
-**`se` 会上报什么。** 每条命令上报这些：命令名、是否只看了帮助、退出码和错误码、开始时间和用时、调用过的服务（接口、次数、最后的状态码和请求编号）、
+**`se` 会上报什么。** 除本地对比等不参与上报的命令外，上报内容包括：命令名、是否只看了帮助、退出码和错误码、开始时间和用时、调用过的服务（接口、次数、最后的状态码和请求编号）、
 所在的智能体、该智能体对话编号的摘要，以及 `se` 的版本。参数、名称、路径、文件、输出和对话内容都不上报。记录发到 `se` 配置的接入地址，记在你的账户和工作区下，
 保留 180 天，由单独的进程在命令结束后发送。第一次上报前 `se` 会说明一次。要关闭，运行 `se telemetry off`，或设置 `SE_TELEMETRY=0`、`DO_NOT_TRACK=1`；`se telemetry status` 查看是否开启。
 

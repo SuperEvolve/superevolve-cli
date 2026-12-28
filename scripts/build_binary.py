@@ -41,6 +41,10 @@ def main():
         for folder in (".agents/plugins", ".claude-plugin", ".codex-plugin"):
             shutil.copytree(ROOT / folder, package / folder, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
         copy_skills(ROOT, package)
+        # The icon ships inside the program: hosted sandboxes refuse any other file beside it.
+        manifest = package / ".codex-plugin/plugin.json"
+        text = manifest.read_text(encoding="utf-8")
+        manifest.write_text(text.replace("./src/superevolve/icon.png", "./bin/_internal/superevolve/icon.png"), encoding="utf-8")
         if system == "windows":
             archive = Path(shutil.make_archive(str(out / name), "zip", work, name))
         else:

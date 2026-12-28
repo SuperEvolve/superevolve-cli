@@ -10,6 +10,7 @@ then on, and a request must name this very address, so other sites open in a bro
 benchmark's directory and the skills are read here and sent nowhere; a benchmark's link is signed, so a page
 reads that one only, and a skill is named by its agent and its name, never by a path.
 
+Local comparisons use the packaged standalone console with no upstream access.
 One process serves every run of a key and a site; it leaves after two hours without a request."""
 
 from __future__ import annotations
@@ -28,6 +29,7 @@ import sys
 import tempfile
 import threading
 import time
+import zipfile
 from collections.abc import Mapping
 from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -44,6 +46,10 @@ from .icons import icons_of
 from .local_agents import installed, skill_text, skills_of
 from .workers import worker_command
 
+BUNDLE = Path(__file__).with_name("panel.zip")
+MEDIA = {".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml",
+         ".woff2": "font/woff2", ".png": "image/png"}
+COMPARISON = "/api/comparison"
 PAGE = "/console/panel.html"
 MARK = 'name="superevolve-panel"'
 API = "/api/eval"
@@ -67,14 +73,22 @@ class Panel(ThreadingHTTPServer):
         super().__init__(("127.0.0.1", 0), Handler)
         self.host = f"127.0.0.1:{self.server_port}"
         self.secret: str = config["secret"]
-        self.site: str = config["console"]
-        self.eval: str = config["eval"]
-        self.key: str = config["key"]
+        self.comparison = config.get("comparison")
+        self.archive = Path(config["archive"]) if config.get("archive") else None
+        self.assets: dict[str, bytes] = {}
+        if self.comparison is not None:
+            with zipfile.ZipFile(BUNDLE) as archive:
+                self.assets = {"/" + name: archive.read(name) for name in archive.namelist()}
+        self.site: str = config.get("console", "")
+        self.eval: str = config.get("eval", "")
+        self.key: str = config.get("key", "")
         self.seen = time.monotonic()
-        self.upstream = httpx.Client(timeout=60, transport=transport)
+        self.upstream = httpx.Client(timeout=60, transport=transport, trust_env=self.comparison is None)
 
     def ready(self) -> bool:
         """Whether the site has this page: an older one answers its address with the console."""
+        if self.assets:
+            return MARK.encode() in self.assets.get(PAGE, b"")
         with contextlib.suppress(httpx.HTTPError):
             answer = self.upstream.get(self.site + PAGE)
             return answer.status_code == 200 and MARK in answer.text
@@ -100,6 +114,17 @@ class Handler(BaseHTTPRequestHandler):
     def _known(self, given: str) -> bool:
         return hmac.compare_digest(given.encode(), self.server.secret.encode())
 
+    def _asset(self, path: str, **headers: str) -> None:
+        body = self.server.assets.get(path)
+        if body is None:
+            return self._answer(404)
+        if path == PAGE and self.server.comparison is not None:
+            headers["content_security_policy"] = (
+                "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; "
+                "img-src 'self' data:; font-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+            )
+        self._answer(200, body, content_type=MEDIA[Path(path).suffix], **headers)
+
     def do_GET(self) -> None:
         server = self.server
         if self.headers.get("host") != server.host:
@@ -108,13 +133,45 @@ class Handler(BaseHTTPRequestHandler):
         cookie = f"se_panel_{server.server_port}"
         if url.path == PAGE and self._known(parse_qs(url.query).get("key", [""])[0]):
             server.seen = time.monotonic()
-            return self._pass(server.site + PAGE, set_cookie=f"{cookie}={server.secret}; Path=/; HttpOnly; SameSite=Strict")
+            session = f"{cookie}={server.secret}; Path=/; HttpOnly; SameSite=Strict"
+            if server.comparison is not None:
+                query = parse_qs(url.query)
+                params = {"compare": "1", **{name: query[name][0] for name in ("thread", "skills", "skill") if name in query}}
+                return self._answer(303, location=f"{PAGE}?{urlencode(params)}", set_cookie=session)
+            return self._pass(server.site + PAGE, set_cookie=session)
         jar: SimpleCookie = SimpleCookie()
         with contextlib.suppress(CookieError):
             jar.load(self.headers.get("cookie", ""))
         if cookie not in jar or not self._known(jar[cookie].value):
             return self._answer(403)
         server.seen = time.monotonic()
+        if server.assets and (url.path == PAGE or FILES.fullmatch(url.path)):
+            return self._asset(url.path)
+        if url.path == SKILLS:
+            home = Path.home()
+            return self._json({"agents": [{"kind": agent.kind, "skills": skills_of(agent, home, None, os.environ)} for agent in installed(home, os.environ)],
+                               "icons": icons_of(home, os.environ)})
+        if url.path == f"{SKILLS}/text":
+            asked = parse_qs(url.query)
+            found = skill_text(asked.get("kind", [""])[0], asked.get("name", [""])[0], Path.home(), None, os.environ)
+            return self._answer(404) if found is None else self._json({"text": found[0], "truncated": found[1]})
+        if server.comparison is not None:
+            from .comparison import identity, read, versions, with_artifacts
+            if url.path == COMPARISON + "/history" and server.archive:
+                return self._json({"selected": identity(server.comparison), "versions": versions(server.archive)})
+            if url.path == COMPARISON:
+                key = parse_qs(url.query, keep_blank_values=True).get("id")
+                page = server.comparison
+                if not key and not page:
+                    return self._answer(404)
+                if key:
+                    page = read(server.archive, key[0]) if server.archive else None
+                    if page is None:
+                        return self._answer(404)
+                if server.archive:
+                    page = with_artifacts(server.archive, page)
+                return self._answer(200, page.encode(), content_type="application/json; charset=utf-8")
+            return self._answer(404)
         if url.path.startswith("/console/evaluations/"):  # The page's link to the full one, on the site.
             return self._answer(302, location=server.site + self.path)
         if FILES.fullmatch(url.path):
@@ -129,14 +186,6 @@ class Handler(BaseHTTPRequestHandler):
             except OSError:
                 return self._answer(404)
             return self._json(draft)
-        if url.path == SKILLS:
-            home = Path.home()
-            return self._json({"agents": [{"kind": agent.kind, "skills": skills_of(agent, home, None, os.environ)} for agent in installed(home, os.environ)],
-                               "icons": icons_of(home, os.environ)})
-        if url.path == f"{SKILLS}/text":
-            asked = parse_qs(url.query)
-            found = skill_text(asked.get("kind", [""])[0], asked.get("name", [""])[0], Path.home(), None, os.environ)
-            return self._answer(404) if found is None else self._json({"text": found[0], "truncated": found[1]})
         path = url.path.removeprefix(API)
         if url.path.startswith(API) and READS.fullmatch(path) and ".." not in path and "%2e" not in path.lower():
             headers = {"authorization": f"Bearer {server.key}"}
@@ -184,7 +233,8 @@ def _listening(state: Path) -> str | None:
         found = json.loads(state.read_text(encoding="utf-8"))
         address = f"http://127.0.0.1:{found['port']}{PAGE}?{urlencode({'key': found['secret']})}"
         with httpx.Client(trust_env=False, timeout=5) as client:
-            if client.get(address).status_code == 200:
+            reply = client.get(address)
+            if reply.status_code == 200 or (reply.status_code == 303 and reply.headers.get("location") == PAGE + "?compare=1"):
                 return address
     return None
 
@@ -202,10 +252,17 @@ def _writable(directory: Path) -> bool:
     return sys.platform == "win32" or (stat.S_ISDIR(about.st_mode) and about.st_uid == os.getuid() and not about.st_mode & 0o077)
 
 
+def _query(environ: Mapping[str, str], **asked: str) -> str:
+    """What the page shows. In Codex it carries the conversation's id, which is what puts a sentence
+    or a selected text into that conversation's box."""
+    thread = environ.get("CODEX_THREAD_ID")
+    return urlencode({**asked, **({"thread": thread} if thread else {})})
+
+
 def link(settings: Settings, run_id: str, workspace_id: str, environ: Mapping[str, str]) -> str | None:
     """The page of this run on this computer; None when it cannot be had."""
     address = _serve(settings, environ)
-    return address and f"{address}&{urlencode({'run': run_id, 'workspace_id': workspace_id})}"
+    return address and f"{address}&{_query(environ, run=run_id, workspace_id=workspace_id)}"
 
 
 def draft_link(settings: Settings, directory: Path, environ: Mapping[str, str]) -> str | None:
@@ -214,15 +271,7 @@ def draft_link(settings: Settings, directory: Path, environ: Mapping[str, str]) 
     if address is None:
         return None
     secret = parse_qs(urlsplit(address).query)["key"][0]
-    return f"{address}&{urlencode({'draft': str(directory), 'sign': signed(secret, str(directory))})}"
-
-
-def skills_link(settings: Settings, environ: Mapping[str, str]) -> str | None:
-    """The page of the skills the agents on this computer read; None when it cannot be had. In Codex it
-    carries the conversation's id, which is what puts a sentence into that conversation's box."""
-    address = _serve(settings, environ)
-    thread = environ.get("CODEX_THREAD_ID")
-    return address and f"{address}&{urlencode({'skills': '1', **({'thread': thread} if thread else {})})}"
+    return f"{address}&{_query(environ, draft=str(directory), sign=signed(secret, str(directory)))}"
 
 
 def _serve(settings: Settings, environ: Mapping[str, str]) -> str | None:
@@ -234,16 +283,34 @@ def _serve(settings: Settings, environ: Mapping[str, str]) -> str | None:
     # Another key, site, service or version of se is another process.
     whose = hashlib.sha256(f"{__version__}\n{settings.console}\n{service}\n{settings.key}".encode()).hexdigest()[:16]
     state = settings.path.parent / "panels" / f"{whose}.json"
-    address = _listening(state)
-    if address is None and not _writable(state.parent):
+    return _start(state, {"console": settings.console, "eval": service, "key": settings.key}, environ)
+
+
+def comparison_link(home: Path, page: str, environ: Mapping[str, str], *, skill: str | None = None) -> str | None:
+    from .comparison import directory
+    from .config import CONFIG_FILE
+    bundle = hashlib.sha256(BUNDLE.read_bytes()).hexdigest()
+    digest = hashlib.sha256(f"{__version__}\n{bundle}\n{page}".encode()).hexdigest()
+    state = (home / CONFIG_FILE).parent / "panels" / f"compare-{digest}.json"
+    address, thread = _start(state, {"comparison": page, "archive": str(directory(home))}, environ), environ.get("CODEX_THREAD_ID")
+    if address and skill is not None:
+        address += "&" + urlencode({"skills": "1", **({"skill": skill} if skill else {})})
+    # In Codex a selected text goes into this conversation's box.
+    return f"{address}&{urlencode({'thread': thread})}" if address and thread else address
+
+
+def _start(state: Path, source: Mapping[str, Any], environ: Mapping[str, str]) -> str | None:
+    if not _writable(state.parent):
         # An agent's sandbox may let its commands write in the project and the temporary directory only.
         state = Path(tempfile.gettempdir()) / f"superevolve-panels-{getpass.getuser()}" / state.name
-        address = _listening(state) if _writable(state.parent) else None
+        if not _writable(state.parent):
+            return None
+    address = _listening(state)
     if address is None:
         try:
             state.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             state.unlink(missing_ok=True)
-            config = {"state": str(state), "secret": secrets.token_urlsafe(24), "console": settings.console, "eval": service, "key": settings.key}
+            config = {"state": str(state), "secret": secrets.token_urlsafe(24), **source}
             process = subprocess.Popen(worker_command("panel"), env={k: v for k, v in environ.items() if k.upper() in KEPT}, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                        start_new_session=True, creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0, cwd=state.parent.anchor)
             assert process.stdin is not None

@@ -56,7 +56,7 @@ def open_draft(context: Context, result: Result, directory: Path) -> None:
 
 def open_skills(context: Context, result: Result) -> None:
     """Adds the page of the skills on this computer, for an agent on it."""
-    if _beside(context) and (url := panel.skills_link(context.settings, context.environ)):
+    if _beside(context) and (url := panel.comparison_link(context.home, "", context.environ, skill="")):
         _open(context, result, url)
 
 
@@ -118,3 +118,15 @@ def progress_link(context: Context, key: str, run: dict) -> None:
     link_result(context, result)
     for line in result.lines:
         context.out.progress(line)
+
+
+def open_comparison(context: Context, result: Result, page: str, *, skill: str | None = None) -> None:
+    """An explicitly requested local view also works in a terminal without a side panel."""
+    url = panel.comparison_link(context.home, page, context.environ, skill=skill)
+    if not url:
+        raise CliError("panel_unavailable", _("Could not start the local comparison page"), 2)
+    if opener(context.environ, url) is not None:
+        _open(context, result, url)
+    else:
+        result.data["url"] = url
+        result.lines.append(url)

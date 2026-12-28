@@ -227,6 +227,22 @@ listings are plural (`se models`, `se environments`, `se runtimes`, `se credits`
 **Shell completion.** bash: add `eval "$(se completion bash)"` to `~/.bashrc`. zsh: add
 `eval "$(se completion zsh)"` to `~/.zshrc`. fish: `se completion fish > ~/.config/fish/completions/se.fish`.
 
+### Compare saved outputs locally
+
+Use the same bundled `bin/se` for the CLI, five skills and the offline panel. Use `se compare BEFORE AFTER --title TITLE --skill NAME --change CHANGE --json` to pair completed answers by filename and identical question and open them directly in the panel. Each side is a JSON file, or a directory of them: `{"question": "…", "reply": "…", "complete": true}`.
+
+A comparison file also accepts `--skill NAME` (repeatable) and `--change CHANGE`. Use `se compare --skill NAME --json` for that skill's local history. Explicit associations are saved beside the original results. They do not modify answers or prove a skill was installed or loaded.
+
+Run `se compare FILE --json` or pipe JSON to `se compare - --json`. Use the returned `open` action to show the full rows side by side in the local panel.
+
+```json
+{"title":"Names","columns":["Original","Before","After"],"rows":[{"original":"guide","before":"User guide","after":"Deployment guide","group":"Docs","context":"Workspace A"}]}
+```
+
+Each row requires three strings, `original`, `before` and `after`. Optional `group` filters rows and `context` appears under the original. The title and column labels are optional. The command serves a snapshot on loopback without login, uploads, telemetry or update checks. The panel closes after two idle hours. Local snapshots persist under `~/.config/superevolve/comparisons/`. Use `se compare --json` to reopen them. The title menu switches tasks, and version history lists distinct snapshots under the same title, newest first. Use a different title for each task. Identical input reopens the saved version. Optional top-level `guidance` supplies editable improvement instructions to copy into chat. Nothing is sent automatically.
+
+The optional `artifacts` array attaches reusable files to this version. Each entry needs a unique short `name` and inline Markdown `content`. Preview, copy or download them above the table. Adding files preserves the original version and cannot overwrite existing attachments.
+
 ## 🤖 Built for agents
 
 - `--json` prints exactly one JSON document on stdout. On failure, stderr gets
@@ -305,7 +321,7 @@ the web console of your workspace. Each skill's `name` and `description` from it
 frontmatter, where it was installed from and the icon it declares leave the computer. Its SKILL.md is
 sent only when you open that skill in the console, to you only, and deleted from the service after ten
 minutes. Scripts and other files never leave. The SuperEvolve
-skills `se` put there are left out. `--project` also reports the skills of the project
+skills `se` put there are reported as its plugin's. `--project` also reports the skills of the project
 in the current directory.
 
 It leaves a process in the background that keeps the computer online: it looks at the skills
@@ -332,7 +348,7 @@ there: on a computer without it on `PATH`, those formats stop with `trajectory_c
 (exit 2). Any other UTF-8 text is stored redacted as it is. The rules live in [`rules.json`](src/superevolve_redaction/rules.json) and run on
 [RE2](https://github.com/google/re2), so matching time stays linear in the input.
 
-**What `se` reports.** For each command: its name, whether it only showed help, the exit code and error
+**What `se` reports.** For commands that report (excluding local comparisons): the command name, whether it only showed help, the exit code and error
 code, when it started and how long it took, the services it called (the route, the number of calls, the
 last status and request id), the agent it ran under, a digest of that agent's conversation id, and the
 version of `se`. It never reports arguments, names, paths, files, output or conversations. Reports go to

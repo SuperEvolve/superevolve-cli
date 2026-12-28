@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from .local_agents import (
+    MANIFESTS,
     NAME_LIMIT,
     _folders,
     _json,
@@ -36,7 +37,6 @@ ICON_LIMIT = 64 * 1024
 # The most icons sent, and their total size, as the service takes them.
 ICONS_LIMIT = 200
 TOTAL_LIMIT = 4 * 1024 * 1024
-MANIFESTS = (".codex-plugin/plugin.json", ".cursor-plugin/plugin.json", ".claude-plugin/plugin.json", "plugin.json")
 BRAND_COLOR = re.compile(r"#[0-9A-Fa-f]{6}")
 PNG = b"\x89PNG\r\n\x1a\n"
 

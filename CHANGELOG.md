@@ -5,6 +5,25 @@ rename or remove commands, flags, error codes, exit codes and `--json` fields; e
 listed under **Breaking** with its old and new form. A patch release (0.3.0 → 0.3.1) only fixes and
 adds, and never breaks a command line that worked.
 
+## 0.5.1
+
+### Added
+
+- In Codex, a text selected on the page of an evaluation's result or of a benchmark being written goes
+  into the conversation's box with where it is from, as on the page of the skills. Nothing is sent.
+- `se compare` shows two versions of the same rows side by side, with the original: from a JSON file,
+  from stdin, or from two sets of saved answers. The page and the data stay on this computer, and every
+  version is kept in `~/.config/superevolve/comparisons`. `--skill NAME` links a comparison to a skill,
+  and `se compare --skill NAME` opens that skill's history.
+- The page of the skills works offline, puts SuperEvolve first and lists the skills that have saved
+  comparisons.
+- The plugin has an icon in Codex.
+
+### Fixed
+
+- The SuperEvolve skills are reported as the plugin `se` in every agent. They were left out for agents
+  that take no plugin, and a skill linked from a plugin's directory was reported without its plugin.
+
 ## 0.5.0
 
 ### Breaking
