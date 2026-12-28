@@ -5,12 +5,12 @@ call = "tc_" + "b" * 32
 records = {"call_id": call, "records": [{"title": "Sample"}], "content_hash": "digest", "observed_at": 1, "expires_at": 2}
 done = {"call_id": call, "workspace_id": workspace, "state": "completed", "charged_micro_credits": 800,
         "error_code": None, "result": records}
-search = "/v1/tools/web-search"
+search = "/v1/tools/bocha.search-web"
 
 
 def test_search_returns_the_results_and_reads_never_buy_again(tmp_path):
     path = "/v1/tools/calls/" + call
-    tool = {"name": "web-search", "description": "Search public pages", "title": "搜索公开网页", "category": "网页", "platform": "Web",
+    tool = {"name": "bocha.search-web", "description": "Search public pages", "title": "搜索公开网页", "category": "网页", "platform": "Web",
             "max_charge_micro_credits": 5000, "price_micro_credits": 800}
     api = FakeApi({
         "GET /v1/tools": {"workspace_id": workspace, "tools": [tool], "total": 1, "next_offset": None},
@@ -28,9 +28,12 @@ def test_search_returns_the_results_and_reads_never_buy_again(tmp_path):
     assert run("result", call).json() == records
     assert all(req.headers["x-workspace-id"] == workspace for req in api.sent)
     assert api.bodies("POST", search) == [{"input": {"query": "company"}, "purpose": "public research", "idempotency_key": "research-1"}]
+    assert run("search", "holidays", "--site", "www.gov.cn", "--purpose", "public research").json() == done
+    assert api.bodies("POST", search)[1]["input"] == {"query": "holidays", "include": "www.gov.cn"}
+    assert run("read", "https://example.test", "--site", "example.test", "--purpose", "verify").code == 2
     assert run("quote", "company").code != 0
     assert run("execute", call).code != 0
-    assert len(api.sent) == 4
+    assert len(api.sent) == 5
 
 
 def test_search_retry_from_a_new_process_keeps_the_key_but_no_search_text(tmp_path):
@@ -55,7 +58,7 @@ def test_find_authorized_tool_inspect_parameters_read_page_and_run_registered_sc
         "GET /v1/tools": {"workspace_id": workspace, "tools": [tools[1]], "total": 1, "next_offset": None},
         "GET /v1/tools/" + name: {**tools[1], "workspace_id": workspace, "input_schema": schema, "related": [], "tags": []},
         "GET /v1/tools/unknown": error(403, "forbidden"),
-        "POST /v1/tools/web-read": done,
+        "POST /v1/tools/web.fetch": done,
         "POST /v1/tools/" + name: done,
     })
 
@@ -68,7 +71,7 @@ def test_find_authorized_tool_inspect_parameters_read_page_and_run_registered_sc
     assert api.sent[1].url.path == "/v1/tools/" + name
     assert run("show", "unknown").error()["code"] == "forbidden"
     assert run("read", "https://example.test/info", "--purpose", "verify").json() == done
-    assert api.bodies("POST", "/v1/tools/web-read")[0]["input"] == {"url": "https://example.test/info"}
+    assert api.bodies("POST", "/v1/tools/web.fetch")[0]["input"] == {"url": "https://example.test/info"}
     assert run("call", name, "--input", "-", "--purpose", "report", stdin='{"ticker":"ABC"}').json() == done
     assert api.bodies("POST", "/v1/tools/" + name)[0]["input"] == {"ticker": "ABC"}
     for bad in ("[]", "oops", '"string"'):

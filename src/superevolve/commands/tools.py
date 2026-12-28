@@ -38,6 +38,8 @@ def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentP
             parser.add_argument("--input", required=True, help=_("a JSON object in the tool's input format; write - to read it from stdin"))
         else:
             parser.add_argument("query" if command == "search" else "url")
+        if command == "search":
+            parser.add_argument("--site", help=_("search this site alone: its full host, as in www.gov.cn"))
         parser.add_argument("--purpose", required=True, help=_("what the call is for; never hand private data or API keys to an outside service"))
         parser.add_argument("--request-id", help=_("this request's id; running the same command again after a dropped connection reuses it"))
         parser.set_defaults(handler=call_command)
@@ -99,9 +101,9 @@ def _name(value: str) -> str:
 
 def _input(context: Context, args: argparse.Namespace) -> tuple[str, dict]:
     if args.action == "search":
-        return "web-search", {"query": args.query}
+        return "bocha.search-web", {"query": args.query, **({"include": args.site} if args.site else {})}
     if args.action == "read":
-        return "web-read", {"url": args.url}
+        return "web.fetch", {"url": args.url}
     try:
         values = json.loads(context.stdin.read() if args.input == "-" else args.input)
     except ValueError as error:
