@@ -9,6 +9,8 @@ import contextlib
 import json
 from pathlib import Path
 
+import httpx
+
 from .. import side_panel
 from ..comparison import (
     artifacts,
@@ -24,8 +26,10 @@ from ..comparison import (
     snapshot,
     versions,
 )
+from ..comparison_answers import SOON, sync
 from ..comparison_ratings import rated
 from ..comparison_rubrics import asked, generate
+from ..comparison_scores import answers
 from ..comparison_sync import fetch, remote
 from ..comparison_tasks import SCOPES, link_task, task_info, task_views, validate_task
 from ..comparison_titles import single_title
@@ -34,6 +38,7 @@ from ..context import Context
 from ..errors import CliError, invalid_input
 from ..i18n import _
 from ..output import Result
+from .compare_cell import RATES, SIDES, edit
 
 
 def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentParser) -> None:
@@ -45,6 +50,13 @@ def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentP
     area.add_argument("--task", help=_("stable local task ID to save or reopen comparisons"))
     area.add_argument("--workflow", help=_("attach local preference and benchmark evidence to a saved --task"))
     area.add_argument("--rubrics", nargs="?", const="", metavar="MODEL", help=_("have SuperEval write the criteria of every question of a saved --task"))
+    area.add_argument("--scores", nargs="?", const="", metavar="MODEL", help=_("have SuperEval score both columns of a saved --task on the same criteria"))
+    area.add_argument("--row", type=int, metavar="N", help=_("show row N of a saved --task: both cells and every answer it has had"))
+    area.add_argument("--side", choices=SIDES, help=_("the cell of --row to act on, the standard one by default"))
+    area.add_argument("--rate", choices=RATES, help=_("rate the cell; none takes a rating back"))
+    area.add_argument("--reason", metavar="TEXT", help=_("what is wrong with an answer rated bad"))
+    area.add_argument("--use", metavar="ANSWER", help=_("put an answer of the row's history back as the standard one"))
+    area.add_argument("--regenerate", action="store_true", help=_("have SuperEval write another answer in place of the bad standard one"))
     area.add_argument("--scope", choices=SCOPES, help=_("mark validation cases for the same table or keep grading audits in history"))
     area.add_argument("--title", help=_("title for two answer sets or a new local task"))
     area.add_argument("--labels", nargs=2, metavar=("LEFT", "RIGHT"), help=_("names for the two sets of replies"))
@@ -59,12 +71,14 @@ def signed_in(context: Context) -> dict[str, str]:
     return {}
 
 
-async def write_rubrics(context: Context, root: Path, task: str, model: str | None) -> Result:
+async def write_rubrics(context: Context, root: Path, task: str, model: str | None, scored: bool = False) -> Result:
     """Opens the table first: it shows each question as SuperEval gets to it."""
     validate_task(task)
     questions = asked(root, task)
     plan = workflow(root, task, task_views(versions(root), task)) if questions else None
     page = read(root, plan["source"]) if plan else None
+    if plan and questions and scored:
+        questions = {**(answers(root, task, plan["source"], "before") or {}), **(answers(root, task, plan["source"], "after") or {})}
     if not questions or not page:
         raise invalid_input(_("No saved comparisons for this task"))
     place = signed_in(context)
@@ -74,20 +88,30 @@ async def write_rubrics(context: Context, root: Path, task: str, model: str | No
     side_panel.open_comparison(context, result, page, place=place)
     count, reason, _code = await generate(place, task, questions, model=model or None)
     if not count["done"] and not count["writing"]:
-        raise CliError("rubrics_failed", _("SuperEval wrote no criteria: {reason}").format(reason=reason), 2)
-    result.data.update(rubrics=count, **({"reason": reason} if count["stalled"] else {}))
+        raise CliError("scores_failed" if scored else "rubrics_failed", (_("SuperEval scored no answer: {reason}") if scored else _("SuperEval wrote no criteria: {reason}")).format(reason=reason), 2)
+    result.data.update({"scores" if scored else "rubrics": count}, **({"reason": reason} if count["stalled"] else {}))
     result.brief = str(count["done"])
     return result
 
 
 async def compare(context: Context, args: argparse.Namespace) -> Result:
     root = directory(context.home)
+    if args.row is not None:
+        if not args.task or args.rubrics is not None or args.scores is not None or args.workflow or args.file or args.skill or args.change or args.title or args.labels or args.scope or args.benchmark:
+            raise invalid_input(_("Use --row with a saved --task and no other inputs"))
+        return await edit(root, args.task, signed_in(context), args.row, args.side or "standard", rating=args.rate, reason=args.reason, use=args.use, regenerate=args.regenerate)
+    if args.side or args.rate or args.reason is not None or args.use is not None or args.regenerate:
+        raise invalid_input(_("--side, --rate, --reason, --use and --regenerate need --row"))
     if args.workflow and (not args.task or args.file or args.skill or args.change or args.title or args.labels or args.scope):
         raise invalid_input(_("Use --workflow with a saved --task and no other inputs"))
     if args.rubrics is not None:
         if not args.task or args.workflow or args.file or args.skill or args.change or args.title or args.labels or args.scope:
             raise invalid_input(_("Use --rubrics with a saved --task and no other inputs"))
         return await write_rubrics(context, root, args.task, args.rubrics)
+    if args.scores is not None:
+        if not args.task or args.workflow or args.file or args.skill or args.change or args.title or args.labels or args.scope:
+            raise invalid_input(_("Use --scores with a saved --task and no other inputs"))
+        return await write_rubrics(context, root, args.task, args.scores, scored=True)
     if not args.after and args.benchmark:
         raise invalid_input(_("--benchmark requires two run directories"))
     if (args.scope and not (args.task and args.file)) or (args.task and args.file is None and args.skill):
@@ -97,6 +121,9 @@ async def compare(context: Context, args: argparse.Namespace) -> Result:
         validate_task(args.task)
         if place := signed_in(context):
             reached = await asyncio.to_thread(fetch, root, args.task, place)
+            if reached:
+                with httpx.Client(timeout=SOON) as client:
+                    await asyncio.to_thread(sync, root, args.task, place, client)
     saved = task_views(versions(root), args.task) if args.task is not None else []
     if not args.after and (args.labels or args.title and not (args.file and args.task)):
         raise invalid_input(_("--title and --labels require two answer sets"))

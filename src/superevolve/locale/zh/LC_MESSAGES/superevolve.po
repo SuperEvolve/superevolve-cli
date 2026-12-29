@@ -323,6 +323,10 @@ msgstr "--scenario 不能和 --benchmark、--name、--judge-model、--prompt-fil
 msgid "--service {pair}: write it as <service>=<address>, where the service is one of {services}"
 msgstr "--service {pair}：要写成 <服务>=<地址>，服务是 {services} 之一"
 
+#: commands/compare.py
+msgid "--side, --rate, --reason, --use and --regenerate need --row"
+msgstr "--side、--rate、--reason、--use 和 --regenerate 要和 --row 一起用"
+
 #: commands/auth.py
 msgid "--site finds the addresses and the key itself: leave out --key, --api, --service and --console"
 msgstr "--site 会自己取得地址和密钥：去掉 --key、--api、--service 和 --console"
@@ -343,6 +347,10 @@ msgstr "--target-driver 和 --target-model 必须同时提供"
 #: commands/compare.py
 msgid "--title and --labels require two answer sets"
 msgstr "--title 和 --labels 需要两组回答"
+
+#: commands/compare_cell.py
+msgid "--use takes the id of one answer in this row's history, or its first 6 characters or more"
+msgstr "--use 要写这一行历史里某个答案的编号，或它的前 6 位以上"
 
 #: commands/runs.py
 msgid "--verifier-env is unsupported. To select the grading model, use --judge-model PROVIDER/MODEL"
@@ -384,6 +392,10 @@ msgstr "<命令>"
 #: commands/check.py
 msgid "<stage>"
 msgstr "<阶段>"
+
+#: commands/compare_cell.py
+msgid "A --reason of at most 500 characters goes with --rate bad or --regenerate"
+msgstr "--reason 最多 500 字，和 --rate bad 或 --regenerate 一起用"
 
 #: commands/bridge.py
 msgid "A bridge connects a model on this computer to the cloud. se bridge list asks the cloud which bridged models are online in the workspace (from any computer); se bridge status and stop look only at the bridges started on this computer."
@@ -665,6 +677,10 @@ msgstr "你是想用 {command} 吗？"
 #, python-brace-format
 msgid "Disconnected {name}: its agents are offline in workspace {workspace}"
 msgstr "已断开 {name}：它的智能体在工作区 {workspace} 中已离线"
+
+#: commands/compare_cell.py
+msgid "Do one thing to a cell at a time. --use and --regenerate are for the standard column."
+msgstr "一次只能对一格做一件事。--use 和 --regenerate 只用于标准答案。"
 
 #: commands/accept.py
 #, python-brace-format
@@ -1258,6 +1274,10 @@ msgstr "质检"
 msgid "Question"
 msgstr "原问题"
 
+#: commands/compare_cell.py
+msgid "Rating this answer bad has SuperEval write another one, charged to your account. Add --regenerate to go ahead."
+msgstr "标坏后会让 SuperEval 重新生成一个答案，费用记在你的账户。确认要做就加上 --regenerate。"
+
 #: commands/compare.py
 msgid "Read evidence for each task from two local run directories"
 msgstr "读取两组本地运行证据，按题目展示成果"
@@ -1320,6 +1340,11 @@ msgstr "第 {number} 行需要 original、before 和 after 三段文本。可选
 msgid "Row {number}: {key} needs a description and optional tags as a list of strings"
 msgstr "第 {number} 行的 {key} 需要一段说明，标签可选，须为文本列表"
 
+#: commands/compare_cell.py
+#, python-brace-format
+msgid "Rows of this table are 1 to {count}"
+msgstr "这张表的行号是 1 到 {count}"
+
 #: commands/runs.py
 msgid "Run"
 msgstr "任务"
@@ -1336,6 +1361,10 @@ msgstr "运行未完成，无法判断"
 #, python-brace-format
 msgid "Run it: se eval run {name}@{version} --split {split} --limit 3"
 msgstr "运行：se eval run {name}@{version} --split {split} --limit 3"
+
+#: commands/compare_cell.py
+msgid "Run se login first: SuperEval writes the answer"
+msgstr "请先运行 se login：答案由 SuperEval 生成"
 
 #: commands/compare.py
 msgid "Run se login first: SuperEval writes the criteria"
@@ -1556,6 +1585,11 @@ msgstr "已提交沙盒检查 {check_id}（空跑 {nop}{ora}）。"
 
 #: commands/compare.py
 #, python-brace-format
+msgid "SuperEval scored no answer: {reason}"
+msgstr "SuperEval 没有给任何回答打分：{reason}"
+
+#: commands/compare.py
+#, python-brace-format
 msgid "SuperEval wrote no criteria: {reason}"
 msgstr "SuperEval 未能生成评分标准：{reason}"
 
@@ -1620,9 +1654,17 @@ msgstr "详细差异仅展示部分题目。"
 msgid "The platform says which version of se it runs and the commit it was built at: the se its member sandboxes hold. se installs that commit of its own repository the way this se was installed (the binary release, uv tool, pipx, or pip), then checks that the se on your PATH says the new version. It asks the platform se already uses (from se login, or SE_API) and sends no API key, so a key that stopped working is no reason to be turned away."
 msgstr "平台会说明它运行哪一版 se、由哪个提交构建：成员沙盒里就是这一份。se 从自己的仓库取这一版，按当初的安装方式（二进制包、uv tool、pipx 或 pip）装上，再核对装好的 se 报出的是新版本。它问的是 se 已经在用的平台（来自 se login 或 SE_API），不发送 API 密钥，所以密钥失效也能升级。"
 
+#: commands/compare_cell.py
+msgid "The rating is kept, but no answer was written. Try again with --regenerate."
+msgstr "评价已保存，但没有生成新答案。请再用 --regenerate 试一次。"
+
 #: commands/auth.py
 msgid "The saved key was no longer accepted; signed in again with a new key"
 msgstr "保存的密钥已不再被接受；已重新登录并换上新密钥"
+
+#: commands/compare_cell.py
+msgid "The standard answer of this row is not rated bad. Use --rate bad --regenerate."
+msgstr "这一行的标准答案没有标坏。请用 --rate bad --regenerate。"
 
 #: commands/bridge.py
 msgid "The web console may use it too"
@@ -1637,6 +1679,10 @@ msgstr "整个包放在 {path}"
 #, python-brace-format
 msgid "The workspace already has this version: {name}@v{version}  driver: {agent}  {sha256}"
 msgstr "工作区已有相同版本 {name}@v{version}  驱动: {agent}  {sha256}"
+
+#: commands/compare_cell.py
+msgid "This cell has no answer"
+msgstr "这一格没有答案"
 
 #: commands/agent_connect.py
 msgid "This computer's agents are not connected: run se agent connect"
@@ -1658,6 +1704,10 @@ msgstr "这个作业还没有评论"
 #: commands/accept.py
 msgid "This scenario has no acceptances yet"
 msgstr "这个进化项目还没有验收"
+
+#: commands/compare_cell.py
+msgid "This task has no table with a standard column. Save one with se compare --task ID --workflow FILE."
+msgstr "这个任务还没有带标准答案的表。用 se compare --task ID --workflow FILE 保存一张。"
 
 #: commands/files.py
 msgid "This trial left no files"
@@ -1727,12 +1777,20 @@ msgid "Usage: "
 msgstr "用法："
 
 #: commands/compare.py
+msgid "Use --row with a saved --task and no other inputs"
+msgstr "--row 只能和已保存的 --task 一起用，不能带其他输入"
+
+#: commands/compare.py
 msgid "Use --rubrics with a saved --task and no other inputs"
 msgstr "--rubrics 只能与已保存的 --task 一起使用，不能带其他输入"
 
 #: commands/compare.py
 msgid "Use --scope with a file and --task. Reopen by task or by skill separately."
 msgstr "--scope 需配合文件和 --task 使用。重新打开时请按任务或按技能二选一。"
+
+#: commands/compare.py
+msgid "Use --scores with a saved --task and no other inputs"
+msgstr "--scores 只能与已保存的 --task 一起使用，不能带其他输入"
 
 #: commands/compare.py
 msgid "Use --workflow with a saved --task and no other inputs"
@@ -1974,6 +2032,10 @@ msgstr "账户 {name}"
 msgid "active"
 msgstr "在用"
 
+#: commands/compare_cell.py
+msgid "actual"
+msgstr "实际回答"
+
 #: commands/catalog.py
 msgid "add each task's task.toml [metadata]"
 msgstr "附带每道题 task.toml 的 [metadata]"
@@ -2078,6 +2140,10 @@ msgstr "为已有的 --task 关联本机评分偏好、题目及验证记录"
 #: commands/author.py
 msgid "author a benchmark in the cloud with AutoBench: start a job, send answers/feedback, pull finished tasks, then publish via se benchmark push"
 msgstr "交给云端 AutoBench 异步出题：发起作业、发送回复或意见、导出成品题目，再通过 se benchmark push 发版"
+
+#: commands/compare_cell.py
+msgid "bad"
+msgstr "坏"
 
 #: commands/accept.py
 msgid "being saved"
@@ -2448,6 +2514,10 @@ msgstr "失败"
 msgid "failed"
 msgstr "失败"
 
+#: commands/compare_cell.py
+msgid "fair"
+msgstr "一般"
+
 #: commands/agent.py
 msgid "fetch the upstream Git repository's latest commit and save it as a new version"
 msgstr "从上游 Git 仓库拉取最新提交并发布新不可变版本"
@@ -2525,6 +2595,10 @@ msgstr "请填写保存密钥的环境变量名"
 msgid "give the repository's address without a user name or password: se records it with the benchmark for every member of the workspace to read, and git takes credentials from its credential helper"
 msgstr "请给出不带用户名和密码的仓库地址：se 会把地址随评测集记录下来，工作区每个成员都能看到；凭据由 git 的凭据助手提供"
 
+#: commands/compare_cell.py
+msgid "good"
+msgstr "好"
+
 #: commands/check.py
 msgid "grading"
 msgstr "评分标准"
@@ -2536,6 +2610,14 @@ msgstr "将出题作业交给 AutoBench"
 #: commands/benchmark_versions.py
 msgid "has waivers"
 msgstr "含豁免"
+
+#: commands/compare.py
+msgid "have SuperEval score both columns of a saved --task on the same criteria"
+msgstr "让 SuperEval 按同一套标准给已保存 --task 的两列答案打分"
+
+#: commands/compare.py
+msgid "have SuperEval write another answer in place of the bad standard one"
+msgstr "让 SuperEval 重新生成一个，替换标坏的标准答案"
 
 #: commands/compare.py
 msgid "have SuperEval write the criteria of every question of a saved --task"
@@ -3133,6 +3215,10 @@ msgstr "提出改动"
 msgid "pull a version into an empty directory, and note its version, digest and workspace beside the directory"
 msgstr "将某版拉到空目录，并在目录外记下它的版本、指纹和工作区"
 
+#: commands/compare.py
+msgid "put an answer of the row's history back as the standard one"
+msgstr "把这一行历史里的一个写法换回标准答案"
+
 #: commands/setup.py
 msgid "put se and its skills into the agents on this computer"
 msgstr "把 se 和它的技能装进这台电脑上的智能体"
@@ -3144,6 +3230,10 @@ msgstr "题目"
 #: text.py
 msgid "queued"
 msgstr "排队中"
+
+#: commands/compare.py
+msgid "rate the cell; none takes a rating back"
+msgstr "评价这一格，none 是取消评价"
 
 #: commands/check.py
 msgid "read a benchmark being written on this computer: each task's question, reference answer and grading"
@@ -3484,6 +3574,10 @@ msgstr "每道题的得分与出错类型（留出切分只给总分）"
 msgid "show one benchmark; with a task id, that task in full (instruction.md, metadata, files and version)"
 msgstr "查看一个评测集；带题目 ID 时显示这道题的全部内容（instruction.md、元数据、文件和版本）"
 
+#: commands/compare.py
+msgid "show row N of a saved --task: both cells and every answer it has had"
+msgstr "查看已保存 --task 的第 N 行：两格的答案和全部历史写法"
+
 #: commands/auth.py
 msgid "show the account's credit balance"
 msgstr "查看账户的积分余额"
@@ -3558,6 +3652,10 @@ msgstr "切分 {split}"
 #: commands/compare.py
 msgid "stable local task ID to save or reopen comparisons"
 msgstr "用固定的本机任务标识保存或重新打开对比"
+
+#: commands/compare_cell.py
+msgid "standard"
+msgstr "标准答案"
 
 #: commands/evolve.py
 msgid "standard evolution"
@@ -3765,6 +3863,10 @@ msgstr "模型连接被拒绝或启动失败，请核对身份和工作区"
 #, python-brace-format
 msgid "the bundle of {acceptance} holds entries that are not regular files or directories: {names}"
 msgstr "{acceptance} 的包里有不是普通文件或目录的 {names}"
+
+#: commands/compare.py
+msgid "the cell of --row to act on, the standard one by default"
+msgstr "操作 --row 这一行的哪一格，默认是标准答案"
 
 #: commands/skills.py
 msgid "the channel (prod, beta); default prod"
@@ -4438,6 +4540,10 @@ msgstr "本次改动说明"
 #: commands/datasets.py
 msgid "what changed in this version"
 msgstr "本次版本变更说明"
+
+#: commands/compare.py
+msgid "what is wrong with an answer rated bad"
+msgstr "标坏的答案哪里不对"
 
 #: commands/tools.py
 msgid "what the call is for; never hand private data or API keys to an outside service"

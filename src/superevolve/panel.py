@@ -55,6 +55,8 @@ COMPARISON = "/api/comparison"
 RATINGS = COMPARISON + "/ratings"
 SYNC = RATINGS + "/sync"
 RUBRICS = COMPARISON + "/rubrics"
+SCORES = COMPARISON + "/scores"
+ANSWERS = COMPARISON + "/answers"
 PAGE = "/console/panel.html"
 MARK = 'name="superevolve-panel"'
 API = "/api/eval"
@@ -193,6 +195,25 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(rubrics(server.place, task, server.upstream) if server.place else {})
                 except (httpx.HTTPError, ValueError, KeyError, TypeError):
                     return self._answer(502)
+            if url.path == SCORES and server.archive:
+                from .comparison_scores import answers, history, scores
+                task, key, side = (parse_qs(url.query).get(name, [""])[0] for name in ("task", "id", "side"))
+                judged = answers(server.archive, task, key, side) if server.place else None
+                try:
+                    if side == "history":
+                        return self._json(history(server.place, task, server.upstream) if server.place else {})
+                    return self._json(scores(server.place, task, judged, server.upstream) if judged else {})
+                except (httpx.HTTPError, ValueError, KeyError, TypeError):
+                    return self._answer(502)
+            if url.path == ANSWERS and server.archive:
+                from .comparison_answers import Answers, sync
+                query = parse_qs(url.query)
+                task = query.get("task", [""])[0]
+                if not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", task):
+                    return self._answer(400)
+                if query.get("fresh") == ["1"]:  # The page shows what is here first.
+                    sync(server.archive, task, server.place, server.upstream)
+                return self._json(Answers(server.archive, task).shown())
             if url.path == COMPARISON:
                 key = parse_qs(url.query, keep_blank_values=True).get("id")
                 page = server.comparison
@@ -246,18 +267,20 @@ class Handler(BaseHTTPRequestHandler):
         if (self.headers.get("host") != server.host or self.headers.get("origin") != f"http://{server.host}"
                 or cookie not in jar or not self._known(jar[cookie].value)):
             return self._answer(403)
-        if self.path not in (RATINGS, SYNC, RUBRICS) or server.archive is None:
+        if self.path not in (RATINGS, SYNC, RUBRICS, SCORES, ANSWERS) or server.archive is None:
             return self._answer(404)
         server.seen = time.monotonic()
         try:
             size = int(self.headers.get("content-length", ""))
-            if not 0 < size <= 1024:
+            if not 0 < size <= 4096:
                 return self._answer(400)
             asked = json.loads(self.rfile.read(size))
         except ValueError:
             return self._answer(400)
-        if self.path == RUBRICS:
-            return self._write(asked.get("task") if isinstance(asked, dict) else None)
+        if self.path in (RUBRICS, SCORES):
+            return self._write(asked if isinstance(asked, dict) else {})
+        if self.path == ANSWERS:
+            return self._answers(asked if isinstance(asked, dict) else {})
         from .comparison_ratings import rate
         from .comparison_sync import rated_here, send
         if not isinstance(asked, dict) or not isinstance(asked.get("id"), str):
@@ -265,17 +288,46 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == SYNC:
             with server.syncing:
                 return self._json({"synced": send(server.archive, asked["id"], server.place, server.upstream)})
-        found = rate(server.archive, asked["id"], asked.get("row"), asked.get("side"), asked.get("value"))
+        found = rate(server.archive, asked["id"], asked.get("row"), asked.get("side"), asked.get("value"), asked.get("reason"))
         if found is None:
             return self._answer(400)
         rated_here(server.archive, asked["id"], server.place)
         self._json(found)
 
-    def _write(self, task: Any) -> None:
+    def _answers(self, wanted: dict) -> None:
+        """Rate an answer of a question, put one back from its history, or have the bad one that stands replaced."""
+        from .comparison_answers import Answers, mark, replace, send_tables, sync
+        server, root = self.server, self.server.archive
+        task, key, answer, action = (wanted.get(name) for name in ("task", "question", "answer", "action"))
+        if (root is None or not isinstance(task, str) or not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", task)
+                or not isinstance(key, str) or action not in ("rate", "choose", "replace")):
+            return self._answer(400)
+        if action == "replace":
+            if not server.place:
+                return self._answer(401)
+            done, code = replace(root, task, key, server.place, server.upstream)
+            if code == "not_found":
+                return self._answer(404)
+            return self._json({"done": done, **({"code": code} if code else {})})
+        if not mark(root, task, key, answer, server.place, value=wanted.get("value"), reason=wanted.get("reason"), choose=action == "choose"):
+            return self._answer(400)
+        self._json(Answers(root, task).shown())
+
+        def later() -> None:  # What the workspace does not take now is sent the next time.
+            with server.syncing:
+                sync(root, task, server.place, server.upstream)
+                send_tables(root, task, key, str(answer), server.place, server.upstream)
+        if server.place:
+            threading.Thread(target=later, daemon=True).start()
+
+    def _write(self, wanted: dict) -> None:
         """Answers when every question has had its turn; the page reads how far it is meanwhile."""
         from .comparison_rubrics import asked, generate
-        server = self.server
-        questions = asked(server.archive, task) if isinstance(task, str) else None
+        from .comparison_scores import answers
+        server, task = self.server, wanted.get("task")
+        questions = None
+        if isinstance(task, str):
+            questions = asked(server.archive, task) if self.path == RUBRICS else answers(server.archive, task, wanted.get("id"), wanted.get("side"))
         if not questions:
             return self._answer(404)
         if not server.place:

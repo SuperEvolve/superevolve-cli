@@ -39,11 +39,18 @@ def _kept(root: Path, reply: dict) -> dict:
         return {}
     if not isinstance(found, dict) or found.get("value") not in (*VALUES, None) or not isinstance(found.get("rated_at"), str):
         return {}
-    return {"value": found["value"], "rated_at": found["rated_at"]}
+    reason = found.get("reason")
+    return {"value": found["value"], "rated_at": found["rated_at"], **({"reason": reason} if isinstance(reason, str) and reason else {})}
 
 
-def _keep(root: Path, reply: dict, value: str | None, rated_at: str) -> None:
-    write(root / "ratings" / (_key(reply) + ".json"), {**reply, "value": value, "rated_at": rated_at})
+def told(reason: object) -> bool:
+    """What is wrong with a bad reply, in the person's words, or nothing."""
+    return reason is None or isinstance(reason, str) and len(reason) <= 500
+
+
+def _keep(root: Path, reply: dict, value: str | None, rated_at: str, reason: str | None = None) -> None:
+    more = {"reason": reason.strip()} if value == "bad" and reason and reason.strip() else {}
+    write(root / "ratings" / (_key(reply) + ".json"), {**reply, "value": value, "rated_at": rated_at, **more})
 
 
 def write(path: Path, value: dict) -> None:
@@ -78,15 +85,15 @@ def merge(root: Path, task: str, content: dict, given: dict[str, dict]) -> None:
         reply = {"task_id": task, "original": row["original"], "reply": row[side]["text"],
                  "description": row[side].get("description"), "tags": row[side].get("tags", [])}
         if one["rated_at"] > _kept(root, reply).get("rated_at", ""):
-            _keep(root, reply, one["value"], one["rated_at"])
+            _keep(root, reply, one["value"], one["rated_at"], one.get("reason"))
 
 
-def rate(root: Path, view: str, row: object, side: object, value: object) -> dict[str, str] | None:
+def rate(root: Path, view: str, row: object, side: object, value: object, reason: object = None) -> dict[str, str] | None:
     """Set or clear one cell; None for a cell this comparison does not have."""
     rows = _rows(root, view)
-    if type(row) is not int or not 1 <= row <= len(rows) or side not in ("before", "after") or value not in (*VALUES, None):
+    if type(row) is not int or not 1 <= row <= len(rows) or side not in ("before", "after") or value not in (*VALUES, None) or not told(reason):
         return None
-    _keep(root, _reply(root, view, rows[row - 1], str(side)), value, now())
+    _keep(root, _reply(root, view, rows[row - 1], str(side)), value, now(), reason)  # type: ignore[arg-type]
     return ratings(root, view)
 
 
@@ -101,5 +108,5 @@ def rated(root: Path, task: str) -> list[dict]:
         except (OSError, ValueError):
             continue
         if isinstance(item, dict) and item.get("task_id") == task and item.get("value") in VALUES:
-            items.append({"rating": item["value"], **{k: item[k] for k in ("original", "reply", "description", "tags") if item.get(k)}})
+            items.append({"rating": item["value"], **{k: item[k] for k in ("original", "reply", "description", "tags", "reason") if item.get(k)}})
     return sorted(items, key=lambda item: (item["original"], item["reply"]))

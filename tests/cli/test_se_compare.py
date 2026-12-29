@@ -467,6 +467,59 @@ def test_a_reply_is_rated_in_the_page_and_read_by_the_same_command(tmp_path, mon
     assert read(root, key) == page
 
 
+def test_criteria_context_separates_facts_from_draft_preferences():
+    from superevolve.comparison_rubrics import questions
+
+    plan = {
+        "tasks": ["same questions", "hold back examples", "other job"],
+        "originals": [["table", "one"], ["table", "two"], ["another"]],
+        "questions": [{"rows": [1, 2]}, {"rows": [3]}],
+        "preferences": [{"state": "draft", "criterion": "guess", "rows": [1, 2]},
+                        {"state": "confirmed", "criterion": "show the difference", "rows": [1]}],
+    }
+    first, second, other = questions(plan, [ROW] * 3, {"1.before": "bad"})
+    assert first["item"] == {"summary": "same questions", "alternatives": ["hold back examples"]}
+    assert first["question"] == "table\n\none"
+    assert first["preferences"] == ["show the difference"]
+    assert first["answers"][0]["rating"] == "bad" and "rating" not in first["answers"][1]
+    assert "preferences" not in second and "preferences" not in other
+    assert other["item"]["alternatives"] == []
+    assert "item" not in questions({}, [ROW], {})[0]
+    plan.update(columns=["left", "right"], choice="overall left")
+    plan["questions"][0]["expectation"] = "first group"
+    first, _, other = questions(plan, [ROW] * 3, {})
+    assert "first group" in first["item"]["comparison"] and "first group" not in other["item"]["comparison"]
+    assert "overall left" in first["item"]["comparison"] and first["preferences"] == ["show the difference"]
+
+
+def test_deepseek_criteria_concurrency_explicit_and_default():
+    import asyncio
+
+    from superevolve.comparison_rubrics import generate
+
+    async def peak(model):
+        active = highest = 0
+
+        async def service(request):
+            nonlocal active, highest
+            if request.method == "GET":
+                assert request.url.path == "/v1/models" and model is None
+                return httpx.Response(200, json={"models": [{"id": "ark/deepseek-flash", "is_default": True}]})
+            active += 1
+            highest = max(active, highest)
+            await asyncio.sleep(0)
+            active -= 1
+            return httpx.Response(200, json={"state": "done"})
+
+        place = {"eval": "https://eval.test", "key": "secret", "workspace": ""}
+        count, *_ = await generate(place, "names", {str(n): {} for n in range(35)}, model=model, transport=httpx.MockTransport(service))
+        assert count["done"] == 35
+        return highest
+
+    assert asyncio.run(peak("ark/DeepSeek-flash")) == asyncio.run(peak(None)) == 30
+    assert asyncio.run(peak("other")) == 4
+
+
 def test_supereval_writes_the_criteria_question_by_question(tmp_path, monkeypatch):
     import asyncio
 
@@ -480,7 +533,7 @@ def test_supereval_writes_the_criteria_question_by_question(tmp_path, monkeypatc
     link_task(root, page, "one", "One")
     rate(root, identity(page), 1, "before", "bad")
     keys = versions(root)[0]["case_keys"]
-    asked = questions({"goal": "clear names", "preferences": [{"rows": [2], "criterion": "say who picks"}]}, json.loads(page)["rows"], ratings(root, identity(page)))
+    asked = questions({"goal": "clear names", "preferences": [{"rows": [2], "criterion": "say who picks", "state": "confirmed"}]}, json.loads(page)["rows"], ratings(root, identity(page)))
     assert asked[0]["answers"][0]["text"] == ROW["before"] and asked[0]["answers"][0]["rating"] == "bad" and "rating" not in asked[0]["answers"][1]
     assert asked[1]["preferences"] == ["say who picks"] and "preferences" not in asked[0] and asked[0]["goal"] == "clear names"
     three, sent, kept = ["a", "b", "c"], [], {}
@@ -571,3 +624,162 @@ def test_the_page_has_the_criteria_written(tmp_path, monkeypatch):
             finally:
                 server.shutdown()
     assert seen == [("secret", "one", versions(root)[0]["case_keys"])]
+
+
+def test_supereval_scores_the_answers_of_one_side(tmp_path, monkeypatch):
+    from superevolve.comparison import directory, identity, save, versions
+    from superevolve.comparison_scores import answers
+    from superevolve.comparison_tasks import link_task
+    from superevolve.comparison_workflow import save_workflow
+    root, kept = directory(tmp_path), {}
+    page, _ = snapshot({"rows": [ROW, {**ROW, "original": "second", "after": "another"}]})
+    save(root, page)
+    link_task(root, page, "one", "One")
+    save_workflow(root, "one", {"source": identity(page), "goal": "clear names"}, versions(root))
+    keys, of = versions(root)[0]["case_keys"], identity(page)
+    left, right = answers(root, "one", of, "before"), answers(root, "one", of, "after")
+    assert [path.split("/")[0] for path in right] == keys and not set(left) & set(right)
+    body = list(right.values())[1]
+    assert body["answer"]["text"] == "another" and body["goal"] == "clear names" and set(body) == {"question", "goal", "answer"}
+    assert answers(root, "one", of, "original") is None and answers(root, "one", "0" * 64, "after") is None and answers(root, "other", of, "after") is None
+
+    def service(request):
+        if request.method == "GET":
+            assert request.url.path == "/v1/criteria/scores" and request.url.params["task_id"] == "one"
+            return httpx.Response(200, json={"scores": list(kept.values())})
+        question, _, answer = request.url.path.removeprefix("/v1/criteria/").split("/")
+        kept[answer] = {"question_id": question, "answer_id": answer, "state": "done", "score": 70, "scores": [{"criterion": "a", "score": 70, "reason": "b"}]}
+        return httpx.Response(200, json=kept[answer])
+
+    client = httpx.AsyncClient
+    monkeypatch.setattr("superevolve.comparison_rubrics.httpx.AsyncClient", lambda **more: client(**{**more, "transport": httpx.MockTransport(service)}))
+    wanted = {"task": "one", "id": of, "side": "after"}
+    with panel.Panel({"secret": "local", "comparison": page, "archive": str(root), "eval": "https://eval.test", "key": "secret", "workspace": ""}, httpx.MockTransport(service)) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            with httpx.Client(base_url=f"http://{server.host}", trust_env=False, headers={"origin": f"http://{server.host}"}) as browser:
+                assert browser.get(panel.SCORES, params=wanted).status_code == 403
+                browser.get(panel.PAGE, params={"key": "local"})
+                assert browser.get(panel.SCORES, params=wanted).json() == {}
+                assert browser.post(panel.SCORES, json={**wanted, "side": "original"}).status_code == 404
+                assert browser.post(panel.SCORES, json=wanted).json() == {"done": 2, "writing": 0, "stalled": 0}
+                shown = browser.get(panel.SCORES, params=wanted).json()
+                assert list(shown) == keys and shown[keys[0]] == {"state": "done", "answer": next(iter(right)).split("/")[-1], "score": 70, "scores": [{"criterion": "a", "score": 70, "reason": "b"}]}
+                assert browser.get(panel.SCORES, params={**wanted, "side": "before"}).json() == {}  # Another answer, not scored.
+                assert browser.get(panel.SCORES, params={"task": "one", "side": "history"}).json() == {path.replace("/scores/", "/"): 70 for path in right}
+        finally:
+            server.shutdown()
+    for more in (["--task", "one"], ["--task", "one", "--skill", "naming"], []):  # Not signed in, or mixed inputs.
+        assert cli.main(["compare", *more, "--scores", "--json"], home=tmp_path, cwd=tmp_path, environ={"LC_ALL": "en"}, stdout=io.StringIO(), stderr=io.StringIO()) != 0
+
+
+def test_each_question_keeps_its_good_answer_and_has_a_bad_one_replaced(tmp_path, monkeypatch):
+    from superevolve.comparison import directory, identity, save, versions
+    from superevolve.comparison_answers import Answers, mark, replace, sync
+    from superevolve.comparison_ratings import rate, rated
+    from superevolve.comparison_scores import answers as scored
+    from superevolve.comparison_tasks import link_task
+    from superevolve.comparison_workflow import save_workflow
+    clock = iter(f"2026-01-01T00:00:{n:02d}.000Z" for n in range(60))
+    monkeypatch.setattr("superevolve.comparison_ratings.now", lambda: next(clock))
+    monkeypatch.setattr("superevolve.comparison_answers.now", lambda: next(clock))
+    root, other, marks, written, asked = directory(tmp_path), directory(tmp_path / "other"), {}, {}, []
+    first = {"original": "first", "before": "old", "after": "older"}
+    second = {"original": "second", "before": "old two", "after": "older two"}
+    older, _ = snapshot({"columns": ["q", "V1", "V0"], "rows": [first, second]})
+    page, _ = snapshot({"columns": ["q", "V2", "actual"], "rows": [{**first, "before": "new", "after": "actual"}, {**second, "before": "new two", "after": "actual two"}]})
+    for place in (root, other):
+        for one in (older, page):
+            save(place, one)
+            link_task(place, one, "one", "One")
+        save_workflow(place, "one", {"source": identity(page), "roles": ["answer", "current"], "columns": ["V2", "actual"], "goal": "clear"}, versions(place))
+    one, two = Answers(root, "one").keys
+
+    def standing(place=root):
+        shown = Answers(place, "one").shown()
+        return [next(a["text"] for a in shown[key]["history"] if a["id"] == shown[key]["current"]) for key in (one, two)]
+
+    def ident(key, text):
+        return next(a["id"] for a in Answers(root, "one").shown()[key]["history"] if a["text"] == text)
+
+    def service(request):
+        path = request.url.path.removeprefix("/v1/answers").strip("/").split("/")
+        if request.method == "GET":
+            return httpx.Response(200, json={"answers": list(written.values()), "marks": list(marks.values())})
+        body = json.loads(request.content)
+        if path[-1] == "mark":
+            marks[path[1]] = {"question_id": path[0], "answer_id": path[1], **{k: body[k] for k in ("rating", "reason", "chosen", "marked_at") if k in body}}
+            return httpx.Response(204)
+        if path[-1] != "replacement":
+            return httpx.Response(204)
+        asked.append(body)
+        if len(asked) == 1:
+            return httpx.Response(402, json={"error": {"code": "insufficient_credits", "message": "no"}})
+        written[path[1]] = {"question_id": path[0], "replaces": path[1], "state": "done", "answer": {"text": f"written {len(asked)}"}, "model": "m", "updated_at": "2026-01-01T00:01:00.000Z"}
+        return httpx.Response(200, json=written[path[1]])
+
+    place = {"eval": "https://eval.test", "key": "secret", "workspace": ""}
+    client = httpx.Client(transport=httpx.MockTransport(service))
+    assert standing() == ["new", "new two"] and [a["text"] for a in Answers(root, "one").shown()[one]["history"]].count("new") == 1
+    assert rate(root, identity(older), 1, "after", "good")  # Good in an older version: the new one does not cover it.
+    assert standing() == ["older", "new two"]
+    assert rate(root, identity(page), 1, "after", "good") and standing()[0] == "older"  # Both good: it stays.
+    assert mark(root, "one", one, ident(one, "older"), place, value="bad") and standing()[0] == "actual"  # Never back to a bad one.
+    assert rate(root, identity(page), 2, "after", "bad") and standing()[1] == "new two"  # The actual one being bad changes nothing.
+    assert [Answers(root, "one").shown()[key]["if_bad"] for key in (one, two)] == ["rewrite", "rewrite"]
+    assert mark(root, "one", two, ident(two, "new two"), place, value="bad", reason=" too long ") and Answers(root, "one").shown()[two]["state"] == "missing"
+    assert mark(root, "one", one, ident(one, "actual"), place, value="fair") and standing()[0] == "actual"  # Only a bad one is replaced.
+    assert mark(root, "one", one, ident(one, "actual"), place, value="good")
+    assert {"rating": "bad", "original": "second", "reply": "new two", "reason": "too long"} in rated(root, "one")
+    assert replace(root, "one", two, place, client) == (False, "insufficient_credits") and standing()[1] == "new two"
+    assert replace(root, "one", two, place, client) == (True, None) and standing()[1] == "written 2"
+    assert asked[1]["rejected"] == [{"text": "actual two"}, {"text": "new two", "reason": "too long"}] and asked[1]["liked"] == [{"question": "first", "answer": {"text": "actual"}}]
+    assert replace(root, "one", two, place, client) == (True, None) and len(asked) == 2
+    assert [body["answer"]["text"] for body in scored(root, "one", identity(page), "before").values()] == ["actual", "written 2"]
+    assert mark(root, "one", two, ident(two, "written 2"), place, value="good")
+    assert {"rating": "good", "original": "second", "reply": "written 2"} in rated(root, "one")
+    assert mark(root, "one", two, ident(two, "new two"), place, choose=True) and standing()[1] == "new two"  # Put back: not bad any more.
+    assert sync(root, "one", place, client) and len(marks) == 4 and not json.loads((root / "answers" / "one.json").read_text())["pending"]
+    assert sync(other, "one", place, client) and standing(other)[1] == "new two"
+    assert next(a for a in Answers(other, "one").shown()[two]["history"] if a["text"] == "written 2")["rating"] == "good"
+    assert not mark(root, "one", two, "0" * 64, place, value="good") and not mark(root, "one", two, ident(two, "old two"), place, value="great")
+    assert not mark(root, "one", two, ident(two, "old two"), place, value="bad", reason="x" * 501)
+    assert Answers(root, "one").shown()[two]["if_bad"] == "good"
+    # The same from the command line: nothing is written before --regenerate says so.
+    monkeypatch.setattr("superevolve.commands.compare.signed_in", lambda context: place)
+    monkeypatch.setattr("superevolve.commands.compare_cell.fetch", lambda *_: True)
+    made = httpx.Client
+    monkeypatch.setattr("superevolve.commands.compare_cell.httpx.Client", lambda: made(transport=httpx.MockTransport(service)))
+
+    def run(*more):
+        out, err = io.StringIO(), io.StringIO()
+        code = cli.main(["compare", "--task", "one", *more, "--json"], home=tmp_path, cwd=tmp_path, environ={"LC_ALL": "en"}, stdout=out, stderr=err)
+        return json.loads(out.getvalue()) if code == 0 else err.getvalue() + out.getvalue()
+
+    seen = run("--row", "1")
+    assert seen["task"] == seen["original"] == "first" and seen["standard"] == seen["actual"] == ident(one, "actual") and seen["if_bad"] == "rewrite" and len(asked) == 2
+    assert "--regenerate" in run("--row", "1", "--rate", "bad", "--reason", "vague") and standing()[0] == "actual"
+    seen = run("--row", "1", "--rate", "bad", "--reason", "vague", "--regenerate")
+    assert len(asked) == 3 and asked[2]["rejected"][-1] == {"text": "actual", "reason": "vague"} and standing()[0] == "written 3" and "state" not in seen
+    assert run("--row", "1", "--use", ident(one, "actual")[:8])["standard"] == ident(one, "actual")
+    assert run("--row", "1", "--rate", "good")["history"] and Answers(root, "one").found[one][ident(one, "actual")]["rating"] == "good"
+    assert run("--row", "2", "--side", "actual", "--rate", "none") and Answers(root, "one").found[two][ident(two, "actual two")]["rating"] is None
+    for wrong in (["--row", "3"], ["--rate", "good"], ["--row", "1", "--use", "abc"], ["--row", "1", "--regenerate"], ["--row", "1", "--side", "actual", "--regenerate"], ["--row", "1", "--rate", "good", "--reason", "x"]):
+        before = len(asked)
+        assert isinstance(run(*wrong), str) and len(asked) == before, wrong
+    monkeypatch.setattr("superevolve.commands.compare_cell.httpx.Client", made)
+    with panel.Panel({"secret": "local", "comparison": page, "archive": str(root), **place}, httpx.MockTransport(service)) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            with httpx.Client(base_url=f"http://{server.host}", trust_env=False, headers={"origin": f"http://{server.host}"}) as browser:
+                wanted = {"task": "one", "question": two, "answer": ident(two, "new two"), "action": "rate", "value": "bad"}
+                assert browser.post(panel.ANSWERS, json=wanted).status_code == 403
+                browser.get(panel.PAGE, params={"key": "local"})
+                assert browser.get(panel.ANSWERS, params={"task": "../x"}).status_code == 400
+                shown = browser.post(panel.ANSWERS, json=wanted).json()[two]
+                assert shown["current"] == ident(two, "written 2") and "state" not in shown  # The good one is there already.
+                assert browser.post(panel.ANSWERS, json={**wanted, "action": "replace"}).json() == {"done": True}
+                assert browser.post(panel.ANSWERS, json={**wanted, "action": "other"}).status_code == 400
+                assert browser.get(panel.ANSWERS, params={"task": "one", "fresh": "1"}).json()[two]["current"] == ident(two, "written 2")
+        finally:
+            server.shutdown()
