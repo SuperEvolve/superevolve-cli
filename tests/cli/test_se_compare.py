@@ -678,6 +678,7 @@ def test_each_question_keeps_its_good_answer_and_has_a_bad_one_replaced(tmp_path
     from superevolve.comparison_answers import Answers, mark, replace, sync
     from superevolve.comparison_ratings import rate, rated
     from superevolve.comparison_scores import answers as scored
+    from superevolve.comparison_scores import standing as held
     from superevolve.comparison_tasks import link_task
     from superevolve.comparison_workflow import save_workflow
     clock = iter(f"2026-01-01T00:00:{n:02d}.000Z" for n in range(60))
@@ -735,7 +736,12 @@ def test_each_question_keeps_its_good_answer_and_has_a_bad_one_replaced(tmp_path
     assert replace(root, "one", two, place, client) == (True, None) and standing()[1] == "written 2"
     assert asked[1]["rejected"] == [{"text": "actual two"}, {"text": "new two", "reason": "too long"}] and asked[1]["liked"] == [{"question": "first", "answer": {"text": "actual"}}]
     assert replace(root, "one", two, place, client) == (True, None) and len(asked) == 2
-    assert [body["answer"]["text"] for body in scored(root, "one", identity(page), "before").values()] == ["actual", "written 2"]
+    judged = scored(root, "one", identity(page), "before")
+    assert [body["answer"]["text"] for body in judged.values()] == ["actual", "written 2"]
+    assert all("/check/" in path for path in judged) and held(root, "one") == judged  # The criteria are held to the standard answers,
+    assert all("/scores/" in path for path in scored(root, "one", identity(page), "after"))
+    assert mark(root, "one", two, ident(two, "written 2"), place, value="bad")
+    assert list(held(root, "one")) == [next(iter(judged))]  # but not to one the person turned down.
     assert mark(root, "one", two, ident(two, "written 2"), place, value="good")
     assert {"rating": "good", "original": "second", "reply": "written 2"} in rated(root, "one")
     assert mark(root, "one", two, ident(two, "new two"), place, choose=True) and standing()[1] == "new two"  # Put back: not bad any more.

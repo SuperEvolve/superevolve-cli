@@ -323,7 +323,7 @@ class Handler(BaseHTTPRequestHandler):
     def _write(self, wanted: dict) -> None:
         """Answers when every question has had its turn; the page reads how far it is meanwhile."""
         from .comparison_rubrics import asked, generate
-        from .comparison_scores import answers
+        from .comparison_scores import answers, standing
         server, task = self.server, wanted.get("task")
         questions = None
         if isinstance(task, str):
@@ -336,6 +336,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._answer(409)
         try:
             count, _reason, code = asyncio.run(generate(server.place, task, questions))
+            held = standing(server.archive, task) if self.path == RUBRICS and count["done"] else None
+            if held:  # New criteria are held to the standard answer at once.
+                asyncio.run(generate(server.place, task, held))
         finally:
             server.writing.release()
         self._json({**count, **({"code": code} if count["stalled"] and code else {})})

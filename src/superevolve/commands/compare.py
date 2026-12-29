@@ -29,7 +29,7 @@ from ..comparison import (
 from ..comparison_answers import SOON, sync
 from ..comparison_ratings import rated
 from ..comparison_rubrics import asked, generate
-from ..comparison_scores import answers
+from ..comparison_scores import answers, standing
 from ..comparison_sync import fetch, remote
 from ..comparison_tasks import SCOPES, link_task, task_info, task_views, validate_task
 from ..comparison_titles import single_title
@@ -77,8 +77,9 @@ async def write_rubrics(context: Context, root: Path, task: str, model: str | No
     questions = asked(root, task)
     plan = workflow(root, task, task_views(versions(root), task)) if questions else None
     page = read(root, plan["source"]) if plan else None
-    if plan and questions and scored:
-        questions = {**(answers(root, task, plan["source"], "before") or {}), **(answers(root, task, plan["source"], "after") or {})}
+    actual = None
+    if plan and questions and scored:  # The standard answers first: what they do not meet changes the criteria the others are scored on.
+        questions, actual = answers(root, task, plan["source"], "before"), answers(root, task, plan["source"], "after")
     if not questions or not page:
         raise invalid_input(_("No saved comparisons for this task"))
     place = signed_in(context)
@@ -87,6 +88,11 @@ async def write_rubrics(context: Context, root: Path, task: str, model: str | No
     result = Result(data={"task_id": task})
     side_panel.open_comparison(context, result, page, place=place)
     count, reason, _code = await generate(place, task, questions, model=model or None)
+    if actual:
+        more, late, _code = await generate(place, task, actual, model=model or None)
+        count, reason = {k: count[k] + more[k] for k in count}, late or reason
+    elif not scored and count["done"] and (held := standing(root, task)):
+        await generate(place, task, held, model=model or None)
     if not count["done"] and not count["writing"]:
         raise CliError("scores_failed" if scored else "rubrics_failed", (_("SuperEval scored no answer: {reason}") if scored else _("SuperEval wrote no criteria: {reason}")).format(reason=reason), 2)
     result.data.update({"scores" if scored else "rubrics": count}, **({"reason": reason} if count["stalled"] else {}))
