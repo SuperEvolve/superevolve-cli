@@ -59,12 +59,12 @@ def asked(root: Path, task: str) -> dict[str, dict] | None:
 
 
 async def generate(place: Mapping[str, str], task: str, asked: Mapping[str, dict], *, model: str | None = None,
-                   transport: httpx.AsyncBaseTransport | None = None) -> tuple[dict[str, int], str | None]:
-    """Ask for each question's criteria; those written before come back as they are. Returns how many ended how, and why the last one failed."""
-    turn, count, reason, refused = asyncio.Semaphore(AT_ONCE), {"done": 0, "writing": 0, "stalled": 0}, None, False
+                   transport: httpx.AsyncBaseTransport | None = None) -> tuple[dict[str, int], str | None, str | None]:
+    """Ask for each question's criteria; those written before come back as they are. Returns how many ended how, and why the last one failed, in words and as the code a page can put in its own."""
+    turn, count, reason, code, refused = asyncio.Semaphore(AT_ONCE), {"done": 0, "writing": 0, "stalled": 0}, None, None, False
 
     async def one(client: httpx.AsyncClient, key: str, question: dict) -> None:
-        nonlocal reason, refused
+        nonlocal reason, code, refused
         async with turn:
             for last in (False, True):
                 if refused:
@@ -76,9 +76,9 @@ async def generate(place: Mapping[str, str], task: str, asked: Mapping[str, dict
                     if answer.status_code == 200:
                         count[SHOWN.get(found["state"], "writing")] += 1
                         return
-                    reason = found["error"]["message"]
+                    reason, code = found["error"]["message"], found["error"].get("code")
                 except (httpx.HTTPError, ValueError, KeyError, TypeError) as error:
-                    reason = type(error).__name__
+                    reason, code = type(error).__name__, None
                 else:
                     if answer.status_code < 500:  # Every other question would be refused alike, but for its own text.
                         refused = answer.status_code != 400
@@ -89,4 +89,4 @@ async def generate(place: Mapping[str, str], task: str, asked: Mapping[str, dict
 
     async with httpx.AsyncClient(timeout=SECONDS, transport=transport) as client:
         await asyncio.gather(*(one(client, key, question) for key, question in asked.items()))
-    return count, reason
+    return count, reason, code

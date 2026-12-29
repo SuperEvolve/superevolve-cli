@@ -283,10 +283,10 @@ class Handler(BaseHTTPRequestHandler):
         if not server.writing.acquire(blocking=False):  # A second click pays for nothing.
             return self._answer(409)
         try:
-            count, reason = asyncio.run(generate(server.place, task, questions))
+            count, _reason, code = asyncio.run(generate(server.place, task, questions))
         finally:
             server.writing.release()
-        self._json({**count, **({"reason": reason} if count["stalled"] else {})})
+        self._json({**count, **({"code": code} if count["stalled"] and code else {})})
 
     def _pass(self, address: str, headers: Mapping[str, str] | None = None, **more: str) -> None:
         try:

@@ -72,7 +72,7 @@ async def write_rubrics(context: Context, root: Path, task: str, model: str | No
         raise invalid_input(_("Run se login first: SuperEval writes the criteria"))
     result = Result(data={"task_id": task})
     side_panel.open_comparison(context, result, page, place=place)
-    count, reason = await generate(place, task, questions, model=model or None)
+    count, reason, _code = await generate(place, task, questions, model=model or None)
     if not count["done"] and not count["writing"]:
         raise CliError("rubrics_failed", _("SuperEval wrote no criteria: {reason}").format(reason=reason), 2)
     result.data.update(rubrics=count, **({"reason": reason} if count["stalled"] else {}))

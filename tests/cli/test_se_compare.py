@@ -504,12 +504,12 @@ def test_supereval_writes_the_criteria_question_by_question(tmp_path, monkeypatc
     def run(answer=service, model=None):
         return asyncio.run(generate(place, "one", dict(zip(keys, asked, strict=True)), model=model, transport=httpx.MockTransport(answer)))
 
-    assert run() == ({"done": 2, "writing": 0, "stalled": 1}, "the model did not answer")
+    assert run() == ({"done": 2, "writing": 0, "stalled": 1}, "the model did not answer", "gateway_unavailable")
     assert all(body["task_id"] == "one" and "model" not in body for body in sent)
     sent.clear()
     monkeypatch.setattr("superevolve.comparison_rubrics.AT_ONCE", 1)
     refused = httpx.Response(402, json={"error": {"code": "insufficient_credits", "message": "no credits"}})
-    assert run(lambda request: (sent.append(json.loads(request.content)), refused)[1], "m") == ({"done": 0, "writing": 0, "stalled": 3}, "no credits")
+    assert run(lambda request: (sent.append(json.loads(request.content)), refused)[1], "m") == ({"done": 0, "writing": 0, "stalled": 3}, "no credits", "insufficient_credits")
     assert [body["model"] for body in sent] == ["m"]  # The rest would be refused alike.
 
     for more in (["--task", "one"], ["--task", "other"], ["--task", "one", "--skill", "naming"], []):  # Not signed in, no table, or mixed inputs.
@@ -546,7 +546,7 @@ def test_the_page_has_the_criteria_written(tmp_path, monkeypatch):
         seen.append((place["key"], task, list(questions)))
         begun.set()
         gate.wait(10)
-        return {"done": 1, "writing": 0, "stalled": 1}, "no credits"
+        return {"done": 1, "writing": 0, "stalled": 1}, "no credits", "insufficient_credits"
 
     monkeypatch.setattr("superevolve.comparison_rubrics.generate", generate)
     account = {"eval": "https://eval.test", "key": "secret", "workspace": ""}
@@ -567,7 +567,7 @@ def test_the_page_has_the_criteria_written(tmp_path, monkeypatch):
                         first = pool.submit(ask)
                         assert begun.wait(10) and ask().status_code == 409
                         gate.set()
-                    assert first.result().json() == {"done": 1, "writing": 0, "stalled": 1, "reason": "no credits"}
+                    assert first.result().json() == {"done": 1, "writing": 0, "stalled": 1, "code": "insufficient_credits"}
             finally:
                 server.shutdown()
     assert seen == [("secret", "one", versions(root)[0]["case_keys"])]
