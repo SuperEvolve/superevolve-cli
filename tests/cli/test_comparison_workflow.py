@@ -118,6 +118,29 @@ def test_titles_name_one_thing(tmp_path):
                         stdout=io.StringIO(), stderr=io.StringIO()) != 0
 
 
+def test_a_row_is_one_question(tmp_path):
+    page, _count = snapshot({"rows": [{"original": n, "before": "left", "after": "right"} for n in ("a", "b")]})
+    save(tmp_path, page)
+    link_task(tmp_path, page, "two", "Two")
+    history, base = versions(tmp_path), fixture(tmp_path / "other")[1]
+    whole = base["questions"][0]
+
+    def plan(*questions, **more):
+        return {"source": identity(page), "preferences": base["preferences"], "benchmark": "bench",
+                "questions": [{**whole, "id": f"q{i}", **q} for i, q in enumerate(questions)], "tasks": ["a", "b"], **more}
+
+    alone = plan({"rows": [1], "instruction": "name\n\na"}, {"rows": [2], "instruction": "name\n\nb"}, originals=[["name", "a"], ["name", "b"]])
+    save_workflow(tmp_path, "two", alone, history)
+    batch = plan({"rows": [1, 2], "instruction": "name\n\na\n\nb"}, originals=[["name", "a"], ["name", "b"]])
+    for wrong in (batch, plan({"rows": [1]}, {"rows": [1]}), {**alone, "originals": [["name"], ["name", "b"]]}):
+        with pytest.raises(CliError):
+            save_workflow(tmp_path, "two", wrong, history)
+    # A table saved before the rule still opens.
+    old = json.dumps(batch, sort_keys=True)
+    (tmp_path / "workflows" / "two" / (identity(old) + ".json")).write_text(old)
+    assert workflow(tmp_path, "two", history, identity(old))["questions"][0]["rows"] == [1, 2]
+
+
 def test_every_row_has_its_task(tmp_path):
     _page, plan = fixture(tmp_path)
     history = versions(tmp_path)

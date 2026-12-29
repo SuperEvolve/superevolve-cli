@@ -1274,6 +1274,11 @@ msgstr "质检"
 msgid "Question"
 msgstr "原问题"
 
+#: comparison_workflow.py
+#, python-brace-format
+msgid "Question {id} covers more than one row, or shares one. Give every row its own question and send each alone."
+msgstr "题目 {id} 对应了多行，或和别的题共用一行。请一行一题，每题单独发送"
+
 #: commands/compare_cell.py
 msgid "Rating this answer bad has SuperEval write another one, charged to your account. Add --regenerate to go ahead."
 msgstr "标坏后会让 SuperEval 重新生成一个答案，费用记在你的账户。确认要做就加上 --regenerate。"
@@ -1339,6 +1344,11 @@ msgstr "第 {number} 行需要 original、before 和 after 三段文本。可选
 #, python-brace-format
 msgid "Row {number}: {key} needs a description and optional tags as a list of strings"
 msgstr "第 {number} 行的 {key} 需要一段说明，标签可选，须为文本列表"
+
+#: comparison_workflow.py
+#, python-brace-format
+msgid "Row {row} must show the whole instruction of its question"
+msgstr "第 {row} 行展开的原文必须是这道题发出的完整内容"
 
 #: commands/compare_cell.py
 #, python-brace-format

@@ -127,10 +127,25 @@ def validate(data: dict, views: list[dict]) -> None:
             _texts(item, "confirmation")
 
 
+def one_question_a_row(data: dict) -> None:
+    """A row is one question: sent alone, answered alone, run again alone. Tables saved before this rule still open."""
+    own: dict[int, dict] = {}
+    for question in data.get("questions", []):
+        rows = question.get("rows", [])
+        if len(rows) > 1 or any(n in own for n in rows):
+            raise invalid_input(_("Question {id} covers more than one row, or shares one. Give every row its own question and send each alone.").format(id=question["id"]))
+        own.update(dict.fromkeys(rows, question))
+    # What a row opens to is all that was sent for it, not a part of a longer delivery.
+    for number, parts in enumerate(data.get("originals", []), 1):
+        if number in own and "\n\n".join(parts).strip() != own[number]["instruction"].strip():
+            raise invalid_input(_("Row {row} must show the whole instruction of its question").format(row=number))
+
+
 def save_workflow(root: Path, task: str, data: dict, views: list[dict]) -> None:
     from .comparison import _publish, identity
     validate_task(task)
     validate(data, [v for v in views if v.get("task_id") == task])
+    one_question_a_row(data)
     page = json.dumps(data, ensure_ascii=False, sort_keys=True, allow_nan=False)
     _publish(root / "workflows" / task, identity(page), page)
 
