@@ -10,6 +10,8 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
+from .i18n import _
+
 TASKS = 200
 FILES = 40
 TEXT_BYTES = 200_000
@@ -71,8 +73,17 @@ def read_task(task: Path) -> dict[str, Any]:
     about = about if isinstance(about, dict) else {}
     given, answer = _files(task / "environment"), _answer(task)
     given = [one for one in given if one["path"] != "se-environment.json"]
+    expectation = about.get("review_expectation")
+    delivery = {}
+    if isinstance(expectation, str) and expectation.strip():
+        delivery["delivery"] = {"expectation": expectation, "has_reference": bool(answer),
+                                "mode": about.get("evaluation_mode", "scored"), "files": about.get("deliverables", [])}
+    if not answer and delivery:
+        text = _("Expected outcome (no unique answer)") + "\n\n" + expectation
+        answer = [{"path": _("Expected outcome.md"), "size": len(text.encode()), "text": text}]
     shown = {_said(one["text"]) for one in (*given, *answer)}
     return {
+        **delivery,
         "id": task.name, "prompt": (_text(task / "instruction.md") or "").strip(), "given": given, "answer": answer,
         **{name: about[key] if isinstance(about.get(key), str) else "" for name, key in (("title", "title"), ("summary", "summary"), ("criteria", "scoring_criteria"))},
         "rubric": [one for one in _files(task / "tests", PROSE) if one["text"] and _said(one["text"]) not in shown],

@@ -565,6 +565,9 @@ async def preview_command(context: Context, args: argparse.Namespace) -> Result:
         raise invalid_input(_("{path} has no task: a task is a subdirectory with task.toml").format(path=args.directory))
     lacking = {"prompt": _("question"), "answer": _("reference answer"), "criteria": _("grading")}
     tasks = [{"id": task["id"], "title": task["title"], "missing": [name for name in lacking if not task[name]]} for task in draft["tasks"]]
+    for info, task in zip(tasks, draft["tasks"], strict=True):
+        if "delivery" in task:
+            info["delivery"] = task["delivery"]
     result = Result(data={"directory": str(directory), "title": draft["title"], "tasks": tasks}, brief=str(len(tasks)), lines=[draft["title"]], table=Table(
         headers=[_("Task"), _("Title"), _("Not written yet")], rows=[[task["id"], task["title"], _(", ").join(lacking[name] for name in task["missing"]) or "—"] for task in tasks]))
     open_draft(context, result, directory)

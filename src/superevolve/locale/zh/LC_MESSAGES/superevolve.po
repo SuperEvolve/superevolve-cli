@@ -253,6 +253,10 @@ msgstr "--auto-split {value}：要写成 train=0.6,dev=0.2,test=0.2"
 msgid "--base-version needs --name"
 msgstr "--base-version 需要 --name"
 
+#: commands/compare.py
+msgid "--benchmark requires two run directories"
+msgstr "--benchmark 需要两组本地运行目录"
+
 #: commands/trajectories.py
 #, python-brace-format
 msgid "--choices is not JSON: {error}"
@@ -389,9 +393,13 @@ msgstr "连接把这台电脑上的模型接入云端。se bridge list 向云端
 msgid "A change needs a comparison and a skill"
 msgstr "请为改动指定对比和技能"
 
-#: comparison.py
+#: comparison.py comparison_tasks.py
 msgid "A different record is already attached to this comparison"
 msgstr "当前对比已有不同记录，请核对来源或另存为新版本"
+
+#: comparison_runs.py comparison_tasks.py
+msgid "A run ID already refers to different inputs, outputs or rules"
+msgstr "该评测记录标识已用于其他输入、输出或规则"
 
 #: commands/benchmark_versions.py
 msgid "AI review"
@@ -422,7 +430,7 @@ msgstr "在用版本"
 msgid "Address"
 msgstr "接入地址"
 
-#: comparison.py
+#: comparison.py review.py
 msgid "After"
 msgstr "改后"
 
@@ -481,7 +489,7 @@ msgstr "AutoBench 返回的数据不完整，{reason}"
 msgid "Available: {amount}"
 msgstr "可用：{amount}"
 
-#: comparison.py
+#: comparison.py review.py
 msgid "Before"
 msgstr "改前"
 
@@ -514,6 +522,10 @@ msgstr "评测集 {name} 版本对比：{from_tag} → {to_tag}"
 #, python-brace-format
 msgid "Benchmark {name}@{tag}  [{badge}]"
 msgstr "评测集 {name}@{tag}  [{badge}]"
+
+#: review.py
+msgid "Blind review"
+msgstr "作品盲读"
 
 #: commands/bridge.py
 msgid "Bridge on this computer"
@@ -561,6 +573,10 @@ msgstr "已扣 {amount}"
 #: commands/doctor.py
 msgid "Check"
 msgstr "检查项"
+
+#: review.py
+msgid "Check the task delivery metadata"
+msgstr "请核对题目交付要求"
 
 #: commands/author.py
 msgid "Checks"
@@ -692,6 +708,10 @@ msgstr "每道题的结果：se eval trials {run}"
 msgid "Environment"
 msgstr "环境"
 
+#: review.py
+msgid "Environment failed · no judgement"
+msgstr "沙盒异常，无法判断作品质量"
+
 #: commands/bridge.py
 msgid "Error"
 msgstr "错误"
@@ -731,6 +751,14 @@ msgstr "请提供非空的产物列表"
 msgid "Expected guidance to be non-empty text"
 msgstr "引导提升的内容须为非空文本"
 
+#: draft.py
+msgid "Expected outcome (no unique answer)"
+msgstr "交付要求（无唯一参考答案）"
+
+#: draft.py
+msgid "Expected outcome.md"
+msgstr "交付要求.md"
+
 #: commands/doctor.py
 #, python-brace-format
 msgid "Failed: {checks}"
@@ -766,9 +794,17 @@ msgstr "本组共 {available} 题，选中 {selected} 题，已有 {graded} 题�
 msgid "Guidance"
 msgstr "指导"
 
+#: review.py
+msgid "Held-out trials cannot be reviewed"
+msgstr "不能展示留出答卷"
+
 #: templates.py
 msgid "I added the integers in /app/input.txt, one per line, with awk: 3 + 5 + 7 = 15."
 msgstr "用 awk 逐行累加 /app/input.txt 中的整数，3 + 5 + 7 = 15。"
+
+#: review.py
+msgid "Identical works · no choice needed"
+msgstr "两份正文相同，无需选择"
 
 #: commands/agent.py
 #, python-brace-format
@@ -779,6 +815,10 @@ msgstr "已导入 {name}@v{version}  来源: {source}  驱动: {agent}"
 #, python-brace-format
 msgid "Imported {path}: {status} ({source}{steps})"
 msgstr "已导入 {path}：{status}（{source}{steps}）"
+
+#: review.py
+msgid "Incomplete batch or wrong order"
+msgstr "整组交付不完整或顺序有误"
 
 #: commands/efficiency.py
 msgid "Incomplete command telemetry. No aggregate score."
@@ -818,9 +858,30 @@ msgstr "内部验收数据不能注册为评测集，请在本地运行验收。
 msgid "Invalid agent list. No output was written."
 msgstr "智能体列表格式异常，未写入文件。"
 
+#: commands/compare.py comparison_tasks.py
+msgid "Invalid comparison task"
+msgstr "本地对比任务无效"
+
+#: review.py
+msgid "Invalid or duplicate review item"
+msgstr "审阅对象缺失或重复"
+
+#: review_index.py
+msgid "Invalid review index"
+msgstr "无法核对作品和评测记录的对应关系"
+
 #: commands/reuse.py
 msgid "Invalid splits.json"
 msgstr "splits.json 格式错误"
+
+#: comparison_workflow.py
+#, python-brace-format
+msgid "Invalid task evidence or missing reference in {field}"
+msgstr "任务资料无效或缺少关联记录，请核对 {field}"
+
+#: review.py
+msgid "Invalid trial metadata"
+msgstr "答卷信息格式有误"
 
 #: commands/agent_connect.py
 #, python-brace-format
@@ -830,6 +891,10 @@ msgstr "开机登录后不会自动重连：密钥来自 {source}，不是 se lo
 #: commands/agent_connect.py
 msgid "It starts again when you sign in to this computer."
 msgstr "开机登录这台电脑后会自动重连。"
+
+#: review.py
+msgid "Item missing"
+msgstr "缺少这项结果"
 
 #: commands/files.py
 msgid "JSON file mapping capabilities to expected task IDs"
@@ -863,6 +928,10 @@ msgstr "列出 se agent connect 保持在线的内容：每个智能体、它所
 msgid "Local JSON file, - for stdin, or omit to reopen saved comparisons"
 msgstr "本机 JSON 文件，- 表示标准输入，省略则打开本机对比历史"
 
+#: review.py
+msgid "Local blind review requires declared text or Markdown works"
+msgstr "本地盲读需要题目声明文本或 Markdown 作品"
+
 #: comparison.py
 msgid "Local comparison"
 msgstr "本地对比"
@@ -876,6 +945,10 @@ msgstr "已退出登录：密钥已作废，并已从 {path} 删除"
 #, python-brace-format
 msgid "Logged out: the service no longer accepted the key (it was already revoked or expired); removed it from {path}"
 msgstr "已退出登录：服务已不再接受这把密钥（早已作废或过期）；已从 {path} 删除"
+
+#: review.py
+msgid "Malformed business item"
+msgstr "业务结果格式错误"
 
 #: commands/evolve.py
 msgid "Message"
@@ -913,6 +986,11 @@ msgstr "NOP 任务 {run}"
 #: commands/evolve.py commands/tools.py commands/workspace.py
 msgid "Name"
 msgstr "名称"
+
+#: comparison_titles.py
+#, python-brace-format
+msgid "Name one thing in a title or column, without joining parts with a middle dot: {title}"
+msgstr "标题和列名只写一件事，不用「·」拼接：{title}"
 
 #: commands/agent_connect.py
 msgid "Names"
@@ -960,6 +1038,10 @@ msgstr "内容未变 {name}@v{version}  来源: {source}  驱动: {agent}"
 msgid "No guidance has been sent to scenario {scenario} yet"
 msgstr "进化项目 {scenario} 还没有提交过指导"
 
+#: review.py
+msgid "No item evidence"
+msgstr "缺少逐项证据"
+
 #: commands/tools.py
 msgid "No matching tools."
 msgstr "没有匹配的工具。"
@@ -972,6 +1054,10 @@ msgstr "没有符合条件的在线 {agent}"
 #: commands/runs.py
 msgid "No runs yet"
 msgstr "还没有提交过任务"
+
+#: commands/compare.py
+msgid "No saved comparisons for this task"
+msgstr "这个任务还没有保存的对比"
 
 #: commands/compare.py
 msgid "No saved comparisons. Open a JSON file with se compare FILE first."
@@ -998,6 +1084,10 @@ msgstr "找不到含 task.toml 的题目。"
 #, python-brace-format
 msgid "No upstream change: {name}@v{version}  upstream: {source}"
 msgstr "上游无内容变化 {name}@v{version}  上游: {source}"
+
+#: review.py
+msgid "Not enough works"
+msgstr "作品不足，无法比较"
 
 #: commands/accept_install.py
 #, python-brace-format
@@ -1103,6 +1193,10 @@ msgstr "帕累托前沿"
 msgid "Path"
 msgstr "路径"
 
+#: review.py
+msgid "Pending preference"
+msgstr "等待读者选择"
+
 #: commands/tools.py
 msgid "Per call"
 msgstr "每次"
@@ -1129,9 +1223,17 @@ msgstr "输出 shell 运行的补全代码，输入时补全 se 的命令、选�
 msgid "Progress: se evolve status {run}; versions: se evolve versions {scenario}"
 msgstr "看进度：se evolve status {run}；看各版：se evolve versions {scenario}"
 
+#: comparison_runs.py
+msgid "Provide one unique case ID per row"
+msgstr "每行需要一个唯一的题目标识"
+
 #: comparison.py
 msgid "Provide skill names and an optional description of the change"
 msgstr "请提供技能名称，可附上改动说明"
+
+#: comparison_runs.py
+msgid "Provide two distinct run IDs and optional positive rule numbers"
+msgstr "请提供两个不同的评测记录标识，规则版本号可省略，填写时须为正整数"
 
 #: commands/author.py
 #, python-brace-format
@@ -1155,6 +1257,10 @@ msgstr "质检"
 #: comparison.py
 msgid "Question"
 msgstr "原问题"
+
+#: commands/compare.py
+msgid "Read evidence for each task from two local run directories"
+msgstr "读取两组本地运行证据，按题目展示成果"
 
 #: templates.py
 msgid "Read the integers in `/app/input.txt` (one per line) and write their sum, as a single integer followed by a newline, to `/app/output.txt`. Then write one sentence to `/app/explanation.txt` saying how you found the sum.\n"
@@ -1192,6 +1298,10 @@ msgstr "拟用判分模型 {model}。提交时才会检查题目是否需要模�
 msgid "Result"
 msgstr "结果"
 
+#: review.py
+msgid "Review"
+msgstr "核对"
+
 #: commands/check.py
 msgid "Reward Type"
 msgstr "奖励类型"
@@ -1214,10 +1324,22 @@ msgstr "第 {number} 行的 {key} 需要一段说明，标签可选，须为文�
 msgid "Run"
 msgstr "任务"
 
+#: review.py
+msgid "Run failed · no judgement"
+msgstr "运行失败，无法判断"
+
+#: review.py
+msgid "Run incomplete · no judgement"
+msgstr "运行未完成，无法判断"
+
 #: commands/datasets.py
 #, python-brace-format
 msgid "Run it: se eval run {name}@{version} --split {split} --limit 3"
 msgstr "运行：se eval run {name}@{version} --split {split} --limit 3"
+
+#: commands/compare.py
+msgid "Run se login first: SuperEval writes the criteria"
+msgstr "请先运行 se login：评分标准由 SuperEval 生成"
 
 #: commands/check.py
 msgid ""
@@ -1310,6 +1432,10 @@ msgstr "范围"
 #: commands/accept.py commands/runs.py
 msgid "Score"
 msgstr "得分"
+
+#: review.py
+msgid "Scored item review requires tests/review.json"
+msgstr "逐项审阅需要 tests/review.json"
 
 #: cli.py
 #, python-brace-format
@@ -1428,6 +1554,11 @@ msgstr[0] "已提交任务 {run}（并发 {concurrency}，每题 {count} 次）"
 msgid "Submitted sandbox check {check_id} (NOP run {nop}{ora})."
 msgstr "已提交沙盒检查 {check_id}（空跑 {nop}{ora}）。"
 
+#: commands/compare.py
+#, python-brace-format
+msgid "SuperEval wrote no criteria: {reason}"
+msgstr "SuperEval 未能生成评分标准：{reason}"
+
 #: commands/agent.py
 #, python-brace-format
 msgid "Synced a new version {name}@v{version}  upstream: {source}"
@@ -1438,9 +1569,17 @@ msgstr "已同步新版本 {name}@v{version}  上游: {source}"
 msgid "Task"
 msgstr "题目"
 
+#: review.py
+msgid "Task and expectation"
+msgstr "任务与预期"
+
 #: commands/coverage.py
 msgid "Task coverage is unavailable for hidden selections."
 msgstr "隐藏选题无法查看逐题覆盖。"
+
+#: review.py
+msgid "Task id does not match its folder"
+msgstr "题目标识和目录不符"
 
 #: commands/author.py
 #, python-brace-format
@@ -1559,6 +1698,14 @@ msgstr "试跑均分：目标 {target}分 · 强模型 {strong}分 · 弱模型 
 msgid "Type"
 msgstr "类型"
 
+#: review.py
+msgid "Unexpected object in trial evidence"
+msgstr "答卷中有题目未声明的对象"
+
+#: review.py
+msgid "Unsafe review path"
+msgstr "审阅路径不安全"
+
 #: commands/runs.py
 #, python-brace-format
 msgid "Uploaded candidate {candidate} ({count} file)"
@@ -1579,17 +1726,41 @@ msgstr "用量已超出余额；下次充值会先抵扣这部分"
 msgid "Usage: "
 msgstr "用法："
 
+#: commands/compare.py
+msgid "Use --rubrics with a saved --task and no other inputs"
+msgstr "--rubrics 只能与已保存的 --task 一起使用，不能带其他输入"
+
+#: commands/compare.py
+msgid "Use --scope with a file and --task. Reopen by task or by skill separately."
+msgstr "--scope 需配合文件和 --task 使用。重新打开时请按任务或按技能二选一。"
+
+#: commands/compare.py
+msgid "Use --workflow with a saved --task and no other inputs"
+msgstr "--workflow 仅配合已有的 --task 使用，请单独提供资料文件"
+
 #: commands/coverage.py
 msgid "Use a JSON object mapping capability names to task ID arrays."
 msgstr "请用 JSON 对象列出各项能力和对应的题目编号数组。"
+
+#: review.py
+msgid "Use a benchmark and two different local trial directories"
+msgstr "请选择题包和两组不同的本地运行记录"
 
 #: commands/efficiency.py
 msgid "Use a positive time target in seconds."
 msgstr "目标秒数必须为正数。"
 
+#: comparison_tasks.py
+msgid "Use a task ID with lowercase letters, digits, underscores or hyphens"
+msgstr "任务标识请用小写字母、数字、下划线或短横线"
+
 #: comparison.py
 msgid "Use a text title and three non-empty strings for columns"
 msgstr "标题和三个列名都应为非空文本"
+
+#: review.py
+msgid "Use one non-empty benchmark with a single evaluation mode"
+msgstr "请使用包含题目且评测方式一致的题包"
 
 #: commands/datasets.py
 #, python-brace-format
@@ -1640,6 +1811,10 @@ msgstr "改完后推回：se benchmark push {directory} --version <version>。�
 #: commands/auth.py
 msgid "Without a key, se prints a sign-in link and a code, opens the link in your browser when there is a screen, and waits until you approve; it then creates a personal API key for this computer. With --key, or SE_KEY in the environment, it checks that key instead. The address and the key are saved in ~/.config/superevolve/config.json (readable only by you). With no address set (--api, SE_API or the saved config), se signs in to the hosted SuperEvolve."
 msgstr "不带密钥时，se 打印登录链接和验证码，有屏幕时在浏览器中打开链接，等你确认后为这台电脑创建一把个人 API 密钥。带 --key 或环境变量 SE_KEY 时，改为核对这把密钥。地址和密钥保存在 ~/.config/superevolve/config.json（只有你能读）。没有设置地址（--api、SE_API 或已保存的配置）时，登录官方托管的 SuperEvolve。"
+
+#: review.py
+msgid "Work missing or unreadable"
+msgstr "未收到可读作品"
 
 #: commands/bridge.py commands/workspace.py
 msgid "Workspace"
@@ -1896,6 +2071,10 @@ msgstr "已归档"
 msgid "asks the judge model whether the explanation holds"
 msgstr "请判分模型判断说明是否成立"
 
+#: commands/compare.py
+msgid "attach local preference and benchmark evidence to a saved --task"
+msgstr "为已有的 --task 关联本机评分偏好、题目及验证记录"
+
 #: commands/author.py
 msgid "author a benchmark in the cloud with AutoBench: start a job, send answers/feedback, pull finished tasks, then publish via se benchmark push"
 msgstr "交给云端 AutoBench 异步出题：发起作业、发送回复或意见、导出成品题目，再通过 se benchmark push 发版"
@@ -2128,10 +2307,6 @@ msgstr "只对比当前工作区的题目标识与分组，不上传"
 msgid "compare two versions: tasks added, removed and changed, and how their files differ"
 msgstr "对比两个版本之间的题目增删改与文件差异"
 
-#: commands/compare.py
-msgid "comparison title for two answer sets"
-msgstr "两组回答的对比标题"
-
 #: commands/agent_connect.py
 msgid "connect the agents from a terminal on your own computer, not from a hosted session"
 msgstr "请在你自己电脑的终端里连接智能体，不要在托管会话里运行"
@@ -2362,6 +2537,10 @@ msgstr "将出题作业交给 AutoBench"
 msgid "has waivers"
 msgstr "含豁免"
 
+#: commands/compare.py
+msgid "have SuperEval write the criteria of every question of a saved --task"
+msgstr "由 SuperEval 为已保存 --task 的每道题生成评分标准"
+
 #: text.py
 msgid "held out: scores only, no per-task artifacts"
 msgstr "留出：只给得分，不开放单题产物"
@@ -2560,6 +2739,10 @@ msgstr "列出工作区和默认项"
 #: commands/bridge.py
 msgid "manage bridges to models on this computer, for cloud OpenCode runs and evolutions to reuse"
 msgstr "管理本机模型连接，供云端 OpenCode 评测和进化复用"
+
+#: commands/compare.py
+msgid "mark validation cases for the same table or keep grading audits in history"
+msgstr "实测题并入同一张表，判分复核只存入历史"
 
 #: commands/check.py
 msgid "maximum mean score for continuous rewards (0–1); default 0.9"
@@ -3372,6 +3555,10 @@ msgstr "给进化智能体的具体指导或约束"
 msgid "split {split}"
 msgstr "切分 {split}"
 
+#: commands/compare.py
+msgid "stable local task ID to save or reopen comparisons"
+msgstr "用固定的本机任务标识保存或重新打开对比"
+
 #: commands/evolve.py
 msgid "standard evolution"
 msgstr "标准进化"
@@ -4111,6 +4298,10 @@ msgstr "这一步出错了，排队重跑"
 #, python-brace-format
 msgid "this workspace has no benchmark {name}: import it first with se benchmark import"
 msgstr "本工作区没有评测集 {name}：请先用 se benchmark import 导入"
+
+#: commands/compare.py
+msgid "title for two answer sets or a new local task"
+msgstr "两组答卷或新建本地任务的标题"
 
 #: commands/check.py
 msgid "treat missing solution/solve.sh as an error instead of a warning"

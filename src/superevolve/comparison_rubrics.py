@@ -1,0 +1,75 @@
+"""What a good answer to each question must do. SuperEval writes it from the question and its answers, and keeps it.
+
+By question, not by version: the next version is held to the same criteria. This computer only asks."""
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Mapping
+from typing import Any
+
+import httpx
+
+from .comparison_sync import headers
+
+ROUTE = "/v1/criteria"
+AT_ONCE = 4
+SECONDS = 150.0  # The service gives the model 120.
+SHOWN = {"done": "done", "writing": "writing", "failed": "stalled"}
+
+
+def rubrics(place: Mapping[str, str], task: str, client: httpx.Client) -> dict[str, dict]:
+    """By question. A question without an entry is still waiting for its turn."""
+    answer = client.get(place["eval"] + ROUTE, params={"task_id": task}, headers=headers(place))
+    answer.raise_for_status()
+    return {one["question_id"]: {"state": SHOWN.get(one["state"], "writing"), **({"criteria": one["criteria"]} if one["state"] == "done" else {})}
+            for one in answer.json()["criteria"]}
+
+
+def questions(plan: dict, rows: list[dict], rated: Mapping[str, str]) -> list[dict]:
+    """What the service reads for each row: as it was asked, both answers and how the person rated them."""
+    asked = plan.get("originals") or [[t] for t in plan.get("tasks") or [r["original"] for r in rows]]
+    items = []
+    for number, (parts, row) in enumerate(zip(asked, rows, strict=True), 1):
+        wishes = [p["criterion"] for p in plan.get("preferences", []) if number in p.get("rows", []) and p.get("criterion")]
+        answers = []
+        for side in ("before", "after"):
+            meta, rating = row.get(side + "_meta") or {}, rated.get(f"{number}.{side}")
+            if row[side].strip():
+                answers.append({"text": row[side], **{k: meta[k] for k in ("description", "tags") if meta.get(k)}, **({"rating": rating} if rating else {})})
+        items.append({"question": "\n\n".join(parts), "answers": answers,
+                      **({"goal": plan["goal"]} if plan.get("goal") else {}), **({"preferences": wishes} if wishes else {})})
+    return items
+
+
+async def generate(place: Mapping[str, str], task: str, asked: Mapping[str, dict], *, model: str | None = None,
+                   transport: httpx.AsyncBaseTransport | None = None) -> tuple[dict[str, int], str | None]:
+    """Ask for each question's criteria; those written before come back as they are. Returns how many ended how, and why the last one failed."""
+    turn, count, reason, refused = asyncio.Semaphore(AT_ONCE), {"done": 0, "writing": 0, "stalled": 0}, None, False
+
+    async def one(client: httpx.AsyncClient, key: str, question: dict) -> None:
+        nonlocal reason, refused
+        async with turn:
+            for last in (False, True):
+                if refused:
+                    break
+                try:
+                    answer = await client.put(f"{place['eval']}{ROUTE}/{key}", headers=headers(place),
+                                              json={"task_id": task, **question, **({"model": model} if model else {})})
+                    found: Any = answer.json()
+                    if answer.status_code == 200:
+                        count[SHOWN.get(found["state"], "writing")] += 1
+                        return
+                    reason = found["error"]["message"]
+                except (httpx.HTTPError, ValueError, KeyError, TypeError) as error:
+                    reason = type(error).__name__
+                else:
+                    if answer.status_code < 500:  # Every other question would be refused alike, but for its own text.
+                        refused = answer.status_code != 400
+                        break
+                if not last:
+                    await asyncio.sleep(1)
+            count["stalled"] += 1
+
+    async with httpx.AsyncClient(timeout=SECONDS, transport=transport) as client:
+        await asyncio.gather(*(one(client, key, question) for key, question in asked.items()))
+    return count, reason

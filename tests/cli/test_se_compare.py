@@ -296,3 +296,235 @@ def test_answers_need_no_more_than_the_question_the_reply_and_complete(tmp_path)
     assert pair_answers(tmp_path / "a", tmp_path / "b", None, None)["rows"] == [{"original": "写开头", "before": "a", "after": "b", "context": "q"}]
     with pytest.raises(CliError):
         pair_answers(tmp_path / "a", tmp_path / "c", None, None)
+
+
+def test_one_rule_many_runs_and_one_run_in_several_views(tmp_path):
+    from superevolve.comparison import save, versions
+
+    a, b, c = [{"id": key, "rule": 9} for key in "abc"]
+    first = snapshot({"rows": [ROW], "runs": [a, b]})[0]
+    second = snapshot({"rows": [ROW], "runs": [c, b]})[0]
+    for page in [first, second, first]:
+        save(tmp_path, page)
+    entries = versions(tmp_path)
+    assert len(entries) == 2
+    assert {run["id"] for e in entries for run in e["runs"]} == {"a", "b", "c"}
+    assert {run["rule"] for e in entries for run in e["runs"]} == {9}
+    for other in [dict(b, rule=10), b]:
+        bad = snapshot({"rows": [dict(ROW, after="changed" if other == b else ROW["after"])], "runs": [a, other]})[0]
+        with pytest.raises(CliError):
+            save(tmp_path, bad)
+    assert versions(tmp_path) == entries
+
+
+def test_attaching_old_records_preserves_original_page_saved_time_and_artifacts(tmp_path):
+    from superevolve.comparison import (
+        attach,
+        identity,
+        link_records,
+        read,
+        save,
+        versions,
+        with_artifacts,
+    )
+
+    page = snapshot({"rows": [ROW], "columns": ["q", "V7", "V8"]})[0]
+    save(tmp_path, page)
+    attach(tmp_path, page, [{"name": "notes", "content": "notes"}])
+    previous, = versions(tmp_path)
+    assert "runs" not in previous
+    fields = {"runs": [{"id": "old"}, {"id": "new", "rule": 8, "review": "pending"}], "case_ids": ["a"]}
+    for _ in range(2):
+        link_records(tmp_path, page, fields)
+    linked, = versions(tmp_path)
+    assert read(tmp_path, identity(page)) == page
+    assert linked["saved"] == previous["saved"]
+    assert linked["runs"][1]["rule"] == 8
+    loaded = json.loads(with_artifacts(tmp_path, page))
+    assert loaded["artifacts"][0]["content"] == "notes"
+    assert loaded["case_ids"] == ["a"]
+    with pytest.raises(CliError):
+        link_records(tmp_path, page, {**fields, "runs": [{"id": "x"}, {"id": "y"}]})
+
+
+@pytest.mark.parametrize("fields", [{"runs": []}, {"runs": [{"id": "a"}, {"id": "a"}]},
+                                   {"runs": [{"id": "a"}, {"id": "b", "rule": True}]},
+                                   {"case_ids": []}, {"case_ids": ["a", "a"]}])
+def test_invalid_provenance(fields):
+    with pytest.raises(CliError):
+        snapshot({"rows": [ROW, ROW], **fields})
+
+
+def test_task_keeps_history_scopes_and_opens_results_first(tmp_path, monkeypatch):
+    from superevolve.comparison import directory, versions
+    pages = []
+    monkeypatch.setattr(panel, "comparison_link", lambda home, page, environ, **kw: pages.append(page) or "http://127.0.0.1:1234/console/panel.html")
+    def invoke(*args, value=None, success=True):
+        out = io.StringIO()
+        status = cli.main(["compare", "--task", "my-task", "--json", *args], cwd=tmp_path, home=tmp_path,
+                          environ={"SE_CLIENT": "codex", "LC_ALL": "en"}, stdin=io.StringIO(json.dumps(value)),
+                          stdout=out, stderr=io.StringIO())
+        assert (status == 0) == success
+        if success:
+            assert json.loads(out.getvalue())["title"] == "One"
+    invoke(success=False)
+    invoke("-", "--title", "One", value={"title": "First", "rows": [ROW]})
+    first = pages[-1]
+    invoke("-", "--scope", "validation", value={"title": "Next", "rows": [ROW]})
+    invoke("-", "--scope", "audit", value={"title": "Check", "rows": [ROW]})
+    invoke()
+    assert pages[-1] == first
+    views = versions(directory(tmp_path))
+    assert len(views) == 3 and {v["title"] for v in views} == {"One"}
+    assert {v["scope"] for v in views} == {"main", "validation", "audit"}
+    invoke("--scope", "audit", success=False)
+    invoke("--task", "../bad", success=False)
+
+
+def test_curated_view_verifies_sources_and_preserves_old_links(tmp_path):
+    from superevolve.comparison import identity, read, save, versions, with_artifacts
+    from superevolve.comparison_tasks import link_task
+    data = {"title": "First", "rows": [ROW], "runs": [{"id": "a"}, {"id": "b"}], "case_ids": ["one"]}
+    page, _ = snapshot(data)
+    save(tmp_path, page)
+    key = identity(page)
+    link_task(tmp_path, page, "task", "One")
+    other, _ = snapshot({"title": "Review", "rows": [{**ROW, "group": "flagged"}]})
+    save(tmp_path, other)
+    with pytest.raises(CliError):
+        link_task(tmp_path, other, "task", "One", references=(["one"], [(key, 1), (key, 0)]))
+    link_task(tmp_path, other, "task", "One", references=(["one"], [(key, 0), (key, 1)]))
+    assert read(tmp_path, key) == page
+    assert json.loads(with_artifacts(tmp_path, other))["title"] == "One"
+    assert [r["id"] for r in next(v for v in versions(tmp_path) if v.get("derived"))["runs"]] == ["a", "b"]
+    with pytest.raises(CliError):
+        save(tmp_path, snapshot({**data, "title": "Changed", "rows": [{**ROW, "before": "fake"}]})[0], task="task")
+
+
+def test_table_matches_case_and_input_across_batches_without_counting_audit(tmp_path):
+    from superevolve.comparison import save, versions
+    from superevolve.comparison_tasks import link_task
+    def add(ids, rows, scope):
+        page, _ = snapshot({"case_ids": ids, "rows": rows})
+        save(tmp_path, page)
+        link_task(tmp_path, page, "example", "Shared", scope)
+
+    add(["first", "second"], [ROW, {**ROW, "original": "second"}], "main")
+    add(["second", "new"], [{**ROW, "original": "second", "group": "run"}, ROW], "validation")
+    add(["first"], [{**ROW, "original": "changed"}], "validation")
+    add(["extra"], [ROW], "audit")
+    views = versions(tmp_path)
+    assert {v["table_count"] for v in views} == {4}
+    assert all("case_keys" not in v for v in views if v["scope"] == "audit")
+    assert len({key for v in views for key in v.get("case_keys", [])}) == 4
+
+
+def test_a_reply_is_rated_in_the_page_and_read_by_the_same_command(tmp_path, monkeypatch):
+    from superevolve.comparison import directory, identity, read, save
+    from superevolve.comparison_tasks import link_task
+    root = directory(tmp_path)
+    page, _ = snapshot({"rows": [ROW, {**ROW, "original": "second"}]})
+    save(root, page)
+    link_task(root, page, "one", "One")
+    key = identity(page)
+    with panel.Panel({"secret": "local", "comparison": page, "archive": str(root)}, httpx.MockTransport(lambda req: pytest.fail("upstream"))) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            own = {"origin": f"http://{server.host}"}
+            good = {"id": key, "row": 2, "side": "after", "value": "good"}
+            with httpx.Client(base_url=f"http://{server.host}", trust_env=False) as client:
+                assert client.post(panel.RATINGS, json=good, headers=own).status_code == 403
+                client.get(panel.PAGE, params={"key": "local"})
+                for origin in ({}, {"origin": "https://example.org"}):
+                    assert client.post(panel.RATINGS, json=good, headers=origin).status_code == 403
+                assert client.post(panel.COMPARISON, json=good, headers=own).status_code == 404
+                for wrong in ({"row": 3}, {"row": 0}, {"row": True}, {"side": "x"}, {"value": "great"}, {"id": "../config"}, {"id": "0" * 64}, {"id": 1}):
+                    assert client.post(panel.RATINGS, json={**good, **wrong}, headers=own).status_code == 400
+                assert client.post(panel.RATINGS, content=b"x" * 2000, headers=own).status_code == 400
+                assert client.post(panel.RATINGS, json=good, headers=own).json() == {"2.after": "good"}
+                client.post(panel.RATINGS, json={**good, "row": 1, "side": "before", "value": "bad"}, headers=own)
+                client.post(panel.RATINGS, json={**good, "value": "fair"}, headers=own)
+                assert client.get(panel.RATINGS, params={"id": key}).json() == {"1.before": "bad", "2.after": "fair"}
+        finally:
+            server.shutdown()
+    monkeypatch.setattr(panel, "comparison_link", lambda *a, **kw: "http://127.0.0.1:1234/console/panel.html")
+
+    def asked():
+        out = io.StringIO()
+        assert cli.main(["compare", "--task", "one", "--json"], home=tmp_path, cwd=tmp_path, environ={"LC_ALL": "en"}, stdout=out) == 0
+        return json.loads(out.getvalue())
+
+    assert {(i["original"], i["reply"], i["rating"]) for i in asked()["ratings"]} == {(ROW["original"], ROW["before"], "bad"), ("second", ROW["after"], "fair")}
+    later, _ = snapshot({"rows": [{"original": "second", "before": ROW["after"], "after": "newer"}]})
+    save(root, later)
+    link_task(root, later, "one", "One")
+    from superevolve.comparison_ratings import ratings
+    assert ratings(root, identity(later)) == {"1.before": "fair"}  # The same reply, now on the left.
+    from superevolve.comparison_ratings import rate
+    rate(root, key, 1, "before", None)
+    rate(root, key, 2, "after", None)
+    assert "ratings" not in asked()
+    assert read(root, key) == page
+
+
+def test_supereval_writes_the_criteria_question_by_question(tmp_path, monkeypatch):
+    import asyncio
+
+    from superevolve.comparison import directory, identity, save, versions
+    from superevolve.comparison_ratings import rate, ratings
+    from superevolve.comparison_rubrics import generate, questions
+    from superevolve.comparison_tasks import link_task
+    root, place = directory(tmp_path), {"eval": "https://eval.test", "key": "secret", "workspace": ""}
+    page, _ = snapshot({"rows": [ROW, {**ROW, "original": "second"}, {**ROW, "original": "third"}]})
+    save(root, page)
+    link_task(root, page, "one", "One")
+    rate(root, identity(page), 1, "before", "bad")
+    keys = versions(root)[0]["case_keys"]
+    asked = questions({"goal": "clear names", "preferences": [{"rows": [2], "criterion": "say who picks"}]}, json.loads(page)["rows"], ratings(root, identity(page)))
+    assert asked[0]["answers"][0]["text"] == ROW["before"] and asked[0]["answers"][0]["rating"] == "bad" and "rating" not in asked[0]["answers"][1]
+    assert asked[1]["preferences"] == ["say who picks"] and "preferences" not in asked[0] and asked[0]["goal"] == "clear names"
+    three, sent, kept = ["a", "b", "c"], [], {}
+
+    def service(request):
+        assert request.headers["authorization"] == "Bearer secret" and request.url.host == "eval.test"
+        if request.method == "GET":
+            return httpx.Response(200, json={"criteria": list(kept.values()) if request.url.params["task_id"] == "one" else []})
+        body, key = json.loads(request.content), request.url.path.rsplit("/", 1)[1]
+        sent.append(body)
+        if body["question"] == "third" or len(sent) == 1:
+            return httpx.Response(503, json={"error": {"code": "gateway_unavailable", "message": "the model did not answer"}})
+        kept[key] = {"question_id": key, "state": "done", "criteria": three, "model": "m"}
+        return httpx.Response(200, json=kept[key])
+
+    async def nap(_seconds):
+        return None
+
+    monkeypatch.setattr("superevolve.comparison_rubrics.asyncio.sleep", nap)
+
+    def run(answer=service, model=None):
+        return asyncio.run(generate(place, "one", dict(zip(keys, asked, strict=True)), model=model, transport=httpx.MockTransport(answer)))
+
+    assert run() == ({"done": 2, "writing": 0, "stalled": 1}, "the model did not answer")
+    assert all(body["task_id"] == "one" and "model" not in body for body in sent)
+    sent.clear()
+    monkeypatch.setattr("superevolve.comparison_rubrics.AT_ONCE", 1)
+    refused = httpx.Response(402, json={"error": {"code": "insufficient_credits", "message": "no credits"}})
+    assert run(lambda request: (sent.append(json.loads(request.content)), refused)[1], "m") == ({"done": 0, "writing": 0, "stalled": 3}, "no credits")
+    assert [body["model"] for body in sent] == ["m"]  # The rest would be refused alike.
+
+    for more in (["--task", "one"], ["--task", "other"], ["--task", "one", "--skill", "naming"], []):  # Not signed in, no table, or mixed inputs.
+        assert cli.main(["compare", *more, "--rubrics", "--json"], home=tmp_path, cwd=tmp_path, environ={"LC_ALL": "en"},
+                        stdout=io.StringIO(), stderr=io.StringIO()) != 0
+
+    kept[keys[2]] = {"question_id": keys[2], "state": "failed", "model": "m"}
+    for account, transport in ((place, service), ({}, lambda req: pytest.fail("upstream"))):
+        with panel.Panel({"secret": "local", "comparison": page, "archive": str(root), **account}, httpx.MockTransport(transport)) as server:
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            try:
+                with httpx.Client(base_url=f"http://{server.host}", trust_env=False) as client:
+                    assert client.get(panel.RUBRICS, params={"task": "one"}).status_code == 403
+                    client.get(panel.PAGE, params={"key": "local"})
+                    shown = client.get(panel.RUBRICS, params={"task": "one"}).json()
+                    assert shown == ({keys[0]: {"state": "done", "criteria": three}, keys[1]: {"state": "done", "criteria": three}, keys[2]: {"state": "stalled"}} if account else {})
+            finally:
+                server.shutdown()

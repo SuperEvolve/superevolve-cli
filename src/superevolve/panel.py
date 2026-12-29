@@ -10,7 +10,8 @@ then on, and a request must name this very address, so other sites open in a bro
 benchmark's directory and the skills are read here and sent nowhere; a benchmark's link is signed, so a page
 reads that one only, and a skill is named by its agent and its name, never by a path.
 
-Local comparisons use the packaged standalone console with no upstream access.
+Local comparisons use the packaged standalone console; a table its member rates there, and no other, is
+sent to the member's workspace (comparison_sync.py).
 One process serves every run of a key and a site; it leaves after two hours without a request."""
 
 from __future__ import annotations
@@ -50,6 +51,9 @@ BUNDLE = Path(__file__).with_name("panel.zip")
 MEDIA = {".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml",
          ".woff2": "font/woff2", ".png": "image/png"}
 COMPARISON = "/api/comparison"
+RATINGS = COMPARISON + "/ratings"
+SYNC = RATINGS + "/sync"
+RUBRICS = COMPARISON + "/rubrics"
 PAGE = "/console/panel.html"
 MARK = 'name="superevolve-panel"'
 API = "/api/eval"
@@ -83,7 +87,9 @@ class Panel(ThreadingHTTPServer):
         self.eval: str = config.get("eval", "")
         self.key: str = config.get("key", "")
         self.seen = time.monotonic()
-        self.upstream = httpx.Client(timeout=60, transport=transport, trust_env=self.comparison is None)
+        self.place = {k: config[k] for k in ("eval", "key", "workspace")} if self.comparison is not None and config.get("key") else {}
+        self.syncing = threading.Lock()
+        self.upstream = httpx.Client(timeout=60, transport=transport, trust_env=self.comparison is None or bool(self.place))
 
     def ready(self) -> bool:
         """Whether the site has this page: an older one answers its address with the console."""
@@ -158,7 +164,33 @@ class Handler(BaseHTTPRequestHandler):
         if server.comparison is not None:
             from .comparison import identity, read, versions, with_artifacts
             if url.path == COMPARISON + "/history" and server.archive:
-                return self._json({"selected": identity(server.comparison), "versions": versions(server.archive)})
+                from .comparison_workflow import workflow
+                views = versions(server.archive)
+                for task in {v["task_id"] for v in views if v.get("task_id")}:
+                    if plan := workflow(server.archive, task, views):
+                        for view in views:
+                            if view.get("task_id") == task:
+                                view.update(workflow=plan["revision"], home=plan["source"])
+                return self._json({"selected": identity(server.comparison), "versions": views})
+            if url.path == COMPARISON + "/workflow" and server.archive:
+                from .comparison_workflow import workflow
+                params = parse_qs(url.query)
+                views = versions(server.archive)
+                task = params.get("task", [""])[0]
+                if not any(v.get("task_id") == task for v in views):
+                    return self._answer(404)
+                plan = workflow(server.archive, task, views, params.get("revision", [None])[0])
+                return self._json(plan) if plan else self._answer(404)
+            if url.path == RATINGS and server.archive:
+                from .comparison_ratings import ratings
+                return self._json(ratings(server.archive, parse_qs(url.query).get("id", [""])[0]))
+            if url.path == RUBRICS and server.archive:
+                from .comparison_rubrics import rubrics
+                task = parse_qs(url.query).get("task", [""])[0]
+                try:
+                    return self._json(rubrics(server.place, task, server.upstream) if server.place else {})
+                except (httpx.HTTPError, ValueError, KeyError, TypeError):
+                    return self._answer(502)
             if url.path == COMPARISON:
                 key = parse_qs(url.query, keep_blank_values=True).get("id")
                 page = server.comparison
@@ -169,7 +201,13 @@ class Handler(BaseHTTPRequestHandler):
                     if page is None:
                         return self._answer(404)
                 if server.archive:
-                    page = with_artifacts(server.archive, page)
+                    if parse_qs(url.query).get("identified") == ["1"]:
+                        from .review_index import identified
+                        page = identified(server.archive, page)
+                        if page is None:
+                            return self._answer(404)
+                    else:
+                        page = with_artifacts(server.archive, page)
                 return self._answer(200, page.encode(), content_type="application/json; charset=utf-8")
             return self._answer(404)
         if url.path.startswith("/console/evaluations/"):  # The page's link to the full one, on the site.
@@ -193,6 +231,41 @@ class Handler(BaseHTTPRequestHandler):
                 headers["x-workspace-id"] = workspace
             return self._pass(server.eval + path + (f"?{url.query}" if url.query else ""), headers)
         self._answer(404)
+
+    def do_POST(self) -> None:
+        """The one thing a page may write: what the person thinks of a reply in a saved comparison."""
+        server = self.server
+        if server.comparison is None:  # Every other page only reads.
+            return self._answer(501)
+        jar: SimpleCookie = SimpleCookie()
+        with contextlib.suppress(CookieError):
+            jar.load(self.headers.get("cookie", ""))
+        cookie = f"se_panel_{server.server_port}"
+        if (self.headers.get("host") != server.host or self.headers.get("origin") != f"http://{server.host}"
+                or cookie not in jar or not self._known(jar[cookie].value)):
+            return self._answer(403)
+        if self.path not in (RATINGS, SYNC) or server.archive is None:
+            return self._answer(404)
+        server.seen = time.monotonic()
+        try:
+            size = int(self.headers.get("content-length", ""))
+            if not 0 < size <= 1024:
+                return self._answer(400)
+            asked = json.loads(self.rfile.read(size))
+        except ValueError:
+            return self._answer(400)
+        from .comparison_ratings import rate
+        from .comparison_sync import rated_here, send
+        if not isinstance(asked, dict) or not isinstance(asked.get("id"), str):
+            return self._answer(400)
+        if self.path == SYNC:
+            with server.syncing:
+                return self._json({"synced": send(server.archive, asked["id"], server.place, server.upstream)})
+        found = rate(server.archive, asked["id"], asked.get("row"), asked.get("side"), asked.get("value"))
+        if found is None:
+            return self._answer(400)
+        rated_here(server.archive, asked["id"], server.place)
+        self._json(found)
 
     def _pass(self, address: str, headers: Mapping[str, str] | None = None, **more: str) -> None:
         try:
@@ -286,13 +359,14 @@ def _serve(settings: Settings, environ: Mapping[str, str]) -> str | None:
     return _start(state, {"console": settings.console, "eval": service, "key": settings.key}, environ)
 
 
-def comparison_link(home: Path, page: str, environ: Mapping[str, str], *, skill: str | None = None) -> str | None:
+def comparison_link(home: Path, page: str, environ: Mapping[str, str], *, skill: str | None = None, place: Mapping[str, str] | None = None) -> str | None:
     from .comparison import directory
+    from .comparison_sync import account
     from .config import CONFIG_FILE
     bundle = hashlib.sha256(BUNDLE.read_bytes()).hexdigest()
-    digest = hashlib.sha256(f"{__version__}\n{bundle}\n{page}".encode()).hexdigest()
+    digest = hashlib.sha256(f"{__version__}\n{bundle}\n{account(place) if place else ''}\n{page}".encode()).hexdigest()
     state = (home / CONFIG_FILE).parent / "panels" / f"compare-{digest}.json"
-    address, thread = _start(state, {"comparison": page, "archive": str(directory(home))}, environ), environ.get("CODEX_THREAD_ID")
+    address, thread = _start(state, {"comparison": page, "archive": str(directory(home)), **(place or {})}, environ), environ.get("CODEX_THREAD_ID")
     if address and skill is not None:
         address += "&" + urlencode({"skills": "1", **({"skill": skill} if skill else {})})
     # In Codex a selected text goes into this conversation's box.

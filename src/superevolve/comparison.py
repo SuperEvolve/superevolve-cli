@@ -7,9 +7,12 @@ import re
 import tempfile
 from pathlib import Path
 
+from .comparison_runs import check_reuse, indexed, provenance, summary
+from .comparison_tasks import case_keys, index_tables, task_info
 from .config import CONFIG_FILE
 from .errors import CliError, invalid_input
 from .i18n import _
+from .review_index import review_info
 
 
 def _text(value: object) -> bool:
@@ -42,6 +45,7 @@ def snapshot(value: object) -> tuple[str, int]:
                 raise invalid_input(_("Row {number}: {key} needs a description and optional tags as a list of strings").format(number=number, key=key))
             items[-1][key] = {"description": meta["description"], "tags": meta.get("tags", [])}
     page = {"title": title, "columns": columns, "rows": items}
+    page.update(provenance(value, len(rows)))
     if "guidance" in value:
         if not _text(value["guidance"]):
             raise invalid_input(_("Expected guidance to be non-empty text"))
@@ -57,9 +61,22 @@ def identity(page: str) -> str:
     return hashlib.sha256(page.encode()).hexdigest()
 
 
-def save(root: Path, page: str) -> None:
+def save(root: Path, page: str, *, task: str | None = None, scope: str = "main") -> None:
     """Publish complete private snapshots once, including when two panels open concurrently."""
+    data = json.loads(page)
+    if "runs" in data:
+        check_reuse({**data, "task_id": task, "scope": scope}, versions(root))
     _publish(root, identity(page), page)
+
+
+def link_records(root: Path, page: str, info: dict) -> None:
+    """Index a verified legacy comparison without replacing any of its files."""
+    data = json.loads(page)
+    if "runs" in data or read(root, identity(page)) != page:
+        raise invalid_input(_("A different record is already attached to this comparison"))
+    fields = provenance(info, len(data["rows"]))
+    check_reuse({**data, **fields}, versions(root))
+    _publish(root / "records", identity(page), json.dumps(fields, ensure_ascii=False, sort_keys=True))
 
 
 def artifacts(value: dict) -> list[dict] | None:
@@ -81,12 +98,23 @@ def artifacts(value: dict) -> list[dict] | None:
     return items
 
 
+def save_slots(root: Path, page: str, slots: dict) -> None:
+    """Never include the per-task reveal key in the page, history API or Markdown attachments."""
+    _publish(root / "private-slots", identity(page), json.dumps(slots, sort_keys=True))
+
+
 def attach(root: Path, page: str, detail: list[dict]) -> None:
     _publish(root / "artifacts", identity(page), json.dumps(detail, ensure_ascii=False))
 
 
 def with_artifacts(root: Path, page: str) -> str:
-    path = root / "artifacts" / (identity(page) + ".json")
+    key = identity(page)
+    path = root / "artifacts" / (key + ".json")
+    data = json.loads(page)
+    if "runs" not in data and (links := indexed(root, key, data)):
+        page = json.dumps({**data, **links}, ensure_ascii=False)
+    if task := task_info(root, key):
+        page = json.dumps({**json.loads(page), "title": task["title"]}, ensure_ascii=False)
     if path.is_symlink() or not path.is_file():
         return page
     try:
@@ -133,10 +161,18 @@ def versions(root: Path) -> list[dict]:
             continue
         try:
             data = json.loads(page)
-            entries.append({**related(root, path.stem), "id": path.stem, "title": data["title"], "columns": data["columns"],
-                            "count": len(data["rows"]), "saved": path.stat().st_mtime_ns // 1000})
-        except (OSError, ValueError, TypeError, KeyError):
+            info = indexed(root, path.stem, data)
+            view = {
+                **summary(data, info), **related(root, path.stem), "id": path.stem, "title": data["title"],
+                "columns": data["columns"], "count": len(data["rows"]), "saved": path.stat().st_mtime_ns // 1000,
+                **review_info(root, path.stem, len(data["rows"])), **task_info(root, path.stem),
+            }
+            if keys := case_keys(root, view, data["rows"], info):
+                view["case_keys"] = keys
+            entries.append(view)
+        except (OSError, ValueError, TypeError, KeyError, CliError):
             continue
+    index_tables(entries)
     return sorted(entries, key=lambda entry: entry["saved"], reverse=True)
 
 def association(skills: list[str], change: str | None) -> dict:

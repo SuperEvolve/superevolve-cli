@@ -120,9 +120,9 @@ def progress_link(context: Context, key: str, run: dict) -> None:
         context.out.progress(line)
 
 
-def open_comparison(context: Context, result: Result, page: str, *, skill: str | None = None) -> None:
+def open_comparison(context: Context, result: Result, page: str, *, skill: str | None = None, place: Mapping[str, str] | None = None) -> None:
     """An explicitly requested local view also works in a terminal without a side panel."""
-    url = panel.comparison_link(context.home, page, context.environ, skill=skill)
+    url = panel.comparison_link(context.home, page, context.environ, skill=skill, **({"place": place} if place else {}))
     if not url:
         raise CliError("panel_unavailable", _("Could not start the local comparison page"), 2)
     if opener(context.environ, url) is not None:
