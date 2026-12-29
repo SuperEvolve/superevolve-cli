@@ -9,6 +9,9 @@ from .comparison_titles import single_title
 from .errors import CliError, invalid_input
 from .i18n import _
 
+ROLES = ("answer", "current")
+MAKE = ("prompt", "model", "harness")
+
 
 def _require(value, field: str) -> None:
     if not value:
@@ -40,7 +43,7 @@ def _refs(item, field, available):
 
 def validate(data: dict, views: list[dict]) -> None:
     _require(isinstance(data, dict) and data.keys() <= {
-        "source", "choice", "preferences", "benchmark", "questions", "results", "candidates", "acceptance", "columns", "tasks", "originals", "goal",
+        "source", "choice", "preferences", "benchmark", "questions", "results", "candidates", "acceptance", "columns", "roles", "tasks", "originals", "goal",
     }, "workflow")
     _texts(data, "source")
     if "goal" in data:  # What this table is trying to improve, in one sentence.
@@ -50,6 +53,9 @@ def validate(data: dict, views: list[dict]) -> None:
         names = data["columns"]
         _require(isinstance(names, list) and len(names) == 2 and all(isinstance(n, str) and n.strip() for n in names), "columns")
         single_title(*names)
+    if "roles" in data:  # Which column is the answer key and which one is what runs today.
+        roles = data["roles"]
+        _require(isinstance(roles, list) and len(roles) == 2 and all(isinstance(r, str) and r in ROLES for r in roles), "roles")
     by_id = {v["id"]: v for v in views}
     source = by_id.get(data["source"])
     _require(source and source["scope"] == "main" and not source.get("section"), "source")
@@ -95,6 +101,11 @@ def validate(data: dict, views: list[dict]) -> None:
             _require(all(questions[k]["split"] in ("holdout", "test") for k in item["questions"]), "acceptance")
         if "side" in item:
             _require(type(item["side"]) is int and item["side"] in (0, 1), "side")
+        if "make" in item:  # What produced this side of the view. It follows the run into every table that shows it.
+            make = item["make"]
+            _require("side" in item and isinstance(make, dict) and make and make.keys() <= set(MAKE), "make")
+            _texts(make, *make)
+            single_title(*make.values())
         if "previous" in item:
             _require(item["kind"] == "replay" and "scores" in item, "previous")
         for name in ("scores", "previous"):

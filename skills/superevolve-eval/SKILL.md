@@ -43,7 +43,7 @@ SuperEvolve 的闭环是：出题 → 评测 → 进化 → 验收。`train` 上
 - 记录用户偏好时，先确定作为依据的原始对比。不在表格里替用户写好坏判断。一张表只关联一个技能，技能名就是页面标题。顶层 `columns` 可给左右两列起展示名，`tasks` 按原始行序每行写一句交给智能体的任务，只从当时发出的题目缩写，不写判断，也不照着回答补写。`originals` 按同样行序放当时发出的原文，每行是一组片段，必须逐字摘自 `questions` 的 `instruction`，用户点任务时在原地展开。顶层 `goal` 用一句话写这张表想让用户得到什么，显示在表格上方，不写做法、版本和题数。新表的第一列直接叫“任务”。用 `se compare --task ID --workflow FILE --json` 关联本机 JSON。保留上一份完整资料，在它的基础上增补。不要将用户整体认可拆成逐项认可。返回的 `source_view` 指向原始案例，`workflow_id` 标识资料快照，`rows` 是打开的案例行数，`questions` 才是题数。历史重判只检验判分逻辑，不能当作新运行或独立验收。
 - 例如小火花命名的 22 个对象来自 6 道批量题，2 个不同输入的业务请求是另一次实测。不能把 24 行当作 24 道独立题或据此计算通过率。评分偏好须引用具体原答及理由，保留更好改写的空间。比较实际交付前核对题面、模型、驱动、Skill 加载和结果回读。用户只想看一份历史记录时直接打开，不补跑。
 
-**本机资料格式。** 用原始对比返回的 `view_id` 填 `source`，`choice` 只记用户的原话。下列数组按已有证据填写，缺失阶段省略，数组内每项都含稳定的字符串 `id` 和 `title`。不要写凭据、未脱敏的私密信息或留出答卷。
+**本机资料格式。** 用原始对比返回的 `view_id` 填 `source`，`choice` 只记用户的原话。下列数组按已有证据填写，缺失阶段省略，数组内每项都含稳定的字符串 `id` 和 `title`。不要写凭据、未脱敏的私密信息或留出答卷。`roles` 写两列各是什么：`answer` 标准答案，`current` 现状，例如 `"roles":["answer","current"]`。标准答案的版本取自运行记录的规则版本。每次运行的搭配写在 `results` 对应项的 `make` 里：`"make":{"prompt":"默认提示词","model":"DeepSeek V4.1 Flash","harness":"Claude Code"}`，同时写 `side`，只写运行记录里查得到的，查不到的那一项省略，不要猜。用户在表头点某一项，就能换成跑过的其他搭配。
 
 - `preferences` 每条写 `criterion`、`reason`、`rows`（原始快照中从 1 开始的行号）和 `state`（默认 draft，confirmed 要有 confirmation 原话）。
 - `benchmark` 写来源和版本。`questions` 每题写 `preferences`（对应偏好 ID 列表）、`rows`、`split`（train/dev/test/holdout/unsplit）、`mode`（scored/arena）、`instruction`、`expectation`、`criteria`、`delivery`。新增题允许没有原始行。留出题只写不泄题的摘要。

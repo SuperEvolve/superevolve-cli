@@ -91,6 +91,22 @@ def test_command_keeps_existing_source_and_reports_distinct_counts(tmp_path, mon
         assert "overall" not in out.getvalue()
 
 
+def test_a_run_keeps_what_made_it(tmp_path):
+    _, plan = fixture(tmp_path)
+    result, make = plan["results"][0], {"prompt": "Default", "model": "Flash", "harness": "Claude Code"}
+    good = {**plan, "roles": ["answer", "current"], "results": [{**result, "side": 1, "make": make}]}
+    save_workflow(tmp_path, "one", good, versions(tmp_path))
+    saved = workflow(tmp_path, "one", versions(tmp_path))
+    assert saved["roles"] == good["roles"] and saved["results"][0]["make"] == make
+    bare = {k: v for k, v in result.items() if k != "side"}
+    bad = [{**good, "roles": roles} for roles in (["answer"], ["answer", "poem"], [["answer"], "current"])]
+    bad += [{**good, "results": [{**result, "side": 1, "make": one}]} for one in ({}, {"version": "1"}, {"model": " "}, "Flash")]
+    bad.append({**good, "results": [{**bare, "make": make}]})
+    for value in bad:
+        with pytest.raises(CliError):
+            save_workflow(tmp_path, "one", value, versions(tmp_path))
+
+
 def test_titles_name_one_thing(tmp_path):
     _, plan = fixture(tmp_path)
     with pytest.raises(CliError):

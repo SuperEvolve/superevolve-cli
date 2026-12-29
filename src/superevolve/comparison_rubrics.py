@@ -4,7 +4,9 @@ By question, not by version: the next version is held to the same criteria. This
 from __future__ import annotations
 
 import asyncio
+import json
 from collections.abc import Mapping
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -39,6 +41,21 @@ def questions(plan: dict, rows: list[dict], rated: Mapping[str, str]) -> list[di
         items.append({"question": "\n\n".join(parts), "answers": answers,
                       **({"goal": plan["goal"]} if plan.get("goal") else {}), **({"preferences": wishes} if wishes else {})})
     return items
+
+
+def asked(root: Path, task: str) -> dict[str, dict] | None:
+    """The questions of a saved table by their id, or nothing when it has no plan to read them from."""
+    from .comparison import read, versions
+    from .comparison_ratings import ratings
+    from .comparison_tasks import task_views
+    from .comparison_workflow import workflow
+    saved = task_views(versions(root), task)
+    plan = workflow(root, task, saved) if saved else None
+    source = next((v for v in saved if plan and v["id"] == plan["source"]), None)
+    page = read(root, source["id"]) if source else None
+    if not plan or not source or not page or not source.get("case_keys"):
+        return None
+    return dict(zip(source["case_keys"], questions(plan, json.loads(page)["rows"], ratings(root, source["id"])), strict=True))
 
 
 async def generate(place: Mapping[str, str], task: str, asked: Mapping[str, dict], *, model: str | None = None,

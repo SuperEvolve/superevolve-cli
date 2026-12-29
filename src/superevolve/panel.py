@@ -16,6 +16,7 @@ One process serves every run of a key and a site; it leaves after two hours with
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import getpass
 import hashlib
@@ -89,6 +90,7 @@ class Panel(ThreadingHTTPServer):
         self.seen = time.monotonic()
         self.place = {k: config[k] for k in ("eval", "key", "workspace")} if self.comparison is not None and config.get("key") else {}
         self.syncing = threading.Lock()
+        self.writing = threading.Lock()
         self.upstream = httpx.Client(timeout=60, transport=transport, trust_env=self.comparison is None or bool(self.place))
 
     def ready(self) -> bool:
@@ -233,7 +235,7 @@ class Handler(BaseHTTPRequestHandler):
         self._answer(404)
 
     def do_POST(self) -> None:
-        """The one thing a page may write: what the person thinks of a reply in a saved comparison."""
+        """What a page may ask for: to keep what the person thinks of a reply, or to have the criteria of a saved table written."""
         server = self.server
         if server.comparison is None:  # Every other page only reads.
             return self._answer(501)
@@ -244,7 +246,7 @@ class Handler(BaseHTTPRequestHandler):
         if (self.headers.get("host") != server.host or self.headers.get("origin") != f"http://{server.host}"
                 or cookie not in jar or not self._known(jar[cookie].value)):
             return self._answer(403)
-        if self.path not in (RATINGS, SYNC) or server.archive is None:
+        if self.path not in (RATINGS, SYNC, RUBRICS) or server.archive is None:
             return self._answer(404)
         server.seen = time.monotonic()
         try:
@@ -254,6 +256,8 @@ class Handler(BaseHTTPRequestHandler):
             asked = json.loads(self.rfile.read(size))
         except ValueError:
             return self._answer(400)
+        if self.path == RUBRICS:
+            return self._write(asked.get("task") if isinstance(asked, dict) else None)
         from .comparison_ratings import rate
         from .comparison_sync import rated_here, send
         if not isinstance(asked, dict) or not isinstance(asked.get("id"), str):
@@ -266,6 +270,23 @@ class Handler(BaseHTTPRequestHandler):
             return self._answer(400)
         rated_here(server.archive, asked["id"], server.place)
         self._json(found)
+
+    def _write(self, task: Any) -> None:
+        """Answers when every question has had its turn; the page reads how far it is meanwhile."""
+        from .comparison_rubrics import asked, generate
+        server = self.server
+        questions = asked(server.archive, task) if isinstance(task, str) else None
+        if not questions:
+            return self._answer(404)
+        if not server.place:
+            return self._answer(401)
+        if not server.writing.acquire(blocking=False):  # A second click pays for nothing.
+            return self._answer(409)
+        try:
+            count, reason = asyncio.run(generate(server.place, task, questions))
+        finally:
+            server.writing.release()
+        self._json({**count, **({"reason": reason} if count["stalled"] else {})})
 
     def _pass(self, address: str, headers: Mapping[str, str] | None = None, **more: str) -> None:
         try:

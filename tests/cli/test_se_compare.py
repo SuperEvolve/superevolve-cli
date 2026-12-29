@@ -528,3 +528,46 @@ def test_supereval_writes_the_criteria_question_by_question(tmp_path, monkeypatc
                     assert shown == ({keys[0]: {"state": "done", "criteria": three}, keys[1]: {"state": "done", "criteria": three}, keys[2]: {"state": "stalled"}} if account else {})
             finally:
                 server.shutdown()
+
+
+def test_the_page_has_the_criteria_written(tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+
+    from superevolve.comparison import directory, identity, save, versions
+    from superevolve.comparison_tasks import link_task
+    from superevolve.comparison_workflow import save_workflow
+    root, seen, gate, begun = directory(tmp_path), [], threading.Event(), threading.Event()
+    page, _ = snapshot({"rows": [ROW, {**ROW, "original": "second"}]})
+    save(root, page)
+    link_task(root, page, "one", "One")
+    save_workflow(root, "one", {"source": identity(page), "goal": "clear names"}, versions(root))
+
+    async def generate(place, task, questions, **_):
+        seen.append((place["key"], task, list(questions)))
+        begun.set()
+        gate.wait(10)
+        return {"done": 1, "writing": 0, "stalled": 1}, "no credits"
+
+    monkeypatch.setattr("superevolve.comparison_rubrics.generate", generate)
+    account = {"eval": "https://eval.test", "key": "secret", "workspace": ""}
+    for place in ({}, account):
+        with panel.Panel({"secret": "local", "comparison": page, "archive": str(root), **place}) as server:
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            try:
+                with httpx.Client(base_url=f"http://{server.host}", trust_env=False) as client:
+                    def ask(task="one", origin=None):
+                        return client.post(panel.RUBRICS, json={"task": task}, headers={"origin": origin or f"http://{server.host}"})
+                    assert ask().status_code == 403
+                    client.get(panel.PAGE, params={"key": "local"})
+                    assert ask(origin="https://elsewhere.test").status_code == 403 and ask("other").status_code == 404
+                    if not place:
+                        assert ask().status_code == 401 and not seen
+                        continue
+                    with ThreadPoolExecutor(1) as pool:
+                        first = pool.submit(ask)
+                        assert begun.wait(10) and ask().status_code == 409
+                        gate.set()
+                    assert first.result().json() == {"done": 1, "writing": 0, "stalled": 1, "reason": "no credits"}
+            finally:
+                server.shutdown()
+    assert seen == [("secret", "one", versions(root)[0]["case_keys"])]

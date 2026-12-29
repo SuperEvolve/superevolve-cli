@@ -24,8 +24,8 @@ from ..comparison import (
     snapshot,
     versions,
 )
-from ..comparison_ratings import rated, ratings
-from ..comparison_rubrics import generate, questions
+from ..comparison_ratings import rated
+from ..comparison_rubrics import asked, generate
 from ..comparison_sync import fetch, remote
 from ..comparison_tasks import SCOPES, link_task, task_info, task_views, validate_task
 from ..comparison_titles import single_title
@@ -62,19 +62,17 @@ def signed_in(context: Context) -> dict[str, str]:
 async def write_rubrics(context: Context, root: Path, task: str, model: str | None) -> Result:
     """Opens the table first: it shows each question as SuperEval gets to it."""
     validate_task(task)
-    saved = task_views(versions(root), task)
-    plan = workflow(root, task, saved) if saved else None
-    source = next((v for v in saved if plan and v["id"] == plan["source"]), None)
-    page = read(root, source["id"]) if source else None
-    if not plan or not source or not page or not source.get("case_keys"):
+    questions = asked(root, task)
+    plan = workflow(root, task, task_views(versions(root), task)) if questions else None
+    page = read(root, plan["source"]) if plan else None
+    if not questions or not page:
         raise invalid_input(_("No saved comparisons for this task"))
     place = signed_in(context)
     if not place:
         raise invalid_input(_("Run se login first: SuperEval writes the criteria"))
     result = Result(data={"task_id": task})
     side_panel.open_comparison(context, result, page, place=place)
-    asked = questions(plan, json.loads(page)["rows"], ratings(root, source["id"]))
-    count, reason = await generate(place, task, dict(zip(source["case_keys"], asked, strict=True)), model=model or None)
+    count, reason = await generate(place, task, questions, model=model or None)
     if not count["done"] and not count["writing"]:
         raise CliError("rubrics_failed", _("SuperEval wrote no criteria: {reason}").format(reason=reason), 2)
     result.data.update(rubrics=count, **({"reason": reason} if count["stalled"] else {}))
