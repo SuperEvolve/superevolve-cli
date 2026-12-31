@@ -68,6 +68,8 @@ def _said(text: str | None) -> str:
         value = json.loads(text or "")
     except ValueError:
         return (text or "").strip()
+    if isinstance(value, dict) and set(value) == {"response", "tools"} and isinstance(value["response"], str):  # What a reference solution writes in place of a reply.
+        return value["response"].strip()
     return next(iter(value.values())).strip() if isinstance(value, dict) and len(value) == 1 and isinstance(next(iter(value.values())), str) else (text or "").strip()
 
 

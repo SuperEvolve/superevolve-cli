@@ -95,7 +95,7 @@ description: Create, inspect, clarify, edit, verify and publish benchmark tasks 
 ## 先看交付物，再写题和验收脚本
 
 - 从已认可的作品或反馈追溯要保留的行为。在题面给出可读的业务材料，保留对象编号和必要差异。分别记录用户原话和补充验收要求。不要把原始 JSON、内部文件名或判分器配置当成用户问题。只有一个权威输入源，附件与题面不能冲突。
-- 在 `task.toml` 的 `[metadata]` 写清 `title`、`review_expectation`、`scoring_criteria`。交付文件时写 `artifact_type` 和 `deliverables`，后者列出归档中要给用户看的相对文件名。先用 `se benchmark preview` 核对用户将看到的内容。没有唯一答案时给交付要求，不伪造参考稿。
+- 在 `task.toml` 的 `[metadata]` 写清 `title`、`review_expectation`、`scoring_criteria`。交付文件时写 `artifact_type` 和 `deliverables`，后者列出归档中要给用户看的相对文件名。先用 `se benchmark preview` 核对用户将看到的内容。没有唯一答案时给交付要求，不伪造参考稿。在自己电脑上出题的顺序见「[用户审过再存成评测集](#在自己电脑上出题用户审过再存成评测集)」。
 - 可客观验证的题用 `scored`。从用户实际使用的文件、最终状态或回复中提取结果，按真实错误的影响设计检查，写出具体对象和原因。批量题保留整组约束，同时按稳定编号列出每件交付物。用过去的好坏答卷回放，确认关键缺陷不会被大量格式分遮住。
 - 需要读者选择的题用 `evaluation_mode = "arena"`。Harbor 在执行 `tests/test.sh` 前收集作品。小说题让智能体写入 `/app/正文.md`，在 `task.toml` 的首个表头之前声明 `artifacts = [{ source = "/app/正文.md", destination = "正文.md" }]`，在 `[metadata]` 写 `deliverables = ["正文.md"]`。判分脚本核对篇幅并记录异常。用 `se eval artifacts` 确认有正文且可读，只有 manifest 或判分记录不算收到作品。无需数值奖励或参考解。不要用篇幅、人名命中或重复占位稿决定胜负。比较同题匿名成品，投票前不揭晓来源。缺稿、环境失败和未投票分开处理。
 - 同一发布版本用一种模式。已有评分题也能对可用的真实作品追加偏好比较。复用历史答卷只能验证判分和展示，无法证明新提示词或模型已改善。以下奖励文件和分数规则只适用于评分题。
@@ -159,17 +159,27 @@ AutoBench 只负责云端出题与四关质检，不直接发版；所有正式�
 2. 需要精确手工修改文件时，先用 `se benchmark author pull <job> -o /tmp/edit-<job> --json` 导出干净目录，直接在本地改好并通过 `se benchmark check` 验题，再由 `se benchmark push /tmp/edit-<job> --name <评测集名> --version <新版本号> [--default] --json` 发版。
 3. 查 `se benchmark author tasks <job> --json`，核对 `checks` 里的状态。写好、校验通过、发版成功分开报告。空跑应得零分；有参考解时得分须大于 0（`0 < score < 0.2` 会给带豁免说明的 warning，开放发现/主观审美题可免高分参考解或省略 `solve.sh`）。失败的题可继续通过 `author send` 让 AutoBench 返工或导出后本地精修。
 
-## 把正在写的题放在侧边栏
+## 在自己电脑上出题：用户审过再存成评测集
 
-这里展示出题人写的题稿。用户要看模型的两份真实回答时，转到[评测技能](../superevolve-eval/SKILL.md)的「比较同题的两份回答」。
+从出题到进化都用同一个名字，默认是目录名，例如 `webnovel`。表、评测集和评测不另起名字。
 
-在用户自己电脑上写题或改题时，让用户在对话旁边看着题目成形。第一道题的 `task.toml` 写出来就运行 `se benchmark preview <评测集目录> --json`，不等全部写完；`se benchmark init` 的返回也带同一页。改本机已有的题目时，先打开再改。
+**先判断这道题怎么看出做得好，两类题的顺序不同，一套题里可以都有：**
 
-1. 返回里有 `open`：这段对话里第一次拿到这个目录的 `open`，先打开再接着做，不用问。`open.tool` 有名字就用 `open.arguments` 原样调用它；是 null 就用当前应用的内置浏览器打开 `open.arguments.url`，Antigravity 应用交给 `browser_subagent`。
-2. 等页面读到原稿，再在原目录保留题号和相对文件名修改内容。页面自动刷新，展开变更项可看题面、参考答案和评分标准的前后差异。首次打开时只读到当前内容，刷新页面后不能靠它找回旧稿。不要为演示改写用户现有的题目。
-3. 打不开时给一次「查看题目」链接，用 `open` 里的地址。返回里没有 `open`（网站对话、终端）就照常在对话里说。
+| | 读了才知道（网文、起名、分析） | 跑了才知道（性能优化、修代码、数据计算） |
+| --- | --- | --- |
+| 先写 | 题目、材料、期望答案，**不写 `tests/`** | 题目、材料、`scoring_criteria`：测什么、怎样算过、每档多少分 |
+| 用户审 | 期望答案，在表里点好、一般或坏 | 评分标准，同意后才写 `tests/test.sh` |
+| 评分 | 从用户标好的答案生成标准，由模型逐条打分 | 运行 `tests/test.sh`，写真实测出的数值 |
+| 参考实现 | 就是期望答案 | 可以没有。有也只证明题能做、脚本能跑，不当满分的上限 |
 
-页面按这几处取内容，写全了用户才看得懂：`[metadata]` 的 `title`、`scoring_criteria`（写明每项几分，合计 100）、`instruction.md`、`environment/` 里的材料、`solution/solve.sh` 用 `cat > 文件 <<'END'` 写出的参考答案、`tests/` 里的 `.md` 评分细则。改了参考答案，`solve.sh` 和判分用的那份要一起改。返回的 `missing` 列出还没写的部分。
+性能题的脚本先验结果正确，再测速度：同一环境重复测几次取中位数，和题目给的基线比，结果不对就是 0 分。
+
+1. **打开表。** 每道题写好 `task.toml`（`title`、`language`）、`instruction.md` 和材料。读了才知道的题，再在 `solution/solve.sh` 写期望答案：要文件时用 `cat > /app/文件名 <<'END'`，要回复时写 `/app/se-response.json`，格式是 `{"response":"原文","tools":[]}`。运行 `se benchmark preview <目录> --json`，它把题目和答案存成表。改过文件就再运行一次，没改动的答案保留评价。返回的 `missing` 列出还没写的部分，读了才知道的题这时缺评分标准是正常的。
+2. **请用户审。** 返回里有 `open` 就先打开：`open.tool` 有名字就用 `open.arguments` 原样调用它；是 null 就用当前应用的内置浏览器打开 `open.arguments.url`，Antigravity 应用交给 `browser_subagent`。打不开时给一次「查看题目」链接。没有 `open` 就在对话里逐题给用户看。不替用户标好坏，用户明确说了才用 `se benchmark review 名字 行号 --rate good --json`。
+3. **生成标准。** 用户审完，运行 `se benchmark criteria 名字 --json`，只给标好的答案生成，会扣积分。
+4. **存成评测集。** 运行 `se benchmark push 名字 --version 0.1.0 --json`。只收标好且有标准的题，以及自带 `tests/test.sh` 的题。`left_out` 是没收的题和原因，如实告诉用户。
+   - 存好后自动在后台试跑，不用等，会用少量积分：自带脚本的题全部跑，模型打分的题共用一套脚本，抽 2 道。用返回的 `check_id` 运行 `se benchmark check sandbox --check-id ID --json` 看结果，没通过就告诉用户是哪一题，改好再存新版本。
+   - 只写名字是存表里的题；写成 `./名字` 或其他路径，是原样上传那个目录，不看用户审没审过。已有脚本的成套题目才用后一种。
 
 ## 现场生成题目并上传平台（小火花 / 本地 Agent 直出路径）
 

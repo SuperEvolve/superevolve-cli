@@ -16,6 +16,8 @@ from typing import Any
 from superevolve_sdk import ApiConnectionError, ApiError, Client, models
 
 from .. import text
+from ..comparison import directory as comparisons
+from ..comparison_draft import keep, name_of
 from ..context import Context, chunks, pack
 from ..draft import read_draft
 from ..errors import FAILED, invalid_input, unanswered, usage, while_waiting
@@ -24,7 +26,7 @@ from ..output import Result, Table, plain_table
 from ..side_panel import open_draft
 from ..static_check import BenchmarkStaticReport, check_benchmark_static
 from ..templates import ENVIRONMENT_FILE, descriptions, task_files
-from .benchmark_policy import ensure_publishable, language_flag
+from .benchmark_policy import DATASET_NAME, ensure_publishable, language_flag
 from .delegate import delivery
 from .runs import watch
 
@@ -108,9 +110,10 @@ def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentP
         "a prepared environment, such as python-312@v1, written to environment/se-environment.json; se environments lists them"))
     init.set_defaults(handler=init_command)
 
-    preview = subcommands.add_parser("preview", parents=[common], help=_("read a benchmark being written on this computer: each task's question, reference answer and grading"), description=_(
-        "Reads the tasks in the directory and runs nothing. For an agent on your own computer it comes with `open`: the page that shows them "
-        "beside the conversation and follows every change to the files. Nothing is uploaded."))
+    preview = subcommands.add_parser("preview", parents=[common], help=_("open a benchmark being written on this computer as a table, to rate its expected answers"), description=_(
+        "Saves the questions and expected answers in the directory as the table of a task, and runs nothing. The answers are rated there, or with se benchmark review; "
+        "se benchmark criteria then writes the criteria, and se benchmark push NAME makes a benchmark of what was confirmed. Run it again after changing the files: ratings stay with the answers they were given to."))
+    preview.add_argument("--name", help=_("the name of the task: its table, its benchmark and its runs all go by it; defaults to the directory's name"))
     preview.add_argument("directory", help=_("a task directory (with task.toml), or a benchmark directory with one subdirectory per task"))
     preview.set_defaults(handler=preview_command)
 
@@ -570,7 +573,18 @@ async def preview_command(context: Context, args: argparse.Namespace) -> Result:
             info["delivery"] = task["delivery"]
     result = Result(data={"directory": str(directory), "title": draft["title"], "tasks": tasks}, brief=str(len(tasks)), lines=[draft["title"]], table=Table(
         headers=[_("Task"), _("Title"), _("Not written yet")], rows=[[task["id"], task["title"], _(", ").join(lacking[name] for name in task["missing"]) or "—"] for task in tasks]))
-    open_draft(context, result, directory)
+    if any("prompt" in task["missing"] for task in tasks):  # Still being written: shown as it is, and saved once every task asks something.
+        open_draft(context, result, directory)
+        return result
+    root = comparisons(context.home)
+    name = args.name or name_of(root, directory)
+    if not DATASET_NAME.match(name):
+        raise invalid_input(_("{name} cannot be a benchmark name: use 2 to 63 lowercase letters, digits and hyphens, and choose another with --name").format(name=name))
+    from .table import table as open_table
+    keep(root, directory, name)
+    saved = await open_table(context, argparse.Namespace(source=[], task=name, title=None, labels=None, skill=None, change=None, scope=None, questions=False, redraft=False))
+    result.data.update({key: value for key, value in saved.data.items() if key not in result.data})
+    result.lines += saved.lines
     return result
 
 

@@ -31,12 +31,13 @@ SuperEvolve 的闭环是：出题 → 评测 → 进化 → 验收。`train` 上
 
 | 做什么 | 命令 |
 | --- | --- |
-| 出题时先看任务和标准答案 | `se benchmark preview 评测集目录 --json` |
+| 把写好的题存成表，请用户审答案 | `se benchmark preview 评测集目录 --json` |
 | 评测跑完，一步带入题面、产物、标准答案、评分标准和得分 | `se eval table RUN --json`，两次对比写两个编号 |
 | 打开已有的表 | `se eval table 任务ID --json`，不写任务就打开最近一张 |
 | 用别处的结果建表，或给表里补内容 | `se eval table FILE --task 任务ID --json`，是新表还是补内容由文件里的字段决定 |
 | 看一行，或替用户标好坏 | `se benchmark review 任务ID 行号 --json` |
 | 标准答案确认后，生成评分标准 | `se benchmark criteria 任务ID --json` |
+| 把确认过的题存成可以反复运行的评测集 | `se benchmark push 任务ID --version 0.1.0 --json` |
 | 按标准评分 | `se eval score 任务ID --json` |
 
 **按技能查历史。** 两批原答用 `se eval table BEFORE AFTER --title TITLE --skill NAME --change CHANGE --json`，直接打开同题对比。两侧各是一个 JSON 文件或目录，每份含 `question`、`reply` 和 `complete`，按文件名和题面配对。已有三列文件也可带 `--skill NAME --change CHANGE`。只关联证据能确认的技能，可重复指定。改动说明写清对照条件与实际改变，提示词预览和实际调用分开。查已有历史用 `se eval table --skill NAME --json`，不重跑。

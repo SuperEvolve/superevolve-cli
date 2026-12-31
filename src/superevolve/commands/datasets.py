@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import re
 import shutil
 import tarfile
 import tempfile
@@ -22,6 +21,8 @@ from superevolve_sdk import (
 )
 
 from .. import text
+from ..comparison import directory as comparisons
+from ..comparison_benchmark import has_table
 from ..context import Context, packed, write_whole
 from ..errors import (
     FAILED,
@@ -36,7 +37,12 @@ from ..errors import (
 )
 from ..i18n import _, ngettext
 from ..output import Result, Table
-from .benchmark_policy import ensure_publishable, purpose_flag, select_split
+from .benchmark_policy import (
+    DATASET_NAME,
+    ensure_publishable,
+    purpose_flag,
+    select_split,
+)
 from .check import Checked, advice, await_check, package_tasks, run_check
 from .dataset_git import (
     benchmark_dir,
@@ -47,8 +53,6 @@ from .dataset_git import (
 )
 from .reuse import preview
 
-# BeginDatasetUploadRequest.name in the contract.
-DATASET_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{1,62}$")
 # What a pulled directory carries (getDatasetDownload in the contract): the workspace, dataset and
 # version it came from. A push of it goes to that workspace unless --workspace names another, and the
 # service checks all three (workspace_mismatch, dataset_conflict); it registers the directory only
@@ -60,7 +64,7 @@ BASE_FILE = Path(".superevolve") / "dataset.json"
 def register(actions: argparse._SubParsersAction, common: argparse.ArgumentParser) -> None:
     """se benchmark push, pull, import, sync and rm."""
     push = actions.add_parser("push", parents=[common], help=_("upload a benchmark directory as a new version (run it again to resume); a pulled directory registers only while the version it came from is still the latest, and changed tasks are checked in the cloud first"))
-    push.add_argument("directory", help=_("the benchmark directory: one subdirectory per task, optionally with splits.json"))
+    push.add_argument("directory", metavar="NAME|DIR", help=_("the name of a table, whose confirmed questions become the benchmark; or a benchmark directory: one subdirectory per task, optionally with splits.json"))
     push.add_argument("--dry-run", action="store_true", help=_("compare task IDs and splits in this workspace without uploading"))
     push.add_argument("--name", help=_("the benchmark's name; defaults to the directory's name (lowercase letters, digits, hyphens), or for a pulled directory the benchmark it came from"))
     push.add_argument("--description", help=_("a one-line description"))
@@ -206,6 +210,11 @@ def _write_base(directory: Path, name: str, version: int, workspace_id: str) -> 
 
 
 async def push_command(context: Context, args: argparse.Namespace) -> Result:
+    if has_table(comparisons(context.home), args.directory):  # A bare name is the table; a path, even ./name, is the directory.
+        if args.name:
+            raise invalid_input(_("A table is pushed under its own name, without --name"))
+        from .table_push import push_table
+        return await push_table(context, args)
     directory = context.path(args.directory)
     ensure_publishable(directory)
     if not directory.is_dir():
