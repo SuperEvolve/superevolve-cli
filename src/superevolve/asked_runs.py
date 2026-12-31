@@ -122,7 +122,7 @@ class AskedRuns:
                     await asyncio.wait_for(asyncio.shield(reading), ALIVE_SECONDS)
                     break
             code = await child.wait()
-            await self._say(asked["id"], "done" if code == 0 else "failed", (said[-1] if said else "") if code == 0 else "\n".join(said[-5:]) or f"exit {code}")
+            await self._say(asked["id"], "done" if code == 0 else "failed", "" if code == 0 else "\n".join(said[-5:]) or f"exit {code}")
         except asyncio.CancelledError:
             _end(child)
             await child.wait()

@@ -70,7 +70,7 @@ def test_the_oldest_is_run_and_what_it_says_is_passed_on(tmp_path, monkeypatch):
     monkeypatch.setattr(asked_runs, "ALIVE_SECONDS", 0.2)
     service = Service({**ASKED, "id": "lrun_2"}, ASKED)
     said = computer(service, tmp_path, "import sys, time; print('1/1', sys.argv[3], file=sys.stderr, flush=True); time.sleep(1)")
-    assert service.started == ["lrun_1"] and {"state": "running", "note": "1/1 work"} in said and said[-1] == {"state": "done", "note": "1/1 work"}
+    assert service.started == ["lrun_1"] and {"state": "running", "note": "1/1 work"} in said and said[-1] == {"state": "done"}
 
 
 def test_a_failure_says_why_and_a_stop_ends_the_agent(tmp_path):

@@ -5,6 +5,22 @@ rename or remove commands, flags, error codes, exit codes and `--json` fields; e
 listed under **Breaking** with its old and new form. A patch release (0.3.0 → 0.3.1) only fixes and
 adds, and never breaks a command line that worked.
 
+## 0.6.1
+
+### Added
+
+- In a conversation on superevolve.ai, `se eval run TABLE --harness codex|claude --model-source own` is answered by
+  the person's own connected computer, with their account there. They allow each computer once, in the conversation;
+  `se agent disconnect` takes it back. New error codes: `permission_needed`, `permission_refused`, `computer_offline`,
+  `skill_not_there`, `computer_run_failed`. Other harnesses still return `own_computer`.
+- `workspace_problem` says why a table could not be kept in the workspace, beside `workspace_reached: false`.
+
+### Fixed
+
+- A table made in a conversation on superevolve.ai is kept in the workspace, and its link opens there: it was a
+  page of the machine in the cloud, which nobody could open.
+- A benchmark being written is no longer reported as lacking who answered it.
+
 ## 0.6.0
 
 ### Added
