@@ -326,7 +326,8 @@ def _table_of(root: Path, run: models.EvalRun) -> str | None:
 
 def runs_in(column: str) -> list[str]:
     """The evaluations a column has its answers from: a split at a time, one agent answers the whole table in several."""
-    return column.split(":") if all(one.startswith("evr_") for one in column.split(":")) else []
+    ids = column.split(":")
+    return ids if all(re.fullmatch(r"evr_\w+", one) for one in ids) else []
 
 
 async def _with_splits(client: Client, source: dict[str, Any], run: models.EvalRun, trials: dict[str, models.EvalTrial]) -> list[tuple[models.EvalRun, dict[str, models.EvalTrial]]]:
