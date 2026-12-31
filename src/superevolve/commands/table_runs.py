@@ -1,4 +1,5 @@
-"""se eval table RUN: the table of one or two evaluations, filled with all the platform keeps of them."""
+"""se eval table RUN: the table of one or two evaluations, filled with all the platform keeps of them. What a task asks,
+its answer, what is judged and what a run left are read by the evaluation service, row by row, as the site shows them."""
 
 from __future__ import annotations
 
@@ -18,23 +19,10 @@ from superevolve_sdk import ApiError, Client, download_dataset, models
 from .. import side_panel
 from ..comparison import BLANK, directory, identity, save, snapshot
 from ..comparison_check import look, settle, to_check
-from ..comparison_evals import (
-    about_task,
-    delivered,
-    hand_over,
-    heading,
-    judged,
-    points,
-    said,
-    said_in,
-    solved,
-    wanted,
-)
 from ..comparison_outputs import attach_files, count, derive
 from ..comparison_store import bring_together
 from ..comparison_tasks import link_task, validate_task
 from ..context import Context
-from ..draft import _text
 from ..errors import REFUSED, CliError, invalid_input
 from ..i18n import _
 from ..make_names import driver_name, model_name
@@ -43,51 +31,19 @@ from .datasets import _unpack
 from .files import read_file, trials_of
 
 AT_ONCE = 8
+ROWS = 10  # As many rows as are asked for at once; the service takes twenty.
+FILES = 10  # As many files as a cell takes: a run may leave its whole working directory.
+FILE_BYTES = 64 << 20
+JUDGED_BYTES = 1 << 20
+TELLING = re.compile(r"(?:steps/[^/]+/)?(?:agent/trajectory\.json|verifier/.+\.(?:json|txt))")
 
 
-class Reader:
-    """Reads the files of trials, a few at a time, into a directory of its own."""
-
-    def __init__(self, client: Client, into: Path) -> None:
-        self.client, self.into, self.room = client, into, asyncio.Semaphore(AT_ONCE)
-
-    async def file(self, run: str, trial: str, path: str) -> bytes:
-        async with self.room:
-            return await read_file(self.client, run, trial, path)
-
-    async def trial(self, run: str, trial: models.EvalTrial, *, texts: bool = True) -> dict[str, Any]:
-        found: dict[str, Any] = {"texts": {}, "files": [], "left_out": 0}
-        if not trial.artifacts_readable:
-            return found
-        try:
-            async with self.room:
-                listing = await self.client.get("/v1/eval-runs/{run_id}/trials/{trial_id}/artifacts", path={"run_id": run, "trial_id": trial.trial_id},
-                                                model=models.ListEvalTrialArtifactsResponse200)
-        except ApiError as error:
-            if error.code not in ("trial_not_found", "artifacts_not_ready"):
-                raise
-            return found
-        listed = [(item.path, item.size) for item in listing.files]
-        chosen, found["left_out"] = delivered(listed)
-        read = wanted(listed) if texts else []
-        bodies = await asyncio.gather(*(self.file(run, trial.trial_id, path) for path in [*read, *(path for path, _name in chosen)]))
-        found["texts"] = {path: body.decode("utf-8", errors="replace") for path, body in zip(read, bodies, strict=False)}
-        for (_path, name), body in zip(chosen, bodies[len(read):], strict=True):
-            place = self.into / hashlib.sha256(body).hexdigest()
-            place.write_bytes(body)
-            found["files"].append({"path": str(place), "name": name})
-        return found
-
-
-def best(trials: list[models.EvalTrial]) -> dict[str, models.EvalTrial]:
-    """The trial shown of each task, as the page of a run picks it: the highest scored, else the last."""
-    shown: dict[str, tuple[float, models.EvalTrial]] = {}
-    for trial in trials:
-        score = points(rewards_of(trial))
-        rank = -1.0 if score is None else score
-        if trial.task not in shown or rank >= shown[trial.task][0]:
-            shown[trial.task] = (rank, trial)
-    return {task: trial for task, (_rank, trial) in shown.items()}
+def points(rewards: Any) -> float | None:
+    """The reward as 0 to 100; None for one that counts something else, which is not a share of the marks."""
+    if not isinstance(rewards, dict) or not rewards:
+        return None
+    value = rewards["reward"] if "reward" in rewards else next(iter(rewards.values())) if len(rewards) == 1 else None
+    return round(value * 100, 2) if isinstance(value, (int, float)) and 0 <= value <= 1 else None
 
 
 def rewards_of(trial: models.EvalTrial) -> dict[str, Any] | None:
@@ -117,35 +73,79 @@ async def packages(client: Client, run: models.EvalRun, into: Path) -> dict[str,
     return {path.parent.name: path.parent for path in (into / "tasks").glob("*/task.toml")}
 
 
-async def solutions(client: Client, run: models.EvalRun, cases: list[str]) -> dict[str, tuple[str, models.EvalTrial]]:
-    """The run of the reference solution of each task: one started on this version, or the one that checked the task."""
-    found: dict[str, tuple[str, models.EvalTrial]] = {}
+class Reader:
+    """Reads what the table shows, a few things at a time, and keeps its files in a directory of its own."""
 
-    async def look(run_id: str) -> None:
-        try:
-            trials = best(await trials_of(client, run_id))
-        except ApiError:
-            return  # Without it the solution's own files are looked at.
-        for case in cases:
-            if case not in found and case in trials and points(rewards_of(trials[case])):
-                found[case] = (run_id, trials[case])
+    def __init__(self, client: Client, runs: list[models.EvalRun], seen: Seen) -> None:
+        self.client, self.runs, self.seen, self.room, self.opening = client, runs, seen, asyncio.Semaphore(AT_ONCE), asyncio.Lock()
 
-    listed = await client.get("/v1/eval-runs", query={"limit": 100}, model=models.ListEvalRunsResponse200)
-    for one in listed.eval_runs:
-        if len(found) < len(cases) and one.type_ == "oracle" and one.settled and (one.benchmark, one.version) == (run.benchmark, run.version):
-            await look(one.eval_run_id)
-    if len(found) == len(cases):
-        return found
-    try:
-        matrix = await client.get("/v1/benchmarks/{name}/versions/{version}/checks", path={"name": run.benchmark, "version": str(run.version)}, model=models.BenchmarkCheckMatrix)
-        checks = {task.checks.sandbox.check_id for task in matrix.tasks if task.task_id in cases and task.task_id not in found}
-        for check_id in sorted(one for one in checks if isinstance(one, str)):
-            check = await client.get("/v1/checks/{check_id}", path={"check_id": check_id}, model=models.Check)
-            if isinstance(check.oracle_run_id, str):
-                await look(check.oracle_run_id)
-    except ApiError:
-        pass
-    return found
+    async def tasks(self) -> dict[str, Path]:
+        """The packages of the tasks, for what is in no row: read once, and only when something asks for them."""
+        async with self.opening:
+            if self.seen.tasks is None:
+                self.seen.tasks = await packages(self.client, self.runs[0], self.seen.into)
+        return self.seen.tasks
+
+    async def rows(self, cases: list[str]) -> dict[str, dict[str, Any]]:
+        """Each row as the service reads it. A run set against another comes second, and stands on the right."""
+        first, last = self.runs[0].eval_run_id, self.runs[-1].eval_run_id
+
+        async def some(part: list[str]) -> list[dict[str, Any]]:
+            async with self.room:
+                answer = await self.client.get("/v1/eval-runs/{run_id}/rows", path={"run_id": last}, query={"tasks": ",".join(part), **({"against": first} if first != last else {})})
+            return answer["rows"]
+        return {row["task_id"]: row for part in await asyncio.gather(*(some(cases[at:at + ROWS]) for at in range(0, len(cases), ROWS))) for row in part}
+
+    async def file(self, one: dict[str, Any], of: dict[str, Any], case: str) -> dict[str, str] | None:
+        """A file of a row where the table takes it from: its words when they are all there, else what is kept of it."""
+        if one["text"] is not None and not one["cut"]:
+            body = one["text"].encode()
+        elif of["trial_id"] is not None:
+            async with self.room:
+                body = await read_file(self.client, of["eval_run_id"], of["trial_id"], one["path"])
+        elif (task := (await self.tasks()).get(case)) is not None and (task / one["path"]).is_file():
+            return {"path": str(task / one["path"]), "name": one["name"]}
+        else:
+            return None
+        place = self.seen.into / hashlib.sha256(body).hexdigest()
+        place.write_bytes(body)
+        return {"path": str(place), "name": one["name"]}
+
+    async def files(self, of: dict[str, Any], case: str) -> tuple[list[dict[str, str]], int]:
+        """The files of an answer, what shows most first, and how many were left out."""
+        chosen = [one for one in of["files"] if one["size"] <= FILE_BYTES][:FILES]
+        found = [one for one in await asyncio.gather(*(self.file(one, of, case) for one in chosen)) if one]
+        return found, of["files_total"] - len(found)
+
+    async def judge(self, run: str, trial: str) -> dict[str, bytes]:
+        """What tells how a trial went, as it was written, for whoever reads a verdict the service does not."""
+        if trial not in self.seen.judges:
+            async with self.room:
+                listing = await self.client.get("/v1/eval-runs/{run_id}/trials/{trial_id}/artifacts", path={"run_id": run, "trial_id": trial}, model=models.ListEvalTrialArtifactsResponse200)
+            paths = [one.path for one in listing.files if TELLING.fullmatch(one.path) and ".." not in one.path.split("/") and (one.size <= JUDGED_BYTES or one.path.endswith("agent/trajectory.json"))]
+
+            async def body(path: str) -> bytes:
+                async with self.room:
+                    return await read_file(self.client, run, trial, path)
+            self.seen.judges[trial] = dict(zip(paths, await asyncio.gather(*map(body, paths)), strict=True))
+        return self.seen.judges[trial]
+
+
+def hand_over(task: Path | None, judges: dict[str, dict[str, bytes]], into: Path) -> list[str]:
+    """All there is on how a task is judged, as it was written, for whoever reads what is not understood: the judge, the
+    benchmark's own solution, and what the judge wrote of each run. The names of the folders filled."""
+    for part in ("tests", "solution", "steps"):
+        for path in sorted((task / part).rglob("*")) if task else ():
+            if path.is_file() and not path.is_symlink() and path.stat().st_size <= FILE_BYTES:
+                place = into / part / path.relative_to(task / part)
+                place.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+                shutil.copyfile(path, place)
+    for side, written in judges.items():
+        for name, body in written.items():
+            place = into / side / name
+            place.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            place.write_bytes(body)
+    return sorted(path.name for path in into.iterdir()) if into.is_dir() else []
 
 
 def make(run: models.EvalRun) -> dict[str, str]:
@@ -174,17 +174,23 @@ def about(run: models.EvalRun) -> str:
     return _(", ").join(parts)
 
 
-def cell(trial: models.EvalTrial | None, left: dict[str, Any], reply: str, scores: list[dict] | None) -> dict[str, Any]:
+def cell(trial: models.EvalTrial | None, files: list[dict[str, str]], of: dict[str, Any]) -> dict[str, Any]:
     if trial is None:
         return {"files": []}
-    rewards, error = rewards_of(trial), trial.error_type if isinstance(trial.error_type, str) else None
+    rewards, error, reply = rewards_of(trial), trial.error_type if isinstance(trial.error_type, str) else None, of["reply"]
     score = points(rewards)
     note = _("The score the evaluation gave")
     if error:
         note = _("The run timed out") if "Timeout" in error else _("The run failed: {error}").format(error=error)
     elif score is None:
         note = _("The judge gave {reward}, which is not a share of the marks").format(reward=json.dumps(rewards)) if rewards else _("The evaluation gave no score")
-    return {**({"files": left["files"]} if left["files"] or not reply else {}), "reply": reply, "note": note, **({} if score is None else {"score": score, **({"scores": scores} if scores else {})})}
+    scores = [{"score": one["score"], "reason": one["reason"].strip() or reason_of(one["score"])} for one in of["scores"] or []]
+    return {**({"files": files} if files or not reply else {}), "reply": reply, "note": note, **({} if score is None else {"score": score, **({"scores": scores} if scores else {})})}
+
+
+def reason_of(score: float | None) -> str:
+    """What is said of an item whose judge gave no reason."""
+    return _("The judge left nothing on this one") if score is None else {100: _("Passed"), 0: _("Not passed")}.get(score, _("Partly met"))
 
 
 @dataclass
@@ -207,7 +213,8 @@ class Seen:
 
     into: Path
     tasks: dict[str, Path] | None = None
-    trials: dict[str, dict[str, Any]] = field(default_factory=dict)
+    rows: dict[tuple[str, ...], dict[str, Any]] = field(default_factory=dict)
+    judges: dict[str, dict[str, bytes]] = field(default_factory=dict)
 
 
 async def fill(client: Client, root: Path, ids: list[str], seen: Seen, task: str | None = None, title: str | None = None,
@@ -218,63 +225,47 @@ async def fill(client: Client, root: Path, ids: list[str], seen: Seen, task: str
     runs = list(await asyncio.gather(*(readable(client, one) for one in ids)))
     if len({(run.benchmark, run.version) for run in runs}) != 1:
         raise invalid_input(_("The two runs are not of the same version of a benchmark"))
-    tried = [best([one for one in trials if over(run, one)]) for run, trials in zip(runs, await asyncio.gather(*(trials_of(client, one) for one in ids)), strict=True)]
-    cases = sorted(set().union(*tried, *(run.task_ids for run in runs if isinstance(run.task_ids, list))))
+    ended = all(run.settled for run in runs)
+    tried = [{one.trial_id: one for one in trials if over(run, one)} for run, trials in zip(runs, await asyncio.gather(*(trials_of(client, one) for one in ids)), strict=True)]
+    cases = sorted({one.task for trials in tried for one in trials.values()}.union(*(run.task_ids for run in runs if isinstance(run.task_ids, list))))
     if not cases:
         raise invalid_input(_("The runs have no trials"))
     progress(_("Reading what {count} tasks left").format(count=len(cases)))
-    if seen.tasks is None:
-        seen.tasks = await packages(client, runs[0], into)
-    tasks, right = seen.tasks, await solutions(client, runs[0], cases)
-    reader = Reader(client, into)
+    reader = Reader(client, runs, seen)
+    # A row is read again when one more of its trials is over, or while what one left is still on its way.
+    marks = {case: (case, *(one.trial_id for trials in tried for one in trials.values() if one.task == case)) for case in cases}
+    found = await reader.rows([case for case in cases if marks[case] not in seen.rows])
+    for case, one in found.items():
+        if ended or all(side["trial_id"] in trials and (side["reply"] or side["files"]) for side, trials in zip(one["runs"], tried, strict=True)):
+            seen.rows[marks[case]] = one
+    shown = {case: found.get(case) or seen.rows[marks[case]] for case in cases}
 
-    async def once(run: str, trial: models.EvalTrial, texts: bool = True) -> dict[str, Any]:
-        key = f"{run}/{trial.trial_id}{'' if texts else '/files'}"
-        if key not in seen.trials:
-            found = await reader.trial(run, trial, texts=texts)
-            if not found["texts"] and not found["files"] and not all(one.settled for one in runs):
-                return found  # Its files may still be on their way.
-            seen.trials[key] = found
-        return seen.trials[key]
-
-    left = [dict(zip(trials, await asyncio.gather(*(once(one, trial) for trial in trials.values())), strict=True)) for one, trials in zip(ids, tried, strict=True)]
-    answers = dict(zip(right, await asyncio.gather(*(once(one, trial, texts=False) for one, trial in right.values())), strict=True))
-    words = {"passed": _("Passed"), "failed": _("Not passed"), "partly": _("Partly met"), "missing": _("The judge left nothing on this one"), "negated": _("Must not be so: {item}")}
-    rows, given = [], []
-    nothing: dict[str, Any] = {"texts": {}, "files": [], "left_out": 0}
-    for number, case in enumerate(cases, 1):
-        told, sides = about_task(tasks.get(case)), [one.get(case, nothing) for one in left]
-        spoken = [said(one["texts"]) for one in sides]
-        asked = told.get("task") or next((prompt for prompt, _reply in spoken if prompt), "")
-        criteria, scores = judged(tasks.get(case), [(one["texts"], points(rewards_of(trials[case])) if case in trials else None)
-                                                    for one, trials in zip(sides, tried, strict=True)], words)
+    async def filled(number: int, case: str) -> tuple[dict[str, Any], int]:
+        one, more = shown[case], 0
         row: dict[str, Any] = {"case": case}
-        if asked:
-            (into / f"{number}.task.md").write_text(asked, encoding="utf-8")
+        if one["asked"]:
+            (into / f"{number}.task.md").write_text(one["asked"], encoding="utf-8")
             row["task"] = str(into / f"{number}.task.md")
-        if asked and (name := told.get("title") or heading(asked)):
-            row["name"] = name
-        if "type" in told:
-            row["type"] = told["type"]
-        if criteria:
-            row["criteria"] = criteria
-        standard = answers.get(case, nothing)["files"]
-        for at, one in enumerate(solved(tasks.get(case)) if not standard else ()):
-            place_at = Path(one.get("file") or into / f"{number}.{at}.answer")
-            if "text" in one:
-                place_at.write_text(one["text"], encoding="utf-8")
-            standard = [*standard, {"path": str(place_at), "name": one["path"]}]
-        words_of = said_in(standard[0]["name"], text) if len(standard) == 1 and (text := _text(Path(standard[0]["path"]))) is not None else None
-        if standard and words_of != "":
-            row["standard"] = {"files": [], "reply": words_of} if words_of else {"files": standard}
-        for side, trials, one, (_prompt, reply), marks in zip(("before", "after"), tried, sides, spoken, scores, strict=False):
-            row[side] = cell(trials.get(case), one, reply, marks)
-        if len(ids) == 1:
-            row["after"] = {"files": []}
+            row |= {"name": one["title"]} if one["title"] else {}
+        row |= {"type": one["type"]} if one["type"] else {}
+        if one["criteria"]:
+            row["criteria"] = [_("Must not be so: {item}").format(item=item["text"]) if item["negated"] else item["text"] for item in one["criteria"]]
+        if standard := one["standard"]:
+            files, _more = await reader.files(standard, case)
+            reply = standard["reply"] or (_("What to hand in (no single answer is the right one)") + "\n\n" + standard["requirement"] if standard["requirement"] else "")
+            if files or reply:
+                row["standard"] = {"files": files, "reply": reply} if reply else {"files": files}
+        for side, trials, of in zip(("before", "after"), tried, one["runs"], strict=False):
+            trial = trials.get(of["trial_id"])
+            files, left_out = await reader.files(of, case) if trial else ([], 0)
+            row[side], more = cell(trial, files, of), more + left_out
+        return row | ({"after": {"files": []}} if len(ids) == 1 else {}), more
+
+    given, left_out = [], {}
+    for case, (row, more) in zip(cases, await asyncio.gather(*(filled(number, case) for number, case in enumerate(cases, 1))), strict=True):
         given.append(row)
-        first = next((line.strip("# ").strip() for line in told.get("task", "").splitlines() if line.strip("# ").strip()), case)
-        rows.append({"original": told.get("title") or first, **({"group": told["type"]} if "type" in told else {}),
-                     "before": BLANK, "after": BLANK})
+        left_out |= {case: more} if more else {}
+    rows = [{"original": one["title"] or one["opening"] or case, **({"group": one["type"]} if one["type"] else {}), "before": BLANK, "after": BLANK} for case, one in shown.items()]
     # A run is known by its tasks too: the same one beside another run may show fewer or more of them.
     mark = hashlib.sha256(json.dumps(["kept beside", cases]).encode()).hexdigest()[:8]
     columns = [{"id": f"{run.eval_run_id}-{mark}", "name": name, "about": about(run), **({"make": made} if (made := make(run)) else {})} for run, name in zip(runs, labels or names(runs), strict=True)]
@@ -289,15 +280,19 @@ async def fill(client: Client, root: Path, ids: list[str], seen: Seen, task: str
     attach_files(root, view, {"rows": derive(root, view, given), "runs": columns}, into)
     kept = root / "judges" / view
     shutil.rmtree(kept, ignore_errors=True)
-    unread = {}
-    for case, missing in look(root, view)[0].items():
+
+    async def judges(case: str) -> dict[str, dict[str, bytes]]:
+        return {side: await reader.judge(of["eval_run_id"], of["trial_id"]) for side, trials, of in zip(("before", "after"), tried, shown[case]["runs"], strict=False)
+                if of["trial_id"] in trials and trials[of["trial_id"]].artifacts_readable}
+
+    unread, lacking = {}, look(root, view)[0]
+    for (case, missing), written in zip(lacking.items(), await asyncio.gather(*map(judges, lacking)), strict=True):
         place_of = kept / str(cases.index(case) + 1)
-        there = hand_over(tasks.get(case), {side: one.get(case, nothing)["texts"] for side, one in zip(("before", "after"), left, strict=False)}, place_of)
+        there = hand_over((await reader.tasks()).get(case), written, place_of)
         # A standard answer may be nowhere to be found; what is judged always is somewhere.
         if there:
             unread[case] = {"lacks": missing, "folder": str(place_of), "has": there}
-    extra = {case: more for case in cases if (more := sum(one.get(case, nothing)["left_out"] for one in left))}
-    return Filled(page, view, task, total, all(run.settled for run in runs), bool(tasks), extra, unread)
+    return Filled(page, view, task, total, ended, any(one["standard"] is not None for one in shown.values()), left_out, unread)
 
 
 async def fill_table(context: Context, ids: list[str], task: str | None, title: str | None, labels: list[str] | None, place: dict[str, str]) -> Result:

@@ -2002,6 +2002,10 @@ msgstr "变更说明"
 msgid "What each task handed in, its scores, criteria and standard answers in one table: se eval table {run}"
 msgstr "每道题的产物、得分、评分标准和标准答案都在一张表里：se eval table {run}"
 
+#: commands/table_runs.py
+msgid "What to hand in (no single answer is the right one)"
+msgstr "交付要求（无唯一参考答案）"
+
 #: commands/datasets.py
 #, python-brace-format
 msgid "When you are done, push it back: se benchmark push {directory} --version <version>. It registers only while version {version} is still the latest; if someone pushed a newer version meanwhile, it does not (dataset_conflict)"
