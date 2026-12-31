@@ -324,18 +324,44 @@ def _table_of(root: Path, run: models.EvalRun) -> str | None:
     return None
 
 
+def runs_in(column: str) -> list[str]:
+    """The evaluations a column has its answers from: a split at a time, one agent answers the whole table in several."""
+    return column.split(":") if all(one.startswith("evr_") for one in column.split(":")) else []
+
+
+async def _with_splits(client: Client, source: dict[str, Any], run: models.EvalRun, trials: dict[str, models.EvalTrial]) -> list[tuple[models.EvalRun, dict[str, models.EvalTrial]]]:
+    """The run, and those of the column shown now when the same agent answered other questions of the same version in them."""
+    def by(one: models.EvalRun) -> tuple[object, ...]:
+        return one.benchmark, one.version, one.agent, one.harness, one.model, one.model_source
+
+    found, taken = [(run, trials)], {one.task for one in trials.values()}
+    for run_id in runs_in(source["runs"][1]["id"]) if len(source.get("runs") or []) > 1 else []:
+        if run_id == run.eval_run_id:
+            continue
+        other = await readable(client, run_id)
+        ended = {one.trial_id: one for one in await trials_of(client, run_id) if over(other, one)}
+        if by(other) != by(run) or taken & {one.task for one in ended.values()}:
+            return [(run, trials)]
+        found.append((other, ended))
+        taken |= {one.task for one in ended.values()}
+    return sorted(found, key=lambda one: one[0].eval_run_id)
+
+
 async def add_column(context: Context, client: Client, root: Path, task: str, run: models.EvalRun, scratch: Path) -> tuple[str, str, int] | None:
     """The answers and scores of a run beside what the table expects. None when the questions are not the table's."""
     saved = task_views(versions(root), task)
     source = next((one for one in saved if one["id"] == (workflow(root, task, saved) or {}).get("source")), saved[0])
     trials = {one.trial_id: one for one in await trials_of(client, run.eval_run_id) if over(run, one)}
-    cases = sorted({one.task for one in trials.values()})
-    if not cases:
+    if not trials:
         return None
-    reader = Reader(client, [run], Seen(scratch))
-    rows, given, cells = await reader.rows(cases), [], []
+    parts = await _with_splits(client, source, run, trials)
+    rows, given, cells = {}, [], []
+    for part, ended in parts:
+        reader = Reader(client, [part], Seen(scratch))
+        rows |= {case: (row, reader) for case, row in (await reader.rows(sorted({one.task for one in ended.values()}))).items()}
+    trials, cases = {key: one for _part, ended in parts for key, one in ended.items()}, sorted(rows)
     for case in cases:
-        one = rows[case]
+        one, reader = rows[case]
         trial = trials.get(one["runs"][0]["trial_id"])
         files, _more = await reader.files(one["runs"][0], case) if trial else ([], 0)
         shown = cell(trial, files, one["runs"][0])
@@ -348,7 +374,7 @@ async def add_column(context: Context, client: Client, root: Path, task: str, ru
     made = {"prompt": _("Default components"), "model": _("None"), **make(run, sent(root, run.harness))}
     # A reply is said with its files, which are put in below.
     try:
-        page, total, beside = answered(root, task, saved, {"run": {"id": run.eval_run_id, **made}, "answers": [{**one, "reply": one["reply"] or BLANK} for one in given]})
+        page, total, beside = answered(root, task, saved, {"run": {"id": ":".join(part.eval_run_id for part, _ended in parts), **made}, "answers": [{**one, "reply": one["reply"] or BLANK} for one in given]})
     except CliError:
         return None
     save(root, page, task=task)
