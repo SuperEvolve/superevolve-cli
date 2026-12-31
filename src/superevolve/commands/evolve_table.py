@@ -64,7 +64,7 @@ async def fill_versions(context: Context, scenario: str, place: dict[str, str]) 
                 # No table asks these questions: the versions make one of their own, each beside the first.
                 seen = Seen(Path(scratch))
                 for pair in [[ids[0], one] for one in ids[1:]] or [ids]:
-                    done = await fill(client, root, pair, seen, None, None, None, context.out.progress)
+                    done = await fill(client, root, pair, seen, None, None, None, context.out.progress, judged=False)
                     task, added = done.task, (done.page, done.view, done.rows)
     return _shown(context, root, task, ids, added, place)
 

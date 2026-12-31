@@ -237,7 +237,7 @@ class Seen:
 
 
 async def fill(client: Client, root: Path, ids: list[str], seen: Seen, task: str | None = None, title: str | None = None,
-               labels: list[str] | None = None, progress: Callable[[str], None] = lambda _line: None) -> Filled:
+               labels: list[str] | None = None, progress: Callable[[str], None] = lambda _line: None, judged: bool = True) -> Filled:
     """Puts what the runs left so far in their table. The table is known by its questions and runs, so it is the same one
     from the first trial to the last: replies are kept beside it with the files."""
     into = seen.into
@@ -304,7 +304,7 @@ async def fill(client: Client, root: Path, ids: list[str], seen: Seen, task: str
         return {side: await reader.judge(of["eval_run_id"], of["trial_id"]) for side, trials, of in zip(("before", "after"), tried, shown[case]["runs"], strict=False)
                 if of["trial_id"] in trials and trials[of["trial_id"]].artifacts_readable}
 
-    unread, lacking = {}, look(root, view)[0]
+    unread, lacking = {}, look(root, view)[0] if judged else {}  # What judged them comes with the whole package, which may be large.
     for (case, missing), written in zip(lacking.items(), await asyncio.gather(*map(judges, lacking)), strict=True):
         place_of = kept / str(cases.index(case) + 1)
         there = hand_over((await reader.tasks()).get(case), written, place_of)
