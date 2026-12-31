@@ -5,6 +5,31 @@ rename or remove commands, flags, error codes, exit codes and `--json` fields; e
 listed under **Breaking** with its old and new form. A patch release (0.3.0 → 0.3.1) only fixes and
 adds, and never breaks a command line that worked.
 
+## Unreleased
+
+### Added
+
+- Signed in, `se eval table --task` keeps the table in your workspace: its pages, questions, what each run left
+  and its plans. Another computer opens the same table, and the side panel on superevolve.ai shows its title,
+  task names, types, expected answers and component packs, and the same ratings. Only what changed is sent; a
+  part changed on two computers is put together field by field. The bytes of the files a run left stay on the
+  computer they are on. Signed out, everything stays local, as before.
+- A rating is kept by the reply and sent alone, whatever the size of its table: the console and every computer
+  see it, and of two ratings of one reply the later stands. The page takes what changed elsewhere when it opens.
+
+### Breaking
+
+- A table of a task is sent to your workspace when you are signed in. Before, only one with a rated cell was.
+
+- One table per task, whatever fills it: `se eval table` takes one or two evaluation runs, a saved task, a
+  JSON file or two sets of answers, and takes the place of `se compare`. What a file adds to a saved table
+  is told by its own keys, so `--runs`, `--files` and `--workflow` are gone.
+- `se benchmark review`, `se benchmark criteria` and `se eval score` go over a row, have the criteria
+  written and have the answers scored, in place of `se compare --row`, `--rubrics` and `--scores`.
+
+- Pairs of local works read without their names (`se compare --benchmark`). What was saved stays on disk and
+  is no longer listed.
+
 ## 0.5.1
 
 ### Added

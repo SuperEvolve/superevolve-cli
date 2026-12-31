@@ -1,6 +1,7 @@
 """A benchmark being written: what its page is told, and which directory it may read."""
 
 import json
+import shutil
 import threading
 from pathlib import Path
 
@@ -50,18 +51,26 @@ def test_a_half_written_task_and_links_out_of_it_do_no_harm(tmp_path):
     assert draft["tasks"][0]["prompt"] == "" and "SECRET" not in json.dumps(draft)
 
 
-def test_a_page_reads_the_directory_of_its_link_only(tmp_path):
-    write_task(tmp_path / "bench", "t1", "")
-    server = panel.Panel({"secret": "s3cret", "console": "https://site.test", "eval": "https://eval.test", "key": "k"}, httpx.MockTransport(lambda _request: httpx.Response(200)))
+def test_what_is_written_shows_in_the_table_of_every_stage(tmp_path):
+    bench = tmp_path / "bench"
+    write_task(bench, "t1", "cat > /app/out.csv <<'END'\na,b\n1,2\nEND\n")
+    server = panel.Panel({"secret": "s3cret", "draft": str(bench)})
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    mine = {"dir": str(tmp_path / "bench"), "sign": panel.signed("s3cret", str(tmp_path / "bench"))}
     with httpx.Client(base_url=f"http://{server.host}", trust_env=False) as client:
-        assert client.get(panel.DRAFT, params=mine).status_code == 403  # nobody without the link's secret
+        assert client.get("/api/comparison/history").status_code == 403  # Nobody without the link's secret.
         client.get(panel.PAGE, params={"key": "s3cret"})
-        assert client.get(panel.DRAFT, params=mine).json()["tasks"][0]["id"] == "t1"
-        assert client.get(panel.DRAFT, params={**mine, "dir": str(tmp_path)}).status_code == client.get(panel.DRAFT, params={"dir": mine["dir"]}).status_code == 403
-        gone = str(tmp_path / "gone")
-        assert client.get(panel.DRAFT, params={"dir": gone, "sign": panel.signed("s3cret", gone)}).status_code == 404
+        listed = client.get("/api/comparison/history").json()
+        assert listed["selected"] == "draft" and listed["filling"] is True and listed["versions"][0]["count"] == 1
+        row = client.get("/api/comparison", params={"id": "draft"}).json()["rows"][0]
+        assert "task" in row and "name" in row  # The column shows the name; the task opens under it.
+        assert row["before_output"] == row["after_output"] == {"files": []}
+        file = row["standard_output"]["files"][0]
+        assert file["name"].endswith("out.csv") and client.get(file["url"]).text == "a,b\n1,2\n"
+        assert client.get("/api/comparison/files/draft/1/standard/solve.sh").status_code == client.get("/api/comparison/files/draft/2/standard/x").status_code == 404
+        write_task(bench, "t2", "")
+        assert client.get("/api/comparison/history").json()["versions"][0]["count"] == 2
+        shutil.rmtree(bench)
+        assert client.get("/api/comparison/history").json()["problem"] == "draft_gone"
     server.shutdown()
     server.server_close()
 

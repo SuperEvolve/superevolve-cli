@@ -3,14 +3,17 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from pathlib import Path
 
 import httpx
 
-from ..comparison_answers import Answers, mark, replace, send_tables, sync
+from ..comparison import read, versions
+from ..comparison_answers import Answers, mark, replace, sync
+from ..comparison_outputs import with_outputs
 from ..comparison_ratings import told
-from ..comparison_sync import fetch
-from ..comparison_tasks import validate_task
+from ..comparison_store import bring_together, send_opinions
+from ..comparison_tasks import task_views, validate_task
 from ..errors import CliError, invalid_input
 from ..i18n import _
 from ..output import Result
@@ -25,9 +28,22 @@ def cell(answers: Answers, row: int) -> dict:
     shown, source = answers.shown()[key], (answers.plan or {})["source"]
     history = [{k: one[k] for k in ("id", "text", "description", "tags", "rating", "reason") if k in one} for one in shown["history"]]
     actual = next((one["id"] for one in shown["history"] if {"id": source, "row": row, "side": "after"} in one["cells"]), None)
-    names = (answers.plan or {}).get("tasks")
-    return {"row": row, "task": names[row - 1] if names else answers.originals[key], "original": answers.originals[key], "standard": shown["current"], "actual": actual,
+    names, kinds = (answers.plan or {}).get("tasks"), (answers.plan or {}).get("answers")
+    return {"row": row, "task": names[row - 1] if names else answers.originals[key], "original": answers.originals[key], "kind": kinds[row - 1] if kinds else "standard", "standard": shown["current"], "actual": actual,
             **({"state": shown["state"]} if "state" in shown else {}), "if_bad": shown["if_bad"], "history": history}
+
+
+def filled(root: Path, task: str, row: int) -> dict:
+    """A row as it is shown, of a table nobody rates the standard answers of: to see that all that was put in is there."""
+    views = task_views(versions(root), task)
+    page = read(root, views[0]["id"]) if views else None
+    if not page:
+        raise invalid_input(_("No saved comparisons for this task"))
+    data = json.loads(page)
+    rows = with_outputs(root, views[0]["id"], data)
+    if not 1 <= row <= len(rows):
+        raise invalid_input(_("Rows of this table are 1 to {count}").format(count=len(rows)))
+    return {"row": row, "view_id": views[0]["id"], "columns": data["columns"], **({"case": data["case_ids"][row - 1]} if data.get("case_ids") else {}), **rows[row - 1]}
 
 
 def _lines(found: dict) -> list[str]:
@@ -50,10 +66,15 @@ async def edit(root: Path, task: str, place: dict[str, str], row: int, side: str
     reached = None
     with httpx.Client() as client:
         if place:
-            reached = await asyncio.to_thread(fetch, root, task, place) and await asyncio.to_thread(sync, root, task, place, client)
+            reached = await asyncio.to_thread(bring_together, root, task, place) is not False and await asyncio.to_thread(sync, root, task, place, client)
         answers = Answers(root, task)
+        if not answers.plan and side == "standard" and rating is None and use is None and not regenerate:
+            shown = filled(root, task, row)
+            result = Result(data={"task_id": task, **shown}, brief=shown["original"])
+            result.lines = [shown["original"], *(f"{at}. {one}" for at, one in enumerate(shown.get("criteria", []), 1))]
+            return result
         if not answers.plan:
-            raise invalid_input(_("This task has no table with a standard column. Save one with se compare --task ID --workflow FILE."))
+            raise invalid_input(_("This task has no table with a standard column. Save one with se eval table FILE --task ID."))
         if not 1 <= row <= len(answers.keys):
             raise invalid_input(_("Rows of this table are 1 to {count}").format(count=len(answers.keys)))
         key, found = answers.keys[row - 1], cell(answers, row)
@@ -76,10 +97,9 @@ async def edit(root: Path, task: str, place: dict[str, str], row: int, side: str
         if acts:
             value = "bad" if regenerate else None if rating == "none" else rating
             kept = next(one.get("reason") for one in found["history"] if one["id"] == target)
-            mark(root, task, key, target, place, value=value, reason=reason if reason is not None else kept if value == "bad" else None, choose=use is not None)
+            mark(root, task, key, target, value=value, reason=reason if reason is not None else kept if value == "bad" else None, choose=use is not None)
             if place:
-                reached = await asyncio.to_thread(sync, root, task, place, client)
-                await asyncio.to_thread(send_tables, root, task, key, str(target), place, client)
+                reached = await asyncio.to_thread(send_opinions, root, task, place, client)
         if regenerate:
             done, code = await asyncio.to_thread(replace, root, task, key, place, client)
             if not done:

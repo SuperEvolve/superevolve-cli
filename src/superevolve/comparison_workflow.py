@@ -2,14 +2,17 @@
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
 
+from .comparison_record import change, record
 from .comparison_tasks import validate_task
 from .comparison_titles import single_title
 from .errors import CliError, invalid_input
 from .i18n import _
 
 ROLES = ("answer", "current")
+KINDS = ("standard", "expected")
 MAKE = ("prompt", "model", "harness")
 
 
@@ -43,7 +46,7 @@ def _refs(item, field, available):
 
 def validate(data: dict, views: list[dict]) -> None:
     _require(isinstance(data, dict) and data.keys() <= {
-        "source", "choice", "preferences", "benchmark", "questions", "results", "candidates", "acceptance", "columns", "roles", "tasks", "originals", "goal",
+        "source", "choice", "preferences", "benchmark", "questions", "results", "candidates", "acceptance", "columns", "roles", "tasks", "types", "answers", "tags", "originals", "goal",
     }, "workflow")
     _texts(data, "source")
     if "goal" in data:  # What this table is trying to improve, in one sentence.
@@ -58,10 +61,19 @@ def validate(data: dict, views: list[dict]) -> None:
         _require(isinstance(roles, list) and len(roles) == 2 and all(isinstance(r, str) and r in ROLES for r in roles), "roles")
     by_id = {v["id"]: v for v in views}
     source = by_id.get(data["source"])
-    _require(source and source["scope"] == "main" and not source.get("section"), "source")
+    _require(source and source["scope"] == "main", "source")
     if "tasks" in data:  # What each row asked for, in the source's order.
         tasks = data["tasks"]
         _require(isinstance(tasks, list) and len(tasks) == source["count"] and all(isinstance(t, str) and t.strip() for t in tasks), "tasks")
+    if "types" in data:  # The kind of task each row belongs to: rows of one kind share their prompt.
+        types = data["types"]
+        _require("tasks" in data and isinstance(types, list) and len(types) == source["count"] and all(isinstance(t, str) and t.strip() for t in types), "types")
+        single_title(*types)
+    if "answers" in data:  # standard: one right conclusion. expected: one good answer, others may be as good.
+        kinds = data["answers"]
+        _require("tasks" in data and isinstance(kinds, list) and len(kinds) == source["count"] and all(isinstance(k, str) and k in KINDS for k in kinds), "answers")
+    if "tags" in data:  # False when the questions do not ask for tags: naming a tag is a task of its own.
+        _require(isinstance(data["tags"], bool), "tags")
     if "originals" in data:  # Word for word from a question, so nobody rewrites what was asked.
         originals = data["originals"]
         asked = [q["instruction"] for q in data.get("questions", []) if isinstance(q, dict) and isinstance(q.get("instruction"), str)]
@@ -87,7 +99,8 @@ def validate(data: dict, views: list[dict]) -> None:
         _texts(data, "benchmark")
     for item in questions.values():
         _texts(item, "criteria", "expectation", "delivery", "instruction")
-        _refs(item, "preferences", preferences)
+        if item.get("preferences") != []:  # A question need not come from a preference: its criteria are written by SuperEval.
+            _refs(item, "preferences", preferences)
         _require(item.get("split") in ("train", "dev", "test", "holdout", "unsplit"), "split")
         _require(item.get("mode") in ("scored", "arena"), "mode")
     for item in results.values():
@@ -106,6 +119,9 @@ def validate(data: dict, views: list[dict]) -> None:
             _require("side" in item and isinstance(make, dict) and make and make.keys() <= set(MAKE), "make")
             _texts(make, *make)
             single_title(*make.values())
+        if "pack" in item:  # What was added to the agent for this run, by the names of the view's artifacts. Empty: nothing was.
+            pack = item["pack"]
+            _require("prompt" in item.get("make", {}) and isinstance(pack, list) and all(isinstance(n, str) and n.strip() for n in pack) and len(set(pack)) == len(pack), "pack")
         if "previous" in item:
             _require(item["kind"] == "replay" and "scores" in item, "previous")
         for name in ("scores", "previous"):
@@ -141,25 +157,37 @@ def one_question_a_row(data: dict) -> None:
             raise invalid_input(_("Row {row} must show the whole instruction of its question").format(row=number))
 
 
+def standard_first(data: dict) -> None:
+    """Every question starts from an answer to hold others to. It is a draft until the person calls it good, and can be replaced at any time."""
+    if (data.get("roles") or [None])[0] != "answer":
+        raise invalid_input(_('Put the standard or expected answers in the left column and write "roles": ["answer", "current"]. Any version can be the draft.'))
+
+
 def save_workflow(root: Path, task: str, data: dict, views: list[dict]) -> None:
-    from .comparison import _publish, identity
+    from .comparison import identity, read, with_artifacts
     validate_task(task)
     validate(data, [v for v in views if v.get("task_id") == task])
     one_question_a_row(data)
-    page = json.dumps(data, ensure_ascii=False, sort_keys=True, allow_nan=False)
-    _publish(root / "workflows" / task, identity(page), page)
+    standard_first(data)
+    for item in data.get("results", []):
+        if item.get("pack"):  # A name that leads to nothing would open an empty page.
+            page = read(root, item["view"])
+            _require(page and set(item["pack"]) <= {a["name"] for a in json.loads(with_artifacts(root, page)).get("artifacts", [])}, "pack")
+    key = identity(json.dumps(data, ensure_ascii=False, sort_keys=True, allow_nan=False))
+
+    def put(found: dict) -> None:
+        plans = found.setdefault("plans", [])
+        if all(one["id"] != key for one in plans):
+            plans.append({"id": key, "saved": int(time.time()), "plan": data})
+    change(root, task, put)
 
 
 def workflow(root: Path, task: str, views: list[dict], revision: str | None = None) -> dict | None:
-    from .comparison import read
     validate_task(task)
-    base = root / "workflows" / task
-    if base.is_symlink():
-        return None
-    files = sorted((p for p in base.glob("*.json") if not p.is_symlink()), key=lambda p: p.stat().st_mtime_ns, reverse=True)
-    if not files:
+    plans = record(root, task).get("plans", [])
+    if not plans:
         # A new task has real outputs before anyone has expressed a preference.
-        items = [v for v in views if v.get("task_id") == task and not v.get("section")]
+        items = [v for v in views if v.get("task_id") == task]
         first = next((v for v in items if v["scope"] == "main"), None)
         if not first or revision not in (None, first["id"]):
             return None
@@ -167,13 +195,11 @@ def workflow(root: Path, task: str, views: list[dict], revision: str | None = No
                 "results": [{"id": v["id"], "kind": "business", "view": v["id"],
                              "title": v["columns"][2], "note": v.get("change") or ""}
                             for v in items if v["scope"] == "validation"]}
-    key = revision or files[0].stem
-    page = read(base, key)
-    if not page:
+    found = next((one for one in reversed(plans) if revision in (None, one["id"])), None)
+    if not found:
         return None
     try:
-        data = json.loads(page)
-        validate(data, [v for v in views if v.get("task_id") == task])
+        validate(found["plan"], [v for v in views if v.get("task_id") == task])
     except (CliError, ValueError, TypeError, KeyError):
         return None
-    return {**data, "revision": key, "revisions": [{"id": p.stem, "saved": int(p.stat().st_mtime)} for p in files]}
+    return {**found["plan"], "revision": found["id"], "revisions": [{"id": one["id"], "saved": one["saved"]} for one in reversed(plans)]}

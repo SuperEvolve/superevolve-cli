@@ -7,6 +7,7 @@ from typing import Any
 from urllib.parse import quote, urlencode
 
 from . import install, panel
+from .comparison_sync import remote
 from .context import Context
 from .errors import CliError
 from .i18n import _
@@ -41,16 +42,20 @@ def open_beside(context: Context, result: Result, run: Mapping[str, Any]) -> Non
     """Adds the page of an evaluation that opens beside the conversation with nobody signing in. Only
     for an agent on the person's own computer: in the console's own conversation the result is shown
     already, and a person at a terminal has the link."""
-    if run.get("workspace_id") and _beside(context) and (url := panel.link(context.settings, run["eval_run_id"], run["workspace_id"], context.environ)):
-        result.lines.pop()
-        _open(context, result, url)
+    if not run.get("workspace_id") or run.get("holdout") or not _beside(context):  # Of a held-out split only the total is told.
+        return
+    with contextlib.suppress(CliError):
+        place = {**remote(context.settings, context.environ), "workspace": run["workspace_id"]}
+        if url := panel.comparison_link(context.home, "", context.environ, place=place, runs=[run["eval_run_id"]]):
+            result.lines.pop()
+            _open(context, result, url)
 
 
 def open_draft(context: Context, result: Result, directory: Path) -> None:
     """Adds the page of the benchmark being written in this directory, when an agent on the person's
-    own computer writes it. Signing in is what the page needs, not what the command does."""
+    own computer writes it. It needs no account."""
     with contextlib.suppress(CliError):
-        if _beside(context) and (url := panel.draft_link(context.settings, directory.resolve(), context.environ)):
+        if _beside(context) and (url := panel.comparison_link(context.home, "", context.environ, place=remote(context.settings, context.environ), draft=directory.resolve())):
             _open(context, result, url)
 
 
@@ -118,6 +123,13 @@ def progress_link(context: Context, key: str, run: dict) -> None:
     link_result(context, result)
     for line in result.lines:
         context.out.progress(line)
+
+
+def hand_over(context: Context, result: Result, page: str, *, place: Mapping[str, str] | None = None) -> None:
+    """An agent gets the link of an evaluation's table once nothing is left to put right; a person may look at any."""
+    if result.data.get("ready") is False and context.out.json_mode:
+        return
+    open_comparison(context, result, page, place=place)
 
 
 def open_comparison(context: Context, result: Result, page: str, *, skill: str | None = None, place: Mapping[str, str] | None = None) -> None:

@@ -9,18 +9,29 @@ from .errors import invalid_input
 from .i18n import _
 
 SCOPES = ("main", "validation", "audit")
+TASK = re.compile(r"[a-z0-9][a-z0-9_-]*")
+
+
+def _load(path: Path) -> dict:
+    try:
+        if not path.is_symlink() and path.is_file():
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                return data
+    except (OSError, ValueError):
+        pass
+    return {}
 
 
 def validate_task(task: str) -> None:
-    if not isinstance(task, str) or not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", task):
+    if not isinstance(task, str) or not TASK.fullmatch(task):
         raise invalid_input(_("Use a task ID with lowercase letters, digits, underscores or hyphens"))
 
 
 def task_info(root: Path, key: str) -> dict:
-    from .review_index import _load
     info = _load(root / "task-index" / (key + ".json"))
     task = info.get("task_id")
-    if not isinstance(task, str) or not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", task) or info.get("scope") not in SCOPES:
+    if not isinstance(task, str) or not TASK.fullmatch(task) or info.get("scope") not in SCOPES:
         return {}
     title = _load(root / "tasks" / (task + ".json")).get("title")
     if not isinstance(title, str) or not title.strip():
@@ -55,7 +66,7 @@ def link_task(root: Path, page: str, task: str, title: str, scope: str = "main",
 def task_views(history: list[dict], task: str) -> list[dict]:
     validate_task(task)
     views = [v for v in history if v.get("task_id") == task]
-    return sorted(views, key=lambda v: (SCOPES.index(v["scope"]), v.get("section") in ("check", "failed")))
+    return sorted(views, key=lambda v: (SCOPES.index(v["scope"])))
 
 
 def _verified_runs(root: Path, task: str, scope: str, data: dict, ids: list[str], sources: list) -> tuple[list[dict], list[str]]:
@@ -93,8 +104,7 @@ def _verified_runs(root: Path, task: str, scope: str, data: dict, ids: list[str]
 def case_keys(root: Path, view: dict, rows: list[dict], info: dict) -> list[str]:
     """Use input identity across runs. Never align by position or by output similarity."""
     from .comparison_runs import _digest
-    from .review_index import _load
-    if not view.get("task_id") or view.get("section") or view.get("scope") == "audit":
+    if not view.get("task_id") or view.get("scope") == "audit":
         return []
     if view.get("derived"):
         keys = _load(root / "task-index" / "cases" / (view["id"] + ".json")).get("keys")
@@ -119,5 +129,5 @@ def index_tables(views: list[dict]) -> None:
         if view.get("case_keys"):
             cases.setdefault(view["task_id"], set()).update(view["case_keys"])
     for view in views:
-        if view.get("task_id") in cases and not view.get("section"):
+        if view.get("task_id") in cases:
             view["table_count"] = len(cases[view["task_id"]])

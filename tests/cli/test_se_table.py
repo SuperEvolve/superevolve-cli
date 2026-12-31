@@ -6,6 +6,7 @@ import threading
 
 import httpx
 import pytest
+from table_service import Workspace
 
 from superevolve import cli, panel
 from superevolve.comparison import snapshot
@@ -36,7 +37,7 @@ def test_compare_is_offline_even_with_an_account_and_auto_updates(tmp_path, monk
     if use_file:
         (tmp_path / "input.json").write_text(source)
     out = io.StringIO()
-    code = cli.main(["--json", "compare", "input.json" if use_file else "-"], cwd=tmp_path, home=tmp_path,
+    code = cli.main(["--json", "eval", "table", "input.json" if use_file else "-"], cwd=tmp_path, home=tmp_path,
                     environ={"SE_CLIENT": "codex", "LC_ALL": "en", "SE_KEY": "unused"}, auto_update=True,
                     stdin=io.StringIO("" if use_file else source), stdout=out)
     result = json.loads(out.getvalue())
@@ -76,7 +77,7 @@ def test_local_comparison_separates_untrusted_text_from_the_offline_component():
                 assert not any("https:" in line for line in result.text.splitlines() if "<link " in line)
                 for path in server.assets:
                     assert client.get(path).status_code == 200
-                for path in (panel.DRAFT, panel.API + "/v1/eval-runs", "/console/assets/main.js", "/console/evaluations/123"):
+                for path in ("/api/draft", "/api/eval/v1/eval-runs", "/console/assets/main.js", "/console/evaluations/123"):
                     assert client.get(path).status_code == 404
         finally:
             server.shutdown()
@@ -97,7 +98,7 @@ def test_compare_keeps_distinct_versions_and_can_reopen_without_the_input(tmp_pa
 
     def run(*args, answer=""):
         payload = {"title": "Plan", "rows": [{**ROW, "after": answer}], "guidance": "Find evidence"}
-        return cli.main(["compare", *args, "--json"], home=tmp_path, environ={"LC_ALL": "en"},
+        return cli.main(["eval", "table", *args, "--json"], home=tmp_path, environ={"LC_ALL": "en"},
                         stdout=io.StringIO(), stderr=io.StringIO(), stdin=io.StringIO(json.dumps(payload)))
 
     assert run() != 0
@@ -171,7 +172,7 @@ def test_compare_attaches_only_the_version_artifacts_without_rewriting_history(t
     result = {"name": "命名清单 · 22 项", "content": "| name |"}
 
     def run(**extra):
-        return cli.main(["compare", "-", "--json"], home=tmp_path, environ={"LC_ALL": "en"},
+        return cli.main(["eval", "table", "-", "--json"], home=tmp_path, environ={"LC_ALL": "en"},
                         stdin=io.StringIO(json.dumps({"rows": [ROW], **extra})), stdout=io.StringIO(), stderr=io.StringIO())
 
     assert run() == 0
@@ -238,7 +239,7 @@ def test_pairs_share_the_same_local_skill_history_and_reject_incomplete_answers(
         return "http://127.0.0.1:1234/"
 
     def run(*args):
-        return cli.main(["compare", *args, "--json"], home=tmp_path, cwd=tmp_path, environ={}, stdout=io.StringIO(), stderr=io.StringIO())
+        return cli.main(["eval", "table", *args, "--json"], home=tmp_path, cwd=tmp_path, environ={}, stdout=io.StringIO(), stderr=io.StringIO())
 
     monkeypatch.setattr(panel, "comparison_link", local)
     a = {"question": "q", "reply": "original", "complete": True, "stop_reason": "end_turn"}
@@ -361,7 +362,7 @@ def test_task_keeps_history_scopes_and_opens_results_first(tmp_path, monkeypatch
     monkeypatch.setattr(panel, "comparison_link", lambda home, page, environ, **kw: pages.append(page) or "http://127.0.0.1:1234/console/panel.html")
     def invoke(*args, value=None, success=True):
         out = io.StringIO()
-        status = cli.main(["compare", "--task", "my-task", "--json", *args], cwd=tmp_path, home=tmp_path,
+        status = cli.main(["eval", "table", "--task", "my-task", "--json", *args], cwd=tmp_path, home=tmp_path,
                           environ={"SE_CLIENT": "codex", "LC_ALL": "en"}, stdin=io.StringIO(json.dumps(value)),
                           stdout=out, stderr=io.StringIO())
         assert (status == 0) == success
@@ -451,7 +452,7 @@ def test_a_reply_is_rated_in_the_page_and_read_by_the_same_command(tmp_path, mon
 
     def asked():
         out = io.StringIO()
-        assert cli.main(["compare", "--task", "one", "--json"], home=tmp_path, cwd=tmp_path, environ={"LC_ALL": "en"}, stdout=out) == 0
+        assert cli.main(["eval", "table", "--task", "one", "--json"], home=tmp_path, cwd=tmp_path, environ={"LC_ALL": "en"}, stdout=out) == 0
         return json.loads(out.getvalue())
 
     assert {(i["original"], i["reply"], i["rating"]) for i in asked()["ratings"]} == {(ROW["original"], ROW["before"], "bad"), ("second", ROW["after"], "fair")}
@@ -467,29 +468,19 @@ def test_a_reply_is_rated_in_the_page_and_read_by_the_same_command(tmp_path, mon
     assert read(root, key) == page
 
 
-def test_criteria_context_separates_facts_from_draft_preferences():
+def test_each_row_asks_for_criteria_as_a_whole_question():
     from superevolve.comparison_rubrics import questions
 
     plan = {
-        "tasks": ["same questions", "hold back examples", "other job"],
-        "originals": [["table", "one"], ["table", "two"], ["another"]],
-        "questions": [{"rows": [1, 2]}, {"rows": [3]}],
+        "tasks": ["same questions", "hold back examples"], "originals": [["table", "one"], ["table", "two"]], "choice": "overall left",
+        "questions": [{"rows": [1], "expectation": "a draft"}, {"rows": [2]}],
         "preferences": [{"state": "draft", "criterion": "guess", "rows": [1, 2]},
                         {"state": "confirmed", "criterion": "show the difference", "rows": [1]}],
     }
-    first, second, other = questions(plan, [ROW] * 3, {"1.before": "bad"})
-    assert first["item"] == {"summary": "same questions", "alternatives": ["hold back examples"]}
-    assert first["question"] == "table\n\none"
-    assert first["preferences"] == ["show the difference"]
+    first, second = questions(plan, [ROW] * 2, {"1.before": "bad"})
+    assert first["question"] == "table\n\none" and first["preferences"] == ["show the difference"]
     assert first["answers"][0]["rating"] == "bad" and "rating" not in first["answers"][1]
-    assert "preferences" not in second and "preferences" not in other
-    assert other["item"]["alternatives"] == []
-    assert "item" not in questions({}, [ROW], {})[0]
-    plan.update(columns=["left", "right"], choice="overall left")
-    plan["questions"][0]["expectation"] = "first group"
-    first, _, other = questions(plan, [ROW] * 3, {})
-    assert "first group" in first["item"]["comparison"] and "first group" not in other["item"]["comparison"]
-    assert "overall left" in first["item"]["comparison"] and first["preferences"] == ["show the difference"]
+    assert set(second) == {"question", "answers"}  # Neither another row, a draft nor an overall choice is told.
 
 
 def test_deepseek_criteria_concurrency_explicit_and_default():
@@ -565,8 +556,8 @@ def test_supereval_writes_the_criteria_question_by_question(tmp_path, monkeypatc
     assert run(lambda request: (sent.append(json.loads(request.content)), refused)[1], "m") == ({"done": 0, "writing": 0, "stalled": 3}, "no credits", "insufficient_credits")
     assert [body["model"] for body in sent] == ["m"]  # The rest would be refused alike.
 
-    for more in (["--task", "one"], ["--task", "other"], ["--task", "one", "--skill", "naming"], []):  # Not signed in, no table, or mixed inputs.
-        assert cli.main(["compare", *more, "--rubrics", "--json"], home=tmp_path, cwd=tmp_path, environ={"LC_ALL": "en"},
+    for more in (["one"], ["other"], []):  # Not signed in, or no table.
+        assert cli.main(["benchmark", "criteria", *more, "--json"], home=tmp_path, cwd=tmp_path, environ={"LC_ALL": "en"},
                         stdout=io.StringIO(), stderr=io.StringIO()) != 0
 
     kept[keys[2]] = {"question_id": keys[2], "state": "failed", "model": "m"}
@@ -587,13 +578,17 @@ def test_the_page_has_the_criteria_written(tmp_path, monkeypatch):
     from concurrent.futures import ThreadPoolExecutor
 
     from superevolve.comparison import directory, identity, save, versions
+    from superevolve.comparison_answers import Answers, mark
     from superevolve.comparison_tasks import link_task
     from superevolve.comparison_workflow import save_workflow
     root, seen, gate, begun = directory(tmp_path), [], threading.Event(), threading.Event()
     page, _ = snapshot({"rows": [ROW, {**ROW, "original": "second"}]})
     save(root, page)
     link_task(root, page, "one", "One")
-    save_workflow(root, "one", {"source": identity(page), "goal": "clear names"}, versions(root))
+    save_workflow(root, "one", {"source": identity(page), "roles": ["answer", "current"], "goal": "clear names"}, versions(root))
+    keys = Answers(root, "one").keys
+    for key in keys:
+        assert mark(root, "one", key, Answers(root, "one").first[key], value="good")
 
     async def generate(place, task, questions, **_):
         seen.append((place["key"], task, list(questions)))
@@ -623,7 +618,9 @@ def test_the_page_has_the_criteria_written(tmp_path, monkeypatch):
                     assert first.result().json() == {"done": 1, "writing": 0, "stalled": 1, "code": "insufficient_credits"}
             finally:
                 server.shutdown()
-    assert seen == [("secret", "one", versions(root)[0]["case_keys"])]
+    written, held = seen
+    assert written == ("secret", "one", keys)
+    assert [path.split("/")[:2] for path in held[2]] == [[key, "check"] for key in keys]  # At once against the standard answers.
 
 
 def test_supereval_scores_the_answers_of_one_side(tmp_path, monkeypatch):
@@ -635,7 +632,7 @@ def test_supereval_scores_the_answers_of_one_side(tmp_path, monkeypatch):
     page, _ = snapshot({"rows": [ROW, {**ROW, "original": "second", "after": "another"}]})
     save(root, page)
     link_task(root, page, "one", "One")
-    save_workflow(root, "one", {"source": identity(page), "goal": "clear names"}, versions(root))
+    save_workflow(root, "one", {"source": identity(page), "roles": ["answer", "current"], "goal": "clear names"}, versions(root))
     keys, of = versions(root)[0]["case_keys"], identity(page)
     left, right = answers(root, "one", of, "before"), answers(root, "one", of, "after")
     assert [path.split("/")[0] for path in right] == keys and not set(left) & set(right)
@@ -669,8 +666,8 @@ def test_supereval_scores_the_answers_of_one_side(tmp_path, monkeypatch):
                 assert browser.get(panel.SCORES, params={"task": "one", "side": "history"}).json() == {path.replace("/scores/", "/"): 70 for path in right}
         finally:
             server.shutdown()
-    for more in (["--task", "one"], ["--task", "one", "--skill", "naming"], []):  # Not signed in, or mixed inputs.
-        assert cli.main(["compare", *more, "--scores", "--json"], home=tmp_path, cwd=tmp_path, environ={"LC_ALL": "en"}, stdout=io.StringIO(), stderr=io.StringIO()) != 0
+    for more in (["one"], []):  # Not signed in, or no table named.
+        assert cli.main(["eval", "score", *more, "--json"], home=tmp_path, cwd=tmp_path, environ={"LC_ALL": "en"}, stdout=io.StringIO(), stderr=io.StringIO()) != 0
 
 
 def test_each_question_keeps_its_good_answer_and_has_a_bad_one_replaced(tmp_path, monkeypatch):
@@ -679,12 +676,13 @@ def test_each_question_keeps_its_good_answer_and_has_a_bad_one_replaced(tmp_path
     from superevolve.comparison_ratings import rate, rated
     from superevolve.comparison_scores import answers as scored
     from superevolve.comparison_scores import standing as held
+    from superevolve.comparison_store import bring_together
     from superevolve.comparison_tasks import link_task
     from superevolve.comparison_workflow import save_workflow
     clock = iter(f"2026-01-01T00:00:{n:02d}.000Z" for n in range(60))
     monkeypatch.setattr("superevolve.comparison_ratings.now", lambda: next(clock))
     monkeypatch.setattr("superevolve.comparison_answers.now", lambda: next(clock))
-    root, other, marks, written, asked = directory(tmp_path), directory(tmp_path / "other"), {}, {}, []
+    root, other, tables, written, asked = directory(tmp_path), directory(tmp_path / "other"), Workspace(), {}, []
     first = {"original": "first", "before": "old", "after": "older"}
     second = {"original": "second", "before": "old two", "after": "older two"}
     older, _ = snapshot({"columns": ["q", "V1", "V0"], "rows": [first, second]})
@@ -704,15 +702,13 @@ def test_each_question_keeps_its_good_answer_and_has_a_bad_one_replaced(tmp_path
         return next(a["id"] for a in Answers(root, "one").shown()[key]["history"] if a["text"] == text)
 
     def service(request):
+        if request.url.path.startswith("/v1/tables/"):
+            return tables(request)
         path = request.url.path.removeprefix("/v1/answers").strip("/").split("/")
         if request.method == "GET":
-            return httpx.Response(200, json={"answers": list(written.values()), "marks": list(marks.values())})
+            return httpx.Response(200, json={"answers": list(written.values())})
         body = json.loads(request.content)
-        if path[-1] == "mark":
-            marks[path[1]] = {"question_id": path[0], "answer_id": path[1], **{k: body[k] for k in ("rating", "reason", "chosen", "marked_at") if k in body}}
-            return httpx.Response(204)
-        if path[-1] != "replacement":
-            return httpx.Response(204)
+        assert path[-1] == "replacement"
         asked.append(body)
         if len(asked) == 1:
             return httpx.Response(402, json={"error": {"code": "insufficient_credits", "message": "no"}})
@@ -725,12 +721,12 @@ def test_each_question_keeps_its_good_answer_and_has_a_bad_one_replaced(tmp_path
     assert rate(root, identity(older), 1, "after", "good")  # Good in an older version: the new one does not cover it.
     assert standing() == ["older", "new two"]
     assert rate(root, identity(page), 1, "after", "good") and standing()[0] == "older"  # Both good: it stays.
-    assert mark(root, "one", one, ident(one, "older"), place, value="bad") and standing()[0] == "actual"  # Never back to a bad one.
+    assert mark(root, "one", one, ident(one, "older"), value="bad") and standing()[0] == "actual"  # Never back to a bad one.
     assert rate(root, identity(page), 2, "after", "bad") and standing()[1] == "new two"  # The actual one being bad changes nothing.
     assert [Answers(root, "one").shown()[key]["if_bad"] for key in (one, two)] == ["rewrite", "rewrite"]
-    assert mark(root, "one", two, ident(two, "new two"), place, value="bad", reason=" too long ") and Answers(root, "one").shown()[two]["state"] == "missing"
-    assert mark(root, "one", one, ident(one, "actual"), place, value="fair") and standing()[0] == "actual"  # Only a bad one is replaced.
-    assert mark(root, "one", one, ident(one, "actual"), place, value="good")
+    assert mark(root, "one", two, ident(two, "new two"), value="bad", reason=" too long ") and Answers(root, "one").shown()[two]["state"] == "missing"
+    assert mark(root, "one", one, ident(one, "actual"), value="fair") and standing()[0] == "actual"  # Only a bad one is replaced.
+    assert mark(root, "one", one, ident(one, "actual"), value="good")
     assert {"rating": "bad", "original": "second", "reply": "new two", "reason": "too long"} in rated(root, "one")
     assert replace(root, "one", two, place, client) == (False, "insufficient_credits") and standing()[1] == "new two"
     assert replace(root, "one", two, place, client) == (True, None) and standing()[1] == "written 2"
@@ -740,40 +736,41 @@ def test_each_question_keeps_its_good_answer_and_has_a_bad_one_replaced(tmp_path
     assert [body["answer"]["text"] for body in judged.values()] == ["actual", "written 2"]
     assert all("/check/" in path for path in judged) and held(root, "one") == judged  # The criteria are held to the standard answers,
     assert all("/scores/" in path for path in scored(root, "one", identity(page), "after"))
-    assert mark(root, "one", two, ident(two, "written 2"), place, value="bad")
+    assert mark(root, "one", two, ident(two, "written 2"), value="bad")
     assert list(held(root, "one")) == [next(iter(judged))]  # but not to one the person turned down.
-    assert mark(root, "one", two, ident(two, "written 2"), place, value="good")
+    assert mark(root, "one", two, ident(two, "written 2"), value="good")
     assert {"rating": "good", "original": "second", "reply": "written 2"} in rated(root, "one")
-    assert mark(root, "one", two, ident(two, "new two"), place, choose=True) and standing()[1] == "new two"  # Put back: not bad any more.
-    assert sync(root, "one", place, client) and len(marks) == 4 and not json.loads((root / "answers" / "one.json").read_text())["pending"]
-    assert sync(other, "one", place, client) and standing(other)[1] == "new two"
+    assert mark(root, "one", two, ident(two, "new two"), choose=True) and standing()[1] == "new two"  # Put back: not bad any more.
+    for at in (root, other):
+        assert bring_together(at, "one", place, httpx.MockTransport(service)) and sync(at, "one", place, client)
+    assert standing(other) == standing()
     assert next(a for a in Answers(other, "one").shown()[two]["history"] if a["text"] == "written 2")["rating"] == "good"
-    assert not mark(root, "one", two, "0" * 64, place, value="good") and not mark(root, "one", two, ident(two, "old two"), place, value="great")
-    assert not mark(root, "one", two, ident(two, "old two"), place, value="bad", reason="x" * 501)
+    assert not mark(root, "one", two, "0" * 64, value="good") and not mark(root, "one", two, ident(two, "old two"), value="great")
+    assert not mark(root, "one", two, ident(two, "old two"), value="bad", reason="x" * 501)
     assert Answers(root, "one").shown()[two]["if_bad"] == "good"
     # The same from the command line: nothing is written before --regenerate says so.
-    monkeypatch.setattr("superevolve.commands.compare.signed_in", lambda context: place)
-    monkeypatch.setattr("superevolve.commands.compare_cell.fetch", lambda *_: True)
+    monkeypatch.setattr("superevolve.commands.table.signed_in", lambda context: place)
+    monkeypatch.setattr("superevolve.commands.table_cell.bring_together", lambda *_: True)
     made = httpx.Client
-    monkeypatch.setattr("superevolve.commands.compare_cell.httpx.Client", lambda: made(transport=httpx.MockTransport(service)))
+    monkeypatch.setattr("superevolve.commands.table_cell.httpx.Client", lambda: made(transport=httpx.MockTransport(service)))
 
     def run(*more):
         out, err = io.StringIO(), io.StringIO()
-        code = cli.main(["compare", "--task", "one", *more, "--json"], home=tmp_path, cwd=tmp_path, environ={"LC_ALL": "en"}, stdout=out, stderr=err)
+        code = cli.main(["benchmark", "review", "one", *more, "--json"], home=tmp_path, cwd=tmp_path, environ={"LC_ALL": "en"}, stdout=out, stderr=err)
         return json.loads(out.getvalue()) if code == 0 else err.getvalue() + out.getvalue()
 
-    seen = run("--row", "1")
+    seen = run("1")
     assert seen["task"] == seen["original"] == "first" and seen["standard"] == seen["actual"] == ident(one, "actual") and seen["if_bad"] == "rewrite" and len(asked) == 2
-    assert "--regenerate" in run("--row", "1", "--rate", "bad", "--reason", "vague") and standing()[0] == "actual"
-    seen = run("--row", "1", "--rate", "bad", "--reason", "vague", "--regenerate")
+    assert "--regenerate" in run("1", "--rate", "bad", "--reason", "vague") and standing()[0] == "actual"
+    seen = run("1", "--rate", "bad", "--reason", "vague", "--regenerate")
     assert len(asked) == 3 and asked[2]["rejected"][-1] == {"text": "actual", "reason": "vague"} and standing()[0] == "written 3" and "state" not in seen
-    assert run("--row", "1", "--use", ident(one, "actual")[:8])["standard"] == ident(one, "actual")
-    assert run("--row", "1", "--rate", "good")["history"] and Answers(root, "one").found[one][ident(one, "actual")]["rating"] == "good"
-    assert run("--row", "2", "--side", "actual", "--rate", "none") and Answers(root, "one").found[two][ident(two, "actual two")]["rating"] is None
-    for wrong in (["--row", "3"], ["--rate", "good"], ["--row", "1", "--use", "abc"], ["--row", "1", "--regenerate"], ["--row", "1", "--side", "actual", "--regenerate"], ["--row", "1", "--rate", "good", "--reason", "x"]):
+    assert run("1", "--use", ident(one, "actual")[:8])["standard"] == ident(one, "actual")
+    assert run("1", "--rate", "good")["history"] and Answers(root, "one").found[one][ident(one, "actual")]["rating"] == "good"
+    assert run("2", "--side", "actual", "--rate", "none") and Answers(root, "one").found[two][ident(two, "actual two")]["rating"] is None
+    for wrong in (["3"], ["1", "--use", "abc"], ["1", "--regenerate"], ["1", "--side", "actual", "--regenerate"], ["1", "--rate", "good", "--reason", "x"]):
         before = len(asked)
         assert isinstance(run(*wrong), str) and len(asked) == before, wrong
-    monkeypatch.setattr("superevolve.commands.compare_cell.httpx.Client", made)
+    monkeypatch.setattr("superevolve.commands.table_cell.httpx.Client", made)
     with panel.Panel({"secret": "local", "comparison": page, "archive": str(root), **place}, httpx.MockTransport(service)) as server:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
@@ -789,3 +786,49 @@ def test_each_question_keeps_its_good_answer_and_has_a_bad_one_replaced(tmp_path
                 assert browser.get(panel.ANSWERS, params={"task": "one", "fresh": "1"}).json()[two]["current"] == ident(two, "written 2")
         finally:
             server.shutdown()
+
+
+def test_criteria_wait_for_a_standard_answer_the_person_called_good(tmp_path, monkeypatch):
+    from superevolve.comparison import directory, identity, save, versions
+    from superevolve.comparison_answers import Answers, confirmed, mark
+    from superevolve.comparison_ratings import rate
+    from superevolve.comparison_rubrics import asked
+    from superevolve.comparison_tasks import link_task
+    from superevolve.comparison_workflow import save_workflow
+    clock = iter(f"2026-01-01T00:00:{n:02d}.000Z" for n in range(60))
+    monkeypatch.setattr("superevolve.comparison_ratings.now", lambda: next(clock))
+    monkeypatch.setattr("superevolve.comparison_answers.now", lambda: next(clock))
+    root = directory(tmp_path)
+    page, _ = snapshot({"rows": [{"original": n, "before": "draft " + n, "after": "actual " + n} for n in ("first", "second")]})
+    save(root, page)
+    link_task(root, page, "one", "One")
+    assert confirmed(root, "one", asked(root, "one") or {}) == {}  # No table to hold answers to yet.
+    save_workflow(root, "one", {"source": identity(page), "goal": "clear", "roles": ["answer", "current"]}, versions(root))
+    one, two = Answers(root, "one").keys
+    assert confirmed(root, "one", asked(root, "one")) == {}
+    drafted = Answers(root, "one").first[one]
+    assert mark(root, "one", one, drafted, value="fair") and confirmed(root, "one", asked(root, "one")) == {}
+    assert mark(root, "one", one, drafted, value="good")
+    ready = confirmed(root, "one", asked(root, "one"))
+    assert set(ready) == {one} and ready[one]["answers"] == [{"text": "draft first", "rating": "good"}, {"text": "actual first"}]
+    # The other column's answer, called good, stands in for a bad draft: criteria are written from it alone.
+    assert mark(root, "one", two, Answers(root, "one").first[two], value="bad") and rate(root, identity(page), 2, "after", "good")
+    assert confirmed(root, "one", asked(root, "one"))[two]["answers"] == [{"text": "actual second", "rating": "good"}]
+
+
+def test_a_table_is_told_by_what_is_given_and_the_old_command_names_the_new_one(tmp_path):
+    from superevolve.commands.table import adds_to
+
+    row = {"original": "guide", "before": "a", "after": "b"}
+    assert adds_to({"columns": ["Task", "A", "B"], "rows": [row]}) is None and adds_to({"rows": [row]}) is None and adds_to([row]) is None
+    assert adds_to({"rows": [{"case": "one", "standard": {"reply": "a"}}]}) == adds_to({"runs": [{"id": "a", "name": "A"}]}) == "contents"
+    assert adds_to({"source": "0" * 64, "roles": ["answer", "current"]}) == "workflow"
+
+    def run(*args):
+        out, err = io.StringIO(), io.StringIO()
+        return cli.main(list(args), cwd=tmp_path, home=tmp_path, environ={"LC_ALL": "en"}, stdout=out, stderr=err), err.getvalue()
+    assert all("se eval table" in run("compare", *more)[1] for more in ([], ["x.json"], ["--task", "one"]))
+    assert "No such file, evaluation run or saved task: missing.json" in run("eval", "table", "missing.json")[1]
+    (tmp_path / "fill.json").write_text(json.dumps({"rows": [{"case": "one", "standard": {"reply": "a"}}]}))
+    assert "--task" in run("eval", "table", "fill.json")[1]
+    assert run("eval", "table", "a", "b", "c")[0] == 2

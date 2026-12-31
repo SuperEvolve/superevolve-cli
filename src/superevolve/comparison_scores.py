@@ -30,11 +30,11 @@ def answers(root: Path, task: str, comparison: object, side: object) -> dict[str
     for key, row in zip(view["case_keys"], json.loads(page)["rows"], strict=True):
         if key in questions and row[side].strip():
             answer = kept.get(key) or content(row, str(side))
-            at, summary = answer_id(answer), questions[key].get("item", {}).get("summary")
+            at = answer_id(answer)
             # The criteria are held to the standard answer, unless the person turned it down.
             checked = at in known.get(key, {}) and known[key][at]["rating"] != "bad"
             found[f"{key}/{'check' if checked else 'scores'}/{at}"] = {
-                **{k: questions[key][k] for k in ("question", "goal") if k in questions[key]}, "answer": answer, **({"summary": summary} if checked and summary else {})}
+                **{k: questions[key][k] for k in ("question", "goal") if k in questions[key]}, "answer": answer}
     return found
 
 

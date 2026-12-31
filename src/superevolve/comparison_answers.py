@@ -17,7 +17,7 @@ from typing import Any
 import httpx
 
 from .comparison_ratings import VALUES, _keep, _kept, now, told, write
-from .comparison_sync import account, headers, rated_here, send
+from .comparison_sync import headers
 
 ROUTE = "/v1/answers"
 SECONDS = 150.0  # The service gives the model 120.
@@ -40,14 +40,41 @@ def _path(root: Path, task: str) -> Path:
 
 
 def _state(root: Path, task: str) -> dict:
-    """written: by question and the id replaced. chosen: put back from the history. pending: marks the workspace has not taken."""
+    """written: by question and the id replaced. marks: by "<question>/<answer>", when that one was put back from the history.
+    chosen: by question, the last put back."""
     found: Any = None
     path = _path(root, task)
     if not path.is_symlink():
         with contextlib.suppress(OSError, ValueError):
             found = json.loads(path.read_text(encoding="utf-8"))
     found = found if isinstance(found, dict) else {}
-    return {name: found[name] if isinstance(found.get(name), dict) else {} for name in ("written", "chosen", "pending")}
+    state: dict[str, dict] = {name: found[name] if isinstance(found.get(name), dict) else {} for name in ("written", "marks")}
+    if "marks" not in found:  # Kept by question before the workspace had them with the table.
+        state["marks"] = {f"{key}/{one['answer_id']}": {"chosen": True, "marked_at": one["marked_at"]} for key, one in (found.get("chosen") or {}).items()}
+    state["chosen"] = {}
+    for name, one in sorted(state["marks"].items(), key=lambda item: item[1]["marked_at"]):
+        if one["chosen"]:
+            key, _slash, answer = name.partition("/")
+            state["chosen"][key] = {"answer_id": answer, "marked_at": one["marked_at"]}
+    return state
+
+
+def _save(root: Path, task: str, state: dict) -> None:
+    write(_path(root, task), {name: state[name] for name in ("written", "marks")})
+
+
+def marks(root: Path, task: str) -> dict[str, dict]:
+    """What the workspace keeps of the answers put back."""
+    return _state(root, task)["marks"]
+
+
+def take_marks(root: Path, task: str, given: Mapping[str, dict]) -> None:
+    with _turn:
+        state = _state(root, task)
+        for name, one in given.items():
+            if one["marked_at"] >= state["marks"].get(name, {}).get("marked_at", ""):
+                state["marks"][name] = one
+        _save(root, task, state)
 
 
 def _reply(task: str, original: str, answer: dict) -> dict:
@@ -88,6 +115,11 @@ class Answers:
             for written in replaced.values() if key in self.found else ():
                 if written["state"] == "done":
                     self._add(key, written["answer"], self.originals[key], datetime.fromisoformat(written["updated_at"]).timestamp())
+        for name, one in self.state["marks"].items():  # Before ratings were kept by reply, a mark had the rating of an answer in no table.
+            key, _slash, answer = name.partition("/")
+            held = self.found.get(key, {}).get(answer)
+            if held and "rating" in one and one["marked_at"] > held["rated_at"]:
+                held.update(rating=one["rating"], rated_at=one["marked_at"], reason=one.get("reason"))
 
     def _add(self, key: str, answer: dict, original: str, saved: float) -> dict:
         one = self.found[key].setdefault(answer_id(answer), {"id": answer_id(answer), "answer": answer, "saved": saved, "cells": [], "originals": [], "rating": None, "rated_at": "", "reason": None})
@@ -161,6 +193,21 @@ class Answers:
                 "rejected": [{**one["answer"], **({"reason": one["reason"]} if one["reason"] else {})} for one in [*bad[-9:], self.found[key][replaced]]], "liked": liked[:8]}
 
 
+def confirmed(root: Path, task: str, questions: Mapping[str, dict]) -> dict[str, dict]:
+    """The questions whose standard answer the person called good, each with that answer: criteria are written from it."""
+    answers = Answers(root, task)
+    ready: dict[str, dict] = {}
+    if not answers.plan:  # A table saved before it had to have a standard column.
+        return ready
+    for key, question in questions.items():
+        at = answers.current(key)[0] if key in answers.found else None
+        if at and answers.found[key][at]["rating"] == "good":
+            held = answers.found[key][at]["answer"]
+            others = [one for one in question["answers"] if answer_id({k: v for k, v in one.items() if k != "rating"}) not in (at, answers.first.get(key))]
+            ready[key] = {**question, "answers": [{**held, "rating": "good"}, *others]}
+    return ready
+
+
 def standard(root: Path, task: str, view: str) -> dict[str, dict]:
     """The answers of the standard column of this table; nothing when it is another table or has no such column."""
     answers = Answers(root, task)
@@ -169,7 +216,7 @@ def standard(root: Path, task: str, view: str) -> dict[str, dict]:
     return {key: answers.found[key][at]["answer"] for key in answers.keys if (at := answers.current(key)[0])}
 
 
-def mark(root: Path, task: str, key: object, answer: object, place: Mapping[str, str], *, value: object = None, reason: object = None, choose: bool = False) -> bool:
+def mark(root: Path, task: str, key: object, answer: object, *, value: object = None, reason: object = None, choose: bool = False) -> bool:
     """Rate an answer, or put it back from the history: a bad one put back is no longer bad."""
     with _turn:
         answers = Answers(root, task)
@@ -180,58 +227,30 @@ def mark(root: Path, task: str, key: object, answer: object, place: Mapping[str,
         if choose:
             value, reason = None if one["rating"] == "bad" else one["rating"], None
         # Rating the answer that stands keeps the question on it: only a bad one moves on, and never to an older unrated one.
-        stands = choose or answers.current(key)[0] == answer
-        if stands:
-            answers.state["chosen"][key] = {"answer_id": answer, "marked_at": at}
+        if choose or answers.current(key)[0] == answer:
+            answers.state["marks"][f"{key}/{answer}"] = {"chosen": True, "marked_at": at}
+            _save(root, task, answers.state)
         if not choose or value != one["rating"]:
             for original in one["originals"]:
                 _keep(root, _reply(task, original, one["answer"]), value, at, reason)  # type: ignore[arg-type]
-            for view in {cell["id"] for cell in one["cells"]}:
-                rated_here(root, view, place)
-        if place and (stands or not one["cells"]):  # A rating of an answer in a table goes with the table.
-            chosen = stands or answers.state["chosen"].get(key, {}).get("answer_id") == answer
-            answers.state["pending"][f"{key}/{answer}"] = {"account": account(place), "rating": value, **({"reason": reason.strip()} if value == "bad" and isinstance(reason, str) and reason.strip() else {}), "chosen": chosen, "marked_at": at}
-        write(_path(root, task), answers.state)
         return True
 
 
 def sync(root: Path, task: str, place: Mapping[str, str], client: httpx.Client) -> bool:
-    """Send the marks made here, then take the answers and marks the workspace has. False when it could not be asked."""
+    """Take the answers the workspace has written. False when it could not be asked."""
     if not place:
         return False
-    mine = {name: one for name, one in _state(root, task)["pending"].items() if one["account"] == account(place)}
     try:
-        for name, one in mine.items():
-            body = {"task_id": task, **{k: one[k] for k in ("rating", "reason", "chosen", "marked_at") if k in one}}
-            client.put(f"{place['eval']}{ROUTE}/{name}/mark", headers=headers(place), json=body, timeout=SOON).raise_for_status()
         reply = client.get(place["eval"] + ROUTE, params={"task_id": task}, headers=headers(place), timeout=SOON)
-        given = reply.raise_for_status().json()
+        given = reply.raise_for_status().json()["answers"]
         with _turn:
             state = _state(root, task)
-            state["pending"] = {name: one for name, one in state["pending"].items() if mine.get(name) != one}
-            for one in given["answers"]:
+            for one in given:
                 state["written"].setdefault(one["question_id"], {})[one["replaces"]] = {k: one[k] for k in ("state", "answer", "updated_at") if k in one}
-            for one in given["marks"]:
-                kept = state["chosen"].get(one["question_id"])
-                if one["chosen"] and (not kept or one["marked_at"] > kept["marked_at"]):
-                    state["chosen"][one["question_id"]] = {"answer_id": one["answer_id"], "marked_at": one["marked_at"]}
-            write(_path(root, task), state)
-            answers = Answers(root, task)
-            for one in given["marks"]:
-                found = answers.found.get(one["question_id"], {}).get(one["answer_id"]) if answers.plan else None
-                if found and not found["cells"] and one["marked_at"] > found["rated_at"]:
-                    for original in found["originals"]:
-                        _keep(root, _reply(task, original, found["answer"]), one["rating"], one["marked_at"], one.get("reason"))
+            _save(root, task, state)
     except (httpx.HTTPError, ValueError, KeyError, TypeError):
         return False
     return True
-
-
-def send_tables(root: Path, task: str, key: str, answer: str, place: Mapping[str, str], client: httpx.Client) -> None:
-    answers = Answers(root, task)
-    one = answers.found.get(key, {}).get(answer) if answers.plan else None
-    for view in {cell["id"] for cell in one["cells"]} if one else ():
-        send(root, view, place, client)
 
 
 def replace(root: Path, task: str, key: str, place: Mapping[str, str], client: httpx.Client) -> tuple[bool, str | None]:
@@ -253,7 +272,7 @@ def replace(root: Path, task: str, key: str, place: Mapping[str, str], client: h
                 with _turn:
                     kept = _state(root, task)
                     kept["written"].setdefault(key, {})[at] = {k: given[k] for k in ("state", "answer", "updated_at") if k in given}
-                    write(_path(root, task), kept)
+                    _save(root, task, kept)
                 return given["state"] == "done", None
             code = given["error"].get("code")
         except (httpx.HTTPError, ValueError, KeyError, TypeError):

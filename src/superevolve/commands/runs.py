@@ -89,6 +89,8 @@ def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentP
     cancel.add_argument("run_id")
     cancel.set_defaults(handler=cancel_command)
     files.register(actions, common)
+    from .table import register_table  # It downloads benchmarks, whose commands read this module.
+    register_table(actions, common)
 
 
 def check_judge(catalog: models.ListModelsResponse200, choice: str) -> None:
@@ -259,6 +261,8 @@ def summary(run: models.EvalRun) -> list[str]:
 def ended(run: models.EvalRun, waited: bool) -> Result:
     lines = summary(run)
     lines.append(text.held_out(run) if run.holdout else _("Each task's result: se eval trials {run}").format(run=run.eval_run_id))
+    if run.settled and not run.holdout and run.trials.finished:
+        lines.append(_("What each task handed in, its scores, criteria and standard answers in one table: se eval table {run}").format(run=run.eval_run_id))
     return Result(data={"eval_run": run.to_dict()}, lines=lines, brief=run.eval_run_id, exit_code=FAILED if waited and run.state in ENDED_BADLY else 0)
 
 

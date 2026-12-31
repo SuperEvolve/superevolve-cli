@@ -13,7 +13,13 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from superevolve_sdk import Client, UploadProgress, download_dataset, models, upload_dataset
+from superevolve_sdk import (
+    Client,
+    UploadProgress,
+    download_dataset,
+    models,
+    upload_dataset,
+)
 
 from .. import text
 from ..context import Context, packed, write_whole

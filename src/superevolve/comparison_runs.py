@@ -71,6 +71,13 @@ def summary(data: dict, info: dict) -> dict:
 
 
 def check_reuse(data: dict, history: list[dict]) -> None:
+    if clashes(data, history):
+        raise invalid_input(_("A run ID already refers to different inputs, outputs or rules. A new run needs an ID of its own; to correct or extend a table of the same run, add --redraft."))
+
+
+def clashes(data: dict, history: list[dict]) -> list[dict]:
+    """The saved tables in which a run of this one has other inputs, outputs or rules."""
+    found = []
     runs = {run["id"]: run for run in summary(data, data)["runs"]}
     for view in history:
         if data.get("task_id") or view.get("task_id"):
@@ -81,4 +88,6 @@ def check_reuse(data: dict, history: list[dict]) -> None:
         for previous in view.get("runs", []):
             current = runs.get(previous["id"])
             if current and (current["result"] != previous["result"] or current.get("rule") != previous.get("rule")):
-                raise invalid_input(_("A run ID already refers to different inputs, outputs or rules"))
+                found.append(view)
+                break
+    return found

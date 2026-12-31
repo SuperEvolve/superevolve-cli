@@ -5,18 +5,16 @@ how it is graded. Only the text a person reviews is taken, never the scripts tha
 from __future__ import annotations
 
 import json
-import re
 import tomllib
 from pathlib import Path
 from typing import Any
 
 from .i18n import _
+from .reference_solution import Handed, handed_in
 
 TASKS = 200
 FILES = 40
 TEXT_BYTES = 200_000
-# `cat > /app/reply.md <<'END' … END` in solve.sh: the file the reference solution hands in.
-HANDED_IN = re.compile(r"""^cat\s*(?:>\s*(?P<path>["']?[^\s"'<>]+["']?)\s*<<-?|<<-?)\s*(?P<quote>["']?)(?P<tag>\w+)(?P=quote)(?:\s*>\s*(?P<path2>["']?[^\s"'<>]+["']?))?\s*$\n(?P<text>.*?)^\s*(?P=tag)\s*$""", re.MULTILINE | re.DOTALL)
 PROSE = (".md", ".txt")
 
 
@@ -51,12 +49,17 @@ def _toml(path: Path) -> dict[str, Any]:
         return {}
 
 
+def answers(task: Path) -> list[Handed]:
+    """The files the reference solution of a task hands in."""
+    folder = task / "solution"
+    beside = {one["path"]: one["text"] for one in _files(folder) if one["path"] != "solve.sh"}
+    others = "\n".join(text for name, text in beside.items() if text and name.endswith((".py", ".sh")))
+    return handed_in(_text(folder / "solve.sh") or "", _text(task / "instruction.md") or "", beside, others)
+
+
 def _answer(task: Path) -> list[dict[str, Any]]:
-    """The files the reference solution writes out in full, else the ones that lie beside it."""
-    script = _text(task / "solution" / "solve.sh") or ""
-    written = [{"path": (found["path"] or found["path2"] or "").strip("\"'").rsplit("/", 1)[-1], "size": len(found["text"].encode()), "text": found["text"]}
-               for found in HANDED_IN.finditer(script)]
-    return [one for one in written if one["path"]] or _files(task / "solution", (*PROSE, ".json", ".csv"))
+    return [{"path": one.name, "size": len(one.text.encode()) if one.text is not None else (task / "solution" / (one.beside or "")).stat().st_size, "text": one.text}
+            for one in answers(task)]
 
 
 def _said(text: str | None) -> str:

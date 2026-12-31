@@ -48,7 +48,7 @@ def verify(directory):
         panel, = (root / "bin").rglob("panel.zip")
         if panel.read_bytes() != (source / "src/superevolve/panel.zip").read_bytes():
             raise ValueError("panel bundle mismatch")
-        for args in (("compare",), ("agent", "skills"), ("benchmark", "author", "start"), ("eval", "run"), ("evolve", "accept", "install")):
+        for args in (("eval", "table"), ("agent", "skills"), ("benchmark", "author", "start"), ("eval", "run"), ("evolve", "accept", "install")):
             subprocess.run([exe, *args, "--help"], check=True, stdout=subprocess.DEVNULL)
         subprocess.run([sys.executable, Path(__file__).with_name("test_binary.py"), exe], check=True)
         if sys.platform == "linux":

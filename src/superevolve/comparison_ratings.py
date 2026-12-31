@@ -1,6 +1,7 @@
 """What the person thinks of each reply in a saved comparison. Kept beside the archive, which stays as it was.
 
 A rating belongs to the reply itself, so the same reply shows it in every comparison of its task."""
+import contextlib
 import hashlib
 import json
 import os
@@ -60,10 +61,27 @@ def write(path: Path, value: dict) -> None:
     os.replace(tmp.name, path)
 
 
-def _rows(root: Path, view: str) -> list[dict]:
-    from .comparison import read
+SHOWN = 2_000  # Characters of a long reply that name it, with a digest of all of it: a rating need not carry all of it.
+
+
+def short(text: str) -> str:
+    """The console names a reply the same way (super-evolve/web/src/lib/rated-table.ts), so a rating given there is found here."""
+    return f"{text[:SHOWN]}\u2026 {hashlib.sha256(text.encode()).hexdigest()[:16]}" if len(text) > SHOWN else text
+
+
+def replies(root: Path, view: str) -> list[dict]:
+    """The rows with what each cell holds in words, as ratings know them."""
+    from .comparison import BLANK, read
+    from .comparison_outputs import outputs
     page = read(root, view)
-    return json.loads(page)["rows"] if page else []
+    data = json.loads(page) if page else {"rows": []}
+    left = outputs(root, view, data) if any(BLANK in (row["before"], row["after"]) for row in data["rows"]) else {}
+
+    def own(number: int, row: dict, side: str) -> str:
+        """The reply of a cell. One without words in the table is told from the others by what its run left."""
+        kept = left.get(f"{number}.{side}", {})
+        return row[side] if row[side] != BLANK else short(kept.get("reply") or " ".join(f"{one['name']}:{one['sha256'][:16]}" for one in kept.get("files", [])) or BLANK)
+    return [{**row, **{side: own(number, row, side) for side in ("before", "after")}} for number, row in enumerate(data["rows"], 1)]
 
 
 def ratings(root: Path, view: str) -> dict[str, str]:
@@ -73,24 +91,33 @@ def ratings(root: Path, view: str) -> dict[str, str]:
 
 def timed(root: Path, view: str) -> dict[str, dict]:
     """The same with the time of each, and the ones taken back."""
-    return {f"{number}.{side}": kept for number, row in enumerate(_rows(root, view), 1) for side in ("before", "after")
+    return {f"{number}.{side}": kept for number, row in enumerate(replies(root, view), 1) for side in ("before", "after")
             if (kept := _kept(root, _reply(root, view, row, side)))}
 
 
-def merge(root: Path, task: str, content: dict, given: dict[str, dict]) -> None:
-    """Take ratings made on another computer, where they are later than the ones here."""
-    for cell, one in given.items():
-        number, side = cell.split(".")
-        row = content["rows"][int(number) - 1]
-        reply = {"task_id": task, "original": row["original"], "reply": row[side]["text"],
-                 "description": row[side].get("description"), "tags": row[side].get("tags", [])}
-        if one["rated_at"] > _kept(root, reply).get("rated_at", ""):
-            _keep(root, reply, one["value"], one["rated_at"], one.get("reason"))
+def entries(root: Path, task: str) -> dict[str, dict]:
+    """What the workspace keeps of this task's ratings, by the digest that names each reply. The ones taken back are among them."""
+    found = {}
+    for path in (root / "ratings").glob("*.json"):
+        with contextlib.suppress(OSError, ValueError, KeyError, TypeError):
+            one = json.loads(path.read_text(encoding="utf-8")) if not path.is_symlink() else {}
+            reply = {name: one[name] for name in ("task_id", "original", "reply", "description", "tags")}
+            if reply["task_id"] == task and _key(reply) == path.stem and (kept := _kept(root, reply)) and datetime.fromisoformat(kept["rated_at"]).tzinfo:
+                found[path.stem] = {**{name: reply[name] for name in ("original", "reply", "description", "tags")}, **kept}
+    return found
+
+
+def take(root: Path, task: str, key: str, one: dict) -> None:
+    """Keep a rating made elsewhere, unless the one here is later."""
+    reply = {"task_id": task, **{name: one.get(name) for name in ("original", "reply", "description")}, "tags": one.get("tags") or []}
+    if (_key(reply) == key and one.get("value") in (*VALUES, None) and isinstance(one.get("rated_at"), str)
+            and one["rated_at"] >= _kept(root, reply).get("rated_at", "")):
+        _keep(root, reply, one["value"], one["rated_at"], one.get("reason"))
 
 
 def rate(root: Path, view: str, row: object, side: object, value: object, reason: object = None) -> dict[str, str] | None:
     """Set or clear one cell; None for a cell this comparison does not have."""
-    rows = _rows(root, view)
+    rows = replies(root, view)
     if type(row) is not int or not 1 <= row <= len(rows) or side not in ("before", "after") or value not in (*VALUES, None) or not told(reason):
         return None
     _keep(root, _reply(root, view, rows[row - 1], str(side)), value, now(), reason)  # type: ignore[arg-type]

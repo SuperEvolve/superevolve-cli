@@ -195,17 +195,19 @@ se connect --site https://your-site.example --workspace WORKSPACE_ID
 
 ### 在本地并排查看两版结果
 
-一个插件包包含命令、五个 Skill 和本地面板。全程使用包内的 `bin/se`。两批回答直接用 `se compare BEFORE AFTER --title TITLE --skill NAME --change CHANGE --json`。两侧各是一个 JSON 文件或装着它们的目录，每份写 `{"question": "…", "reply": "…", "complete": true}`。按文件名和完整题面核对，未完成或题面不同会停止。无需另外生成 HTML。
+一个插件包包含命令、五个 Skill 和本地面板。全程使用包内的 `bin/se`。两批回答直接用 `se eval table BEFORE AFTER --title TITLE --skill NAME --change CHANGE --json`。两侧各是一个 JSON 文件或装着它们的目录，每份写 `{"question": "…", "reply": "…", "complete": true}`。按文件名和完整题面核对，未完成或题面不同会停止。无需另外生成 HTML。
 
-已有对比文件也可带 `--skill NAME` 和 `--change CHANGE`。关联多个技能就重复指定 `--skill`。用 `se compare --skill NAME --json` 查看该技能的本机历史。只对有明确来源的记录建立关联，同名任务和回答中提到的技能不自动关联。关联说明保存在原对比旁，不改原答，不代表安装或实际加载。
+平台上跑完的评测用 `se eval table RUN --json` 直接成表，两次对比写两个编号。每道题的题面、产物、标准答案、评分标准和得分都会带入。看一行或标好坏用 `se benchmark review TASK ROW`，生成评分标准用 `se benchmark criteria TASK`，按标准评分用 `se eval score TASK`。
 
-运行 `se compare FILE --json`，或用 `se compare - --json` 从标准输入读取。按返回的 `open` 打开本机侧栏。每行完整显示原文和两版输出。输入示例
+已有对比文件也可带 `--skill NAME` 和 `--change CHANGE`。关联多个技能就重复指定 `--skill`。用 `se eval table --skill NAME --json` 查看该技能的本机历史。只对有明确来源的记录建立关联，同名任务和回答中提到的技能不自动关联。关联说明保存在原对比旁，不改原答，不代表安装或实际加载。
+
+运行 `se eval table FILE --json`，或用 `se eval table - --json` 从标准输入读取。按返回的 `open` 打开本机侧栏。每行完整显示原文和两版输出。输入示例
 
 ```json
 {"title":"命名对比","columns":["原名","改前","改后"],"rows":[{"original":"guide","before":"使用指南","after":"部署指南","group":"文档","context":"工作区 A"}]}
 ```
 
-每行需提供 `original`、`before` 和 `after` 三段文本。可选的 `group` 用于筛选，`context` 显示在原文下方。`title` 和 `columns` 也可省略。命令无需登录，页面和数据均由本机提供，不检查更新、不上报。页面闲置两小时后关闭，版本保存在本机 `~/.config/superevolve/comparisons/`。运行 `se compare --json` 可重新打开。首次用 `se compare FILE --task flame-naming --title 小火花命名 --json`，后续保存沿用 `--task flame-naming`，重新打开用 `se compare --task flame-naming --json`。左右列头选择同题记录。新业务题加 `--scope validation` 保留在评测结果。用 `se compare --task ID --workflow FILE --json` 关联[本机资料](skills/superevolve-eval/SKILL.md)。沿用原始对比，查看评分偏好、评测集、实际结果、进化候选及验收决定。历史能回看合并表，资料不触发云端操作。列头可以切换逐题参考、实际交付或某条记录，未覆盖的题显示「未测试」。同一题沿用 `case_ids` 和原始输入，展示来源写入 `columns`，实测交付状态写入 `context`。历史判分复核加 `--scope audit`，只进历史。未指定标识时沿用旧版按标题分组。重复打开相同内容不会新增版本。可选的顶层字段 `guidance` 用来预填「引导提升」里的改进要求。可以编辑后复制到主对话，不会自动发送。
+每行需提供 `original`、`before` 和 `after` 三段文本。可选的 `group` 用于筛选，`context` 显示在原文下方。`title` 和 `columns` 也可省略。命令无需登录，页面由本机提供。登录后，用 `--task` 保存的表也会存到你的工作区，换一台电脑、或在 superevolve.ai 的侧边栏里，打开的是同一张表；附带文件的内容仍留在本机。页面闲置两小时后关闭，版本保存在本机 `~/.config/superevolve/comparisons/`。运行 `se eval table --json` 可重新打开。首次用 `se eval table FILE --task chapter-titles --title 网文章节标题 --json`，后续保存沿用 `--task chapter-titles`，重新打开用 `se eval table chapter-titles --json`。左右列头选择同题记录。新业务题加 `--scope validation` 保留在评测结果。用 `se eval table FILE --task ID --json` 关联[本机资料](skills/superevolve-eval/SKILL.md)。沿用原始对比，查看评分偏好、评测集、实际结果、进化候选及验收决定。历史能回看合并表，资料不触发云端操作。列头可以切换逐题参考、实际交付或某条记录，未覆盖的题显示「未测试」。同一题沿用 `case_ids` 和原始输入，展示来源写入 `columns`，实测交付状态写入 `context`。历史判分复核加 `--scope audit`，只进历史。未指定标识时沿用旧版按标题分组。重复打开相同内容不会新增版本。可选的顶层字段 `guidance` 用来预填「引导提升」里的改进要求。可以编辑后复制到主对话，不会自动发送。
 
 可选的顶层字段 `artifacts` 是本版产物的数组。每项提供唯一短名称 `name` 和 Markdown 正文 `content`。可在三列对比上方预览、复制或下载。首次补充产物保留原版本，已有产物不可覆盖。
 
@@ -332,13 +334,3 @@ uv build --wheel
 ### 在 Codex 里查看结果
 
 运行 `python3 scripts/build_se_plugin.py /tmp/se` 打包本仓库的 CLI 和全部内置技能（二进制包与插件都包含 `se-cli` 及 `superevolve-benchmark`、`superevolve-starter-benchmark`、`superevolve-eval`、`superevolve-evolve`，wheel 只有命令行）。Linux 二进制以 Debian 12（glibc 2.36）为兼容基线。插件的 `bin/se` 使用 uv 运行包含的 wheel，首次使用需要解析依赖。Codex 中用 `SE_CLIENT=codex` 或由宿主传入 `CODEX_THREAD_ID`。评测和进化返回 `open_in=codex_browser` 和网站详情链接，交给 Codex 的内置浏览器打开。没有浏览器工具时显示可点击链接，命令行本身不会启动桌面浏览器。
-
-
-### 依题包审阅两组本地结果
-
-`se compare LEFT RIGHT --benchmark DIR --json` 复用三列表格。两侧以题号为子目录。题面、材料和运行条件需在比较前核对。可提供每题的 `status.json`，含 `task`、`state`、`error_type`。不得使用留出答卷。此命令只读本机材料，不会执行题包、提交投票或更换默认配置。
-
-- 评分题在 `tests/review.json` 按显示顺序声明 `[{ "id": "B15", "label": "flame-race-se", "expectation": "能按请求标识区分" }]`。每侧 `题号/logs/verifier/reward_detail.json` 提供 `batch` 布尔值及 `items`，每个对象编号对应 `title`、`tags` 字符串数组、`description`、`issues` 字符串数组。缺项保留原行，整组缺陷一并展示。
-- 盲读题在 `task.toml` 的 `[metadata]` 声明 `evaluation_mode = "arena"`、`artifact_type = "markdown"` 或 `"text"`、`deliverables = ["正文.md"]` 和 `review_expectation`。Harbor 在判分前收集文件。可在首个表头之前声明 `artifacts = [{ source = "/app/正文.md", destination = "正文.md" }]`。只读取声明的作品，支持 `题号/logs/artifacts/`、`题号/artifacts/logs/artifacts/` 和 `题号/artifacts/`。每道题随机排序。可比较且内容不同的本地作品按快照在 `comparisons/private-slots/` 保留顺序，0 为左侧输入目录，1 为右侧输入目录。映射不进入页面。正式盲评和榜单使用平台的抽取和投票流程。
-
-同一张表用 `se compare LEFT RIGHT --benchmark DIR --title "都市网文创作" --labels "DeepSeek V4 Pro × DSH" "Kimi K3.1 Pro × DSH"` 指定任务和两条已核实的来源。省略标题时沿用题包标题或目录名。初次打开匿名并排，点「显示来源」按真实记录对齐整列。列头可交换左右、隐藏一列或恢复双栏。「隐藏来源」恢复原始盲读顺序。未交付记录与题包检查保留在历史，不作候选作品。

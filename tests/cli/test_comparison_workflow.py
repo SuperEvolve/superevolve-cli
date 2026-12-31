@@ -5,6 +5,7 @@ import pytest
 
 from superevolve import cli, panel
 from superevolve.comparison import identity, read, save, snapshot, versions
+from superevolve.comparison_record import change
 from superevolve.comparison_tasks import link_task
 from superevolve.comparison_workflow import save_workflow, workflow
 from superevolve.errors import CliError
@@ -15,7 +16,7 @@ def fixture(root):
     save(root, page)
     link_task(root, page, "one", "One")
     key = identity(page)
-    plan = {"source": key, "choice": "overall", "preferences": [
+    plan = {"source": key, "roles": ["answer", "current"], "choice": "overall", "preferences": [
         {"title": "A", "id": "a", "criterion": "check quality", "reason": "purpose", "state": "draft", "rows": [1]}],
         "benchmark": "bench", "questions": [
             {"id": "q", "title": "Q", "mode": "scored", "split": "train", "preferences": ["a"],
@@ -80,9 +81,9 @@ def test_command_keeps_existing_source_and_reports_distinct_counts(tmp_path, mon
     (tmp_path / "plan.json").write_text(json.dumps(plan))
     pages = []
     monkeypatch.setattr(panel, "comparison_link", lambda home, page, environ, **kw: pages.append(page) or "http://127.0.0.1:1234/console/panel.html")
-    for extra in (["--workflow", "plan.json"], []):
+    for extra in (["plan.json"], []):
         out = io.StringIO()
-        assert cli.main(["compare", "--task", "one", "--json", *extra], home=tmp_path,
+        assert cli.main(["eval", "table", *extra, "--task", "one", "--json"], home=tmp_path,
                         cwd=tmp_path, environ={"LC_ALL": "en"}, stdout=out) == 0
         value = json.loads(out.getvalue())
         assert value["view_id"] == identity(page) and pages[-1] == page
@@ -114,7 +115,7 @@ def test_titles_name_one_thing(tmp_path):
     rows = [{"original": "input", "before": "left", "after": "right"}]
     for value in ({"title": "Naming · right?", "rows": rows}, {"columns": ["Task", "Old", "Flame · default"], "rows": rows}):
         (tmp_path / "pair.json").write_text(json.dumps(value))
-        assert cli.main(["compare", "pair.json", "--json"], home=tmp_path, cwd=tmp_path, environ={"LC_ALL": "en"},
+        assert cli.main(["eval", "table", "pair.json", "--json"], home=tmp_path, cwd=tmp_path, environ={"LC_ALL": "en"},
                         stdout=io.StringIO(), stderr=io.StringIO()) != 0
 
 
@@ -126,7 +127,7 @@ def test_a_row_is_one_question(tmp_path):
     whole = base["questions"][0]
 
     def plan(*questions, **more):
-        return {"source": identity(page), "preferences": base["preferences"], "benchmark": "bench",
+        return {"source": identity(page), "roles": ["answer", "current"], "preferences": base["preferences"], "benchmark": "bench",
                 "questions": [{**whole, "id": f"q{i}", **q} for i, q in enumerate(questions)], "tasks": ["a", "b"], **more}
 
     alone = plan({"rows": [1], "instruction": "name\n\na"}, {"rows": [2], "instruction": "name\n\nb"}, originals=[["name", "a"], ["name", "b"]])
@@ -137,7 +138,7 @@ def test_a_row_is_one_question(tmp_path):
             save_workflow(tmp_path, "two", wrong, history)
     # A table saved before the rule still opens.
     old = json.dumps(batch, sort_keys=True)
-    (tmp_path / "workflows" / "two" / (identity(old) + ".json")).write_text(old)
+    change(tmp_path, "two", lambda found: found["plans"].append({"id": identity(old), "saved": 1, "plan": batch}))
     assert workflow(tmp_path, "two", history, identity(old))["questions"][0]["rows"] == [1, 2]
 
 
@@ -149,6 +150,16 @@ def test_every_row_has_its_task(tmp_path):
     for wrong in ([], ["a", "b"], [" "], "name", [1]):
         with pytest.raises(CliError):
             save_workflow(tmp_path, "one", {**plan, "tasks": wrong}, history)
+    save_workflow(tmp_path, "one", {**plan, "tasks": ["set a"], "types": ["naming"]}, history)
+    assert workflow(tmp_path, "one", history)["types"] == ["naming"]
+    for wrong in ([], ["a", "b"], [" "], "naming", ["a · b"]):
+        with pytest.raises(CliError):
+            save_workflow(tmp_path, "one", {**plan, "tasks": ["set a"], "types": wrong}, history)
+    save_workflow(tmp_path, "one", {**plan, "tasks": ["set a"], "answers": ["expected"]}, history)
+    assert workflow(tmp_path, "one", history)["answers"] == ["expected"]
+    for wrong in ("expected", [], ["good"], ["expected", "standard"], [["expected"]]):
+        with pytest.raises(CliError):
+            save_workflow(tmp_path, "one", {**plan, "tasks": ["set a"], "answers": wrong}, history)
     asked = {**plan, "tasks": ["name this set"], "originals": [["task"]]}
     save_workflow(tmp_path, "one", asked, history)
     assert workflow(tmp_path, "one", history)["originals"] == [["task"]]
@@ -161,3 +172,41 @@ def test_every_row_has_its_task(tmp_path):
     for wrong in ("", " ", 1, "one · two"):
         with pytest.raises(CliError):
             save_workflow(tmp_path, "one", {**plan, "goal": wrong}, history)
+
+
+def test_a_run_names_what_was_added_to_the_agent(tmp_path):
+    _page, plan = fixture(tmp_path)
+    history = versions(tmp_path)
+    run = {"id": "made", "title": "default", "kind": "business", "view": plan["source"], "note": "run", "side": 0, "make": {"prompt": "pack"}}
+    others = plan.get("results", [])
+    (tmp_path / "artifacts").mkdir(exist_ok=True)
+    (tmp_path / "artifacts" / (plan["source"] + ".json")).write_text(json.dumps([{"name": "rules", "content": "one"}]))
+    for pack in ([], ["rules"]):
+        save_workflow(tmp_path, "one", {**plan, "results": [*others, {**run, "pack": pack}]}, history)
+        assert workflow(tmp_path, "one", history)["results"][-1]["pack"] == pack
+    for wrong in ({"pack": "rules"}, {"pack": [""]}, {"pack": ["rules", "rules"]}, {"pack": ["missing"]}, {"pack": ["rules"], "make": {"model": "m"}}):
+        with pytest.raises(CliError):
+            save_workflow(tmp_path, "one", {**plan, "results": [*others, {**run, **wrong}]}, history)
+
+
+def test_a_question_needs_no_preference(tmp_path):
+    _page, plan = fixture(tmp_path)
+    history = versions(tmp_path)
+    questions = [{**q, "preferences": []} for q in plan["questions"]]
+    save_workflow(tmp_path, "one", {**plan, "preferences": [], "questions": questions}, history)
+    assert workflow(tmp_path, "one", history)["questions"][0]["preferences"] == []
+    for wrong in (None, "p", ["missing"]):
+        with pytest.raises(CliError):
+            save_workflow(tmp_path, "one", {**plan, "questions": [{**q, "preferences": wrong} for q in plan["questions"]]}, history)
+
+
+def test_a_table_starts_from_standard_answers(tmp_path):
+    _page, plan = fixture(tmp_path)
+    history = versions(tmp_path)
+    before = {k: v for k, v in plan.items() if k != "roles"}
+    for wrong in (before, {**plan, "roles": ["current", "current"]}, {**plan, "roles": ["current", "answer"]}):
+        with pytest.raises(CliError, match="standard or expected answers"):
+            save_workflow(tmp_path, "one", wrong, history)
+    # Saved before this rule: it still opens.
+    change(tmp_path, "one", lambda found: found.setdefault("plans", []).append({"id": identity(json.dumps(before)), "saved": 1, "plan": before}))
+    assert "roles" not in workflow(tmp_path, "one", history)

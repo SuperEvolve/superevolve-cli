@@ -12,20 +12,14 @@ from superevolve import panel, side_panel
 from superevolve.config import read_config
 from superevolve.errors import CliError
 
-SITE, EVAL, KEY = "https://site.test", "https://eval.test", "sk-live-0123456789abcdef"
+EVAL, KEY = "https://eval.test", "sk-live-0123456789abcdef"
 
 
 @pytest.fixture
-def served():
+def served(tmp_path):
     sent: list[httpx.Request] = []
-
-    def upstream(request: httpx.Request) -> httpx.Response:
-        sent.append(request)
-        if request.url.path == panel.PAGE:
-            return httpx.Response(200, text=f"<meta {panel.MARK}>", headers={"content-type": "text/html"})
-        return httpx.Response(200, json={"path": request.url.path})
-
-    server = panel.Panel({"secret": "s3cret", "console": SITE, "eval": EVAL, "key": KEY}, httpx.MockTransport(upstream))
+    server = panel.Panel({"secret": "s3cret", "archive": str(tmp_path / "comparisons"), "eval": EVAL, "key": KEY, "workspace": ""},
+                         httpx.MockTransport(lambda request: sent.append(request) or httpx.Response(200, json={})))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     with httpx.Client(base_url=f"http://{server.host}", trust_env=False) as client:
         yield server, client, sent
@@ -34,41 +28,29 @@ def served():
 
 
 def test_the_secret_of_the_link_opens_the_page_and_its_reads(served):
-    server, client, sent = served
+    server, client, _sent = served
     assert server.ready()
     assert client.get(panel.PAGE).status_code == client.get(panel.PAGE, params={"key": "guess"}).status_code == 403
-    assert client.get("/api/eval/v1/eval-runs/evr_1").status_code == 403
-    page = client.get(panel.PAGE, params={"key": "s3cret", "run": "evr_1"})
-    assert page.status_code == 200 and "HttpOnly" in page.headers["set-cookie"] and "SameSite=Strict" in page.headers["set-cookie"]
-    sent.clear()
-    read = client.get("/api/eval/v1/eval-runs/evr_1/trials/t1/artifacts/verifier/reward.json", headers={"x-workspace-id": "ws_1"})
-    assert read.json() == {"path": "/v1/eval-runs/evr_1/trials/t1/artifacts/verifier/reward.json"}
-    assert (sent[0].headers["authorization"], sent[0].headers["x-workspace-id"], sent[0].url.host) == (f"Bearer {KEY}", "ws_1", "eval.test")
-    assert client.get("/console/assets/a-1.js").status_code == 200
-    assert "authorization" not in sent[1].headers  # The key goes to the eval service alone.
-    assert client.get("/console/evaluations/evr_1?workspace_id=ws_1").headers["location"] == f"{SITE}/console/evaluations/evr_1?workspace_id=ws_1"
-    assert KEY not in page.text
+    assert client.get("/api/comparison/history").status_code == 403
+    page = client.get(panel.PAGE, params={"key": "s3cret"})
+    assert page.status_code == 303 and "HttpOnly" in page.headers["set-cookie"] and "SameSite=Strict" in page.headers["set-cookie"]
+    shown = client.get(page.headers["location"])
+    assert shown.status_code == 200 and panel.MARK in shown.text and KEY not in shown.text
+    assert client.get("/api/comparison/history").json()["versions"] == []
 
 
-@pytest.mark.parametrize("path", ["/api/eval/v1/benchmarks", "/api/eval/v1/eval-runs/../keys", "/api/eval/v1/eval-runs/a/trials/b/artifacts/%2e%2e/x", "/api/platform/v1/me", "/", "/console/flame"])
-def test_it_passes_on_nothing_else(served, path):
+@pytest.mark.parametrize("path", ["/api/eval/v1/eval-runs/evr_1", "/api/draft", "/api/platform/v1/me", "/", "/console/flame", "/console/evaluations/evr_1"])
+def test_it_passes_on_nothing(served, path):
     _server, client, sent = served
     client.get(panel.PAGE, params={"key": "s3cret"})
-    sent.clear()
-    assert client.build_request("GET", path) and client.get(path).status_code == 404 and sent == []
+    assert client.get(path).status_code == 404 and sent == []
 
 
-def test_other_sites_and_writes_get_nothing(served):
+def test_other_sites_get_nothing(served):
     _server, client, _sent = served
     client.get(panel.PAGE, params={"key": "s3cret"})
-    assert client.get("/api/eval/v1/eval-runs", headers={"host": "evil.test"}).status_code == 403
-    assert client.post("/api/eval/v1/eval-runs/evr_1/cancel").status_code == 501
-
-
-def test_a_site_without_the_page_is_not_served():
-    server = panel.Panel({"secret": "s", "console": SITE, "eval": EVAL, "key": KEY}, httpx.MockTransport(lambda _request: httpx.Response(200, text="<title>the console</title>")))
-    assert not server.ready()
-    server.server_close()
+    assert client.get("/api/comparison/history", headers={"host": "evil.test"}).status_code == 403
+    assert client.post("/api/comparison/ratings", json={}).status_code == 403
 
 
 def test_the_state_is_kept_only_in_a_directory_of_this_persons_alone(tmp_path):
@@ -128,11 +110,6 @@ def test_the_skills_page_reads_this_computer_and_sends_nothing(served, tmp_path,
 
 
 def test_every_link_carries_the_conversation_in_codex_only(monkeypatch, tmp_path):
-    monkeypatch.setattr(panel, "_serve", lambda _settings, _environ: "http://127.0.0.1:1/p?key=k")
     monkeypatch.setattr(panel, "_start", lambda *args: "http://127.0.0.1:1/p?key=k")
     assert panel.comparison_link(tmp_path, "", {"CODEX_THREAD_ID": "t1"}, skill="") == "http://127.0.0.1:1/p?key=k&skills=1&thread=t1"
     assert panel.comparison_link(tmp_path, "", {"CLAUDECODE": "1"}, skill="") == "http://127.0.0.1:1/p?key=k&skills=1"
-    assert panel.link(None, "evr_1", "ws_1", {"CODEX_THREAD_ID": "t1"}).endswith("&run=evr_1&workspace_id=ws_1&thread=t1")
-    assert panel.link(None, "evr_1", "ws_1", {"CLAUDECODE": "1"}).endswith("&run=evr_1&workspace_id=ws_1")
-    assert panel.draft_link(None, tmp_path, {"CODEX_THREAD_ID": "t1"}).endswith("&thread=t1")
-    assert "thread" not in panel.draft_link(None, tmp_path, {"CLAUDECODE": "1"})

@@ -68,6 +68,10 @@ def switched_off(environ: Mapping[str, str], file: Mapping[str, Any]) -> str | N
     return "config" if file.get("telemetry") is False else None
 
 
+# What a person compares and rates stays theirs: of these nothing is reported, and no version is asked for.
+PRIVATE = frozenset({"eval table", "eval score", "benchmark review", "benchmark criteria"})
+
+
 def command_name(parser: argparse.ArgumentParser, words: Sequence[str]) -> str:
     """The command `words` name, as the parser knows it (`benchmark author start`), whether or not the
     rest of the line is right; "" when they name none. Nothing typed is in it but a command's name."""

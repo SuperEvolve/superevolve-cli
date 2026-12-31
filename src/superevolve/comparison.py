@@ -1,5 +1,6 @@
 """Validate and snapshot local results. The standalone EvalResult component renders them."""
 
+import copy
 import hashlib
 import json
 import os
@@ -7,12 +8,16 @@ import re
 import tempfile
 from pathlib import Path
 
-from .comparison_runs import check_reuse, indexed, provenance, summary
+from .comparison_outputs import columns_of, with_outputs
+from .comparison_ratings import rated
+from .comparison_record import record
+from .comparison_runs import check_reuse, clashes, indexed, provenance, summary
 from .comparison_tasks import case_keys, index_tables, task_info
 from .config import CONFIG_FILE
 from .errors import CliError, invalid_input
 from .i18n import _
-from .review_index import review_info
+
+BLANK = "—"  # Stands for no words in a cell: its files, or that there are none, are shown in their place.
 
 
 def _text(value: object) -> bool:
@@ -29,6 +34,8 @@ def snapshot(value: object) -> tuple[str, int]:
     rows = value["rows"]
     items = []
     for number, row in enumerate(rows, 1):
+        if isinstance(row, dict):
+            row = {**row, **{key: BLANK for key in ("before", "after") if row.get(key) == ""}}
         if not isinstance(row, dict) or not all(_text(row.get(key)) for key in ("original", "before", "after")) or any(
             key in row and not (key == "context" and row[key] is None) and not _text(row[key]) for key in ("group", "context")
         ):
@@ -59,6 +66,18 @@ def directory(home: Path) -> Path:
 
 def identity(page: str) -> str:
     return hashlib.sha256(page.encode()).hexdigest()
+
+
+def redraft(root: Path, page: str, task: str, scope: str) -> None:
+    """Set aside the drafts this table corrects. What somebody rated or built on stays, and so does a run found nowhere else."""
+    data = json.loads(page)
+    old = clashes({**data, "task_id": task, "scope": scope}, versions(root)) if "runs" in data else []
+    runs = {run["id"] for run in data.get("runs", [])}
+    if old and (rated(root, task) or record(root, task).get("plans") or any(run["id"] not in runs for view in old for run in view["runs"])):
+        raise invalid_input(_("The earlier table has ratings, a workflow, or a run this one does not have, so it is not replaced. Give this run an ID of its own."))
+    for view in old:
+        (root / "replaced").mkdir(mode=0o700, exist_ok=True)
+        os.replace(root / (view["id"] + ".json"), root / "replaced" / (view["id"] + ".json"))
 
 
 def save(root: Path, page: str, *, task: str | None = None, scope: str = "main") -> None:
@@ -98,11 +117,6 @@ def artifacts(value: dict) -> list[dict] | None:
     return items
 
 
-def save_slots(root: Path, page: str, slots: dict) -> None:
-    """Never include the per-task reveal key in the page, history API or Markdown attachments."""
-    _publish(root / "private-slots", identity(page), json.dumps(slots, sort_keys=True))
-
-
 def attach(root: Path, page: str, detail: list[dict]) -> None:
     _publish(root / "artifacts", identity(page), json.dumps(detail, ensure_ascii=False))
 
@@ -115,6 +129,10 @@ def with_artifacts(root: Path, page: str) -> str:
         page = json.dumps({**data, **links}, ensure_ascii=False)
     if task := task_info(root, key):
         page = json.dumps({**json.loads(page), "title": task["title"]}, ensure_ascii=False)
+    if columns := columns_of(root, key, data):
+        page = json.dumps({**json.loads(page), **columns}, ensure_ascii=False)
+    if (rows := with_outputs(root, key, data)) is not data["rows"]:
+        page = json.dumps({**json.loads(page), "rows": rows}, ensure_ascii=False)
     if path.is_symlink() or not path.is_file():
         return page
     try:
@@ -153,27 +171,51 @@ def read(root: Path, key: str) -> str | None:
         return None
 
 
+_listed: dict[Path, tuple[tuple, dict]] = {}
+
+
+def _marks(root: Path, key: str) -> tuple:
+    """What a table's entry is made of, as far as telling whether any of it changed."""
+    def mark(path: Path) -> tuple[int, int, int] | None:
+        try:
+            state = path.lstat()
+        except OSError:
+            return None
+        return state.st_ino, state.st_mtime_ns, state.st_size
+    task = task_info(root, key).get("task_id")
+    return tuple(mark(root / name) for name in (
+        f"{key}.json", f"review-index/{key}.json", f"skills/{key}.json", f"records/{key}.json", f"task-index/{key}.json",
+        f"task-index/cases/{key}.json", f"tasks/{task}.json", f"tables/{task or key}.json"))
+
+
 def versions(root: Path) -> list[dict]:
     entries = []
     for path in root.glob("*.json"):
-        page = read(root, path.stem)
-        if page is None:
+        marks = _marks(root, path.stem)
+        kept = _listed.get(path)
+        if kept and kept[0] == marks:
+            entries.append(copy.deepcopy(kept[1]))
             continue
+        page = read(root, path.stem)
+        if page is None or (root / "review-index" / path.name).is_file():
+            continue  # Pairs read without their names, which earlier versions kept: they are no table of a task.
         try:
             data = json.loads(page)
             info = indexed(root, path.stem, data)
             view = {
                 **summary(data, info), **related(root, path.stem), "id": path.stem, "title": data["title"],
                 "columns": data["columns"], "count": len(data["rows"]), "saved": path.stat().st_mtime_ns // 1000,
-                **review_info(root, path.stem, len(data["rows"])), **task_info(root, path.stem),
+                **task_info(root, path.stem), **columns_of(root, path.stem, data),
             }
             if keys := case_keys(root, view, data["rows"], info):
                 view["case_keys"] = keys
+            _listed[path] = (marks, copy.deepcopy(view))
             entries.append(view)
         except (OSError, ValueError, TypeError, KeyError, CliError):
             continue
     index_tables(entries)
     return sorted(entries, key=lambda entry: entry["saved"], reverse=True)
+
 
 def association(skills: list[str], change: str | None) -> dict:
     if not isinstance(skills, list) or not skills or not all(
