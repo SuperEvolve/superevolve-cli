@@ -12,7 +12,7 @@ from ..comparison import read, versions
 from ..comparison_answers import Answers, mark, replace, sync
 from ..comparison_outputs import with_outputs
 from ..comparison_ratings import told
-from ..comparison_store import bring_together, send_opinions
+from ..comparison_store import AT_ONCE, bring_together, send_opinions
 from ..comparison_tasks import task_views, validate_task
 from ..errors import CliError, invalid_input
 from ..i18n import _
@@ -66,7 +66,7 @@ async def edit(root: Path, task: str, place: dict[str, str], row: int, side: str
     reached = None
     with httpx.Client() as client:
         if place:
-            reached = await asyncio.to_thread(bring_together, root, task, place) is not False and await asyncio.to_thread(sync, root, task, place, client)
+            reached = await asyncio.to_thread(bring_together, root, task, place, most=AT_ONCE) is not False and await asyncio.to_thread(sync, root, task, place, client)
         answers = Answers(root, task)
         if not answers.plan and side == "standard" and rating is None and use is None and not regenerate:
             shown = filled(root, task, row)

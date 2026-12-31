@@ -16,6 +16,7 @@ adds, and never breaks a command line that worked.
   computer they are on. Signed out, everything stays local, as before.
 - A rating is kept by the reply and sent alone, whatever the size of its table: the console and every computer
   see it, and of two ratings of one reply the later stands. The page takes what changed elsewhere when it opens.
+- A large table opens at once and is sent by the page's own process afterwards; a rating does not wait for it.
 
 ### Breaking
 

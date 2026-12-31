@@ -296,9 +296,11 @@ class Handler(BaseHTTPRequestHandler):
             return self._answer(400)
         if self.path == SYNC:
             task = task_info(server.archive, asked["id"]).get("task_id") if re.fullmatch("[a-f0-9]{64}", asked["id"]) else None
-            with server.syncing:
-                return self._json({"synced": bool(task and (bring_together(server.archive, task, server.place, client=server.upstream) if asked.get("all") is True
-                                                            else send_opinions(server.archive, task, server.place, server.upstream)))})
+            if task and asked.get("all") is True:
+                with server.syncing:
+                    return self._json({"synced": bool(bring_together(server.archive, task, server.place, client=server.upstream))})
+            # A rating does not wait for a table on its way: of two, the later stands.
+            return self._json({"synced": bool(task and send_opinions(server.archive, task, server.place, server.upstream))})
         found = rate(server.archive, asked["id"], asked.get("row"), asked.get("side"), asked.get("value"), asked.get("reason"))
         if found is None:
             return self._answer(400)
@@ -392,6 +394,16 @@ def follow(server: Panel) -> None:
         server.filling = False
 
 
+def send_table(server: Panel) -> None:
+    """What the command left to be sent: a large table takes minutes on a slow line, and the page is not kept waiting."""
+    from .comparison import identity
+    from .comparison_store import bring_together
+    from .comparison_tasks import task_info
+    if server.archive and (task := task_info(server.archive, identity(server.comparison)).get("task_id")):
+        with server.syncing:
+            bring_together(server.archive, task, server.place, client=server.upstream)
+
+
 def worker(config: Mapping[str, Any]) -> int:
     """Serves until nobody has asked for two hours. Says where it listens in a file only its owner reads."""
     state = Path(config["state"])
@@ -412,6 +424,8 @@ def worker(config: Mapping[str, Any]) -> int:
         threading.Thread(target=leave, daemon=True).start()
         if server.runs and server.place and server.archive:
             threading.Thread(target=follow, args=(server,), daemon=True).start()
+        elif server.comparison and server.place:
+            threading.Thread(target=send_table, args=(server,), daemon=True).start()
         server.serve_forever()
     return 0
 

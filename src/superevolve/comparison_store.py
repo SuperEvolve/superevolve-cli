@@ -33,6 +33,7 @@ ROUTE = "/v1/tables"
 SECONDS = httpx.Timeout(60, connect=5)
 TOGETHER, BYTES, LARGEST = 300, 4 * 1024 * 1024, 15 * 1024 * 1024
 ROUNDS = 3
+AT_ONCE = 256 * 1024  # What a command sends before it goes on: about three seconds on a slow line.
 SECTIONS = {"question": "questions", "run": "runs", "cells": "cells"}
 BESIDE = {"record": "records", "skills": "skills", "artifacts": "artifacts"}
 WHEN = {"rating": "rated_at", "mark": "marked_at"}
@@ -201,14 +202,16 @@ class _Table:
         return changed
 
 
-def bring_together(root: Path, task: str, place: Mapping[str, str], transport: Any = None, client: httpx.Client | None = None) -> bool | None:
-    """Make the table here and the one in the workspace the same. False when some of it could not be, None when that service keeps no tables."""
+def bring_together(root: Path, task: str, place: Mapping[str, str], transport: Any = None, client: httpx.Client | None = None, most: int | None = None) -> bool | None:
+    """Make the table here and the one in the workspace the same. False when some of it could not be, None when that service keeps no tables.
+
+    With `most`, what is new here is left for the page's process to send (panel.py) when it is more bytes than that."""
     if not place:
         return False
     try:
         with contextlib.nullcontext(client) if client else httpx.Client(transport=transport) as asked:
             for _round in range(ROUNDS):  # Again only for what another computer changed in between.
-                left, whole = _once(root, task, place, _Table(task, place, asked))
+                left, whole = _once(root, task, place, _Table(task, place, asked), most)
                 if not left:
                     return whole
     except httpx.HTTPStatusError as error:
@@ -236,7 +239,7 @@ def send_opinions(root: Path, task: str, place: Mapping[str, str], client: httpx
     return not changed
 
 
-def _once(root: Path, task: str, place: Mapping[str, str], table: _Table) -> tuple[set[Name], bool]:
+def _once(root: Path, task: str, place: Mapping[str, str], table: _Table, most: int | None = None) -> tuple[set[Name], bool]:
     path, who = root / "synced" / (task + ".json"), account(place)
     state = _load(path)
     # By part: the digest there and the digest here when they were last the same.
@@ -272,20 +275,26 @@ def _once(root: Path, task: str, place: Mapping[str, str], table: _Table) -> tup
             if digest(kept[name]) != digest(_plain(read[name][1])):
                 push[name] = read[name][0]
     _keep(root, task, kept)
-    entries, whole = [], True
+    entries, whole, size, left = [], True, 0, {}
     for name, base in push.items():
         value = mine.get(name)
         entry = {"kind": name[0], "key": name[1], "base": base, "digest": digest(value or {}), "value": value}
-        if len(json.dumps(value, ensure_ascii=False).encode()) > LARGEST or len(name[1]) > 512:
+        bytes_ = len(json.dumps(value, ensure_ascii=False).encode())
+        size += bytes_
+        if bytes_ > LARGEST or len(name[1]) > 512:
             whole = False  # It stays here; the rest of the table goes.
         else:
             entries.append(entry)
+    if most is not None and size > most:
+        entries = [one for one in entries if one["kind"] in WHEN]
+        left = {"/".join(name): seen["/".join(name)] for name in push if name[0] not in WHEN and "/".join(name) in seen}  # As they were last the same.
+        push = {(one["kind"], one["key"]): one["base"] for one in entries}
     changed = table.put(entries) if entries else set()
     now = {**{name: one for name, one in there.items() if name not in push}, **{(one["kind"], one["key"]): one["digest"] for one in entries if one["value"] is not None}}
     near = {name: digest(value) for name, value in parts(root, task).items()}
     near.update({(one["kind"], one["key"]): one["digest"] for one in entries if (one["kind"], one["key"]) in near})  # Changed again meanwhile: that is sent the next time.
     write(path, {"account": who, "parts": {"/".join(name): [far, near[name]] for name, far in now.items() if name in near and name not in changed
-                                          and (far == near[name] or name in pull or name in both or name in push or seen.get("/".join(name)) == [far, near[name]])}})
+                                          and (far == near[name] or name in pull or name in both or name in push or seen.get("/".join(name)) == [far, near[name]])} | left})
     return changed, whole
 
 

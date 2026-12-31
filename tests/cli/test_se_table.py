@@ -750,7 +750,7 @@ def test_each_question_keeps_its_good_answer_and_has_a_bad_one_replaced(tmp_path
     assert Answers(root, "one").shown()[two]["if_bad"] == "good"
     # The same from the command line: nothing is written before --regenerate says so.
     monkeypatch.setattr("superevolve.commands.table.signed_in", lambda context: place)
-    monkeypatch.setattr("superevolve.commands.table_cell.bring_together", lambda *_: True)
+    monkeypatch.setattr("superevolve.commands.table_cell.bring_together", lambda *_, **_kw: True)
     made = httpx.Client
     monkeypatch.setattr("superevolve.commands.table_cell.httpx.Client", lambda: made(transport=httpx.MockTransport(service)))
 

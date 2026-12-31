@@ -34,7 +34,7 @@ from ..comparison_outputs import count as count_files
 from ..comparison_ratings import rated
 from ..comparison_rubrics import asked, generate
 from ..comparison_scores import answers, standing
-from ..comparison_store import bring_together
+from ..comparison_store import AT_ONCE, bring_together
 from ..comparison_sync import remote
 from ..comparison_tasks import (
     SCOPES,
@@ -190,7 +190,7 @@ async def table(context: Context, args: argparse.Namespace) -> Result:
     if args.task is not None:
         validate_task(args.task)
         if place := signed_in(context):
-            reached = await asyncio.to_thread(bring_together, root, args.task, place) is not False
+            reached = await asyncio.to_thread(bring_together, root, args.task, place, most=AT_ONCE) is not False
             if reached:
                 with httpx.Client(timeout=SOON) as client:
                     await asyncio.to_thread(sync, root, args.task, place, client)
@@ -282,7 +282,7 @@ async def table(context: Context, args: argparse.Namespace) -> Result:
     if reached is False:
         result.data["workspace_reached"] = False
     if (file is not None and "task_id" in result.data and reached is not False and (place := signed_in(context))
-            and await asyncio.to_thread(bring_together, root, result.data["task_id"], place) is False):
+            and await asyncio.to_thread(bring_together, root, result.data["task_id"], place, most=AT_ONCE) is False):
         result.data["workspace_reached"] = False
     # Only a table of a task is kept in the workspace: the page of any other is not given the account.
     side_panel.hand_over(context, result, page, place=signed_in(context) if "task_id" in result.data else None)

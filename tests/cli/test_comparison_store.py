@@ -195,7 +195,7 @@ def test_a_table_opens_signed_out_and_says_when_the_workspace_did_not_answer(tmp
     from superevolve.commands import table as command
     table(directory(tmp_path))
     monkeypatch.setattr(panel, "comparison_link", lambda *a, **kw: "http://127.0.0.1:1234/console/panel.html")
-    monkeypatch.setattr(command, "bring_together", lambda *a: False)
+    monkeypatch.setattr(command, "bring_together", lambda *a, **kw: False)
 
     def asked(**environ):
         out = io.StringIO()
@@ -232,3 +232,27 @@ def test_the_console_and_se_name_a_reply_alike():
     asked, reply = "\u95ee", "\u7532"
     assert _key({"task_id": "t-v1", "original": asked + '"\n', "reply": reply, "description": None, "tags": []}) == "1bfa89362a3fa19fb168baa636e0d286cada35b89ba05ca81c401d072667bf8f"
     assert _key({"task_id": "t-v1", "original": asked, "reply": reply, "description": "\u8bf4\u660e", "tags": ["\u4e00", "\u4e8c"]}) == "8fe4e2874fde8a0b849582b4f106d48648d50b360f17dcafd490cbbfee433ddb"
+
+
+def test_a_command_leaves_a_large_table_to_the_page_and_sends_the_ratings(tmp_path):
+    service, root, other = Workspace(), directory(tmp_path / "a"), directory(tmp_path / "b")
+    page = table(root)
+    rate(root, identity(page), 1, "before", "good")
+    assert bring_together(root, "naming", PLACE, httpx.MockTransport(service), most=10)
+    assert {name[0] for name in service.kept["naming"]} == {"rating"}
+    server = panel.Panel({"secret": "local", "comparison": page, "archive": str(root), **PLACE}, httpx.MockTransport(service))
+    try:
+        with server.syncing:  # While it is on its way, a rating goes at once.
+            rate(root, identity(page), 1, "after", "bad")
+            assert quick(root, service)
+        panel.send_table(server)
+    finally:
+        server.server_close()
+    assert ask(other, service) and parts(other, "naming") == parts(root, "naming")
+    assert ask(root, service) and service.calls == [("GET", [])]
+    # A change left for later is still known to be this computer's alone: it is sent as it is, not put together with the old one.
+    named(root, "a", name="new " * 100)
+    before = json.loads((root / "synced" / "naming.json").read_text())
+    assert bring_together(root, "naming", PLACE, httpx.MockTransport(service), most=10)
+    assert json.loads((root / "synced" / "naming.json").read_text()) == before
+    assert ask(root, service) and [method for method, _names in service.calls] == ["GET", "PATCH"]
