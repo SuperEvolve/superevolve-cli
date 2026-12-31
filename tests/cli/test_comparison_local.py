@@ -356,6 +356,6 @@ def test_a_question_comes_with_its_files_and_one_that_needs_its_own_environment_
 
 def test_a_conversation_in_the_cloud_is_not_the_persons_computer(run):
     run.table(["one"])
-    assert run("--harness", "codex", "-m", "m", SE_SESSION_ID="s", SE_CODEX_PROGRAM="gone")["code"] == "own_computer"
+    assert run("--harness", "opencode", "-m", "m", SE_SESSION_ID="s")["code"] == "own_computer"
     # What the person is asked to run has to run: a flag it does not take is said here, not on their computer.
     assert run("--harness", "codex", "-m", "m", "--split", "train", SE_SESSION_ID="s")["code"] == "usage"

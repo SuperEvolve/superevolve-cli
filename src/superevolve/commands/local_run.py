@@ -28,6 +28,7 @@ from ..draft import _toml
 from ..errors import REFUSED, CliError, invalid_input, usage
 from ..i18n import _, ngettext
 from ..output import Result
+from .ask_computer import ask_computer, can_ask
 from .datasets import _unpack
 from .table import signed_in, table
 
@@ -145,10 +146,23 @@ def combination(harness: str, model: str | None, skill: str | None, own: bool) -
         pays=_("your own account pays for the model") if own else _("charged to your SuperEvolve credits"))
 
 
+async def _asked(context: Context, args: argparse.Namespace, task: str, chosen: list[str], *, everything: bool) -> Result:
+    """The person's computer runs it; the table comes back with what its agent answered and the scores."""
+    told = combination(args.harness, args.model, args.skill, True)
+    if args.dry_run:
+        return Result(data={"dry_run": True, "task_id": task, "harness": args.harness, "model": args.model, "model_source": args.model_source, "skill": args.skill, "tasks": chosen, "trials": len(chosen)},
+                      lines=[ngettext("{count} question: {what}", "{count} questions: {what}", len(chosen)).format(count=len(chosen), what=told), _("Nothing started (--dry-run)")], brief=str(len(chosen)))
+    run = await ask_computer(context, args, task, None if everything else chosen)
+    result = await table(context, argparse.Namespace(source=[], task=task, title=None, labels=None, skill=None, change=None, scope=None, questions=False, redraft=False))
+    result.data.update(computer=run["computer"], run_id=run["id"], **({"note": run["note"]} if run.get("note") else {}))
+    return result
+
+
 async def run_local(context: Context, args: argparse.Namespace) -> Result:
     """Reads the questions, has the agent answer them, adds its answers as a column and has them scored."""
     patience, root, own = _checked(args), directory(context.home), args.model_source == "own"
-    if context.environ.get("SE_SESSION_ID"):  # After the check: the command handed to the person has to run.
+    asks = bool(context.environ.get("SE_SESSION_ID"))
+    if asks and not can_ask(args):  # After the check: the command handed to the person has to run.
         raise CliError("own_computer", _("This runs on the person's own computer, and this conversation is in the cloud: ask them to run the same command there"), REFUSED)
     task, _at, wanted = args.benchmark.partition("@")
     saved = task_views(versions(root), task) if TASK.fullmatch(task) else []
@@ -166,6 +180,8 @@ async def run_local(context: Context, args: argparse.Namespace) -> Result:
     from .runs import select
     keys = dict(zip([one["case"] for one in questions], asked(root, task) or [], strict=False))
     chosen = select([one["case"] for one in questions], args.tasks, args.limit, _("table {task}").format(task=task))
+    if asks:
+        return await _asked(context, args, task, chosen, everything=len(chosen) == len(questions))
     questions = [one for one in questions if one["case"] in chosen]
     launcher = custom(args.starts, context.cwd, args.state_dir or [], context.home) if args.starts else LAUNCHERS[KINDS[args.harness]]
     told = combination(launcher.reads.label, args.model, args.skill, own)

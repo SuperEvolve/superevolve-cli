@@ -202,12 +202,13 @@ class _Table:
         return changed
 
 
-def bring_together(root: Path, task: str, place: Mapping[str, str], transport: Any = None, client: httpx.Client | None = None, most: int | None = None) -> bool | None:
+def bring_together(root: Path, task: str, place: Mapping[str, str], transport: Any = None, client: httpx.Client | None = None, most: int | None = None, told: dict[str, Any] | None = None) -> bool | None:
     """Make the table here and the one in the workspace the same. False when some of it could not be, None when that service keeps no tables.
 
-    With `most`, what is new here is left for the page's process to send (panel.py) when it is more bytes than that."""
+    With `most`, what is new here is left for the page's process to send (panel.py) when it is more bytes than that. `told` gets why it could not."""
     if not place:
         return False
+    told = {} if told is None else told
     try:
         with contextlib.nullcontext(client) if client else httpx.Client(transport=transport) as asked:
             for _round in range(ROUNDS):  # Again only for what another computer changed in between.
@@ -215,10 +216,21 @@ def bring_together(root: Path, task: str, place: Mapping[str, str], transport: A
                 if not left:
                     return whole
     except httpx.HTTPStatusError as error:
-        return None if error.response.status_code == 404 else False
-    except (httpx.HTTPError, ValueError, KeyError, TypeError, OSError, CliError):
+        if error.response.status_code == 404:
+            return None
+        told["workspace_problem"] = f"{error.response.status_code} {_code(error.response)}".strip()
         return False
+    except (httpx.HTTPError, ValueError, KeyError, TypeError, OSError, CliError) as error:
+        told["workspace_problem"] = type(error).__name__
+        return False
+    told["workspace_problem"] = "changed_meanwhile"
     return False
+
+
+def _code(answer: httpx.Response) -> str:
+    with suppress(ValueError, KeyError, TypeError):
+        return str(answer.json()["error"]["code"])
+    return ""
 
 
 def send_opinions(root: Path, task: str, place: Mapping[str, str], client: httpx.Client) -> bool:

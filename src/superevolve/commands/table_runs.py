@@ -362,8 +362,9 @@ async def add_column(context: Context, client: Client, root: Path, task: str, ru
 def _shown(context: Context, root: Path, task: str, ids: list[str], added: tuple[str, str, int], place: dict[str, str]) -> Result:
     page, view, total = added
     result = Result(data={"rows": total, "local": True, "task_id": task, "view_id": view, "eval_run_ids": ids, "files": count(root, view, total), **to_check(root, view), **settle(root, view)}, brief=str(total))
-    if place and bring_together(root, task, place) is False:
-        result.data["workspace_reached"] = False
+    told: dict[str, Any] = {}
+    if place and bring_together(root, task, place, told=told) is False:
+        result.data.update(workspace_reached=False, **told)
     side_panel.hand_over(context, result, page, place=place)
     return result
 
@@ -391,7 +392,8 @@ async def fill_table(context: Context, ids: list[str], task: str | None, title: 
     result = Result(data={"rows": done.rows, "local": True, "task_id": done.task, "view_id": view, "eval_run_ids": ids, "files": counted,
                           **({"more_files": done.left_out} if done.left_out else {}), **({"to_read": done.unread} if done.unread else {}), **to_check(root, view), **settle(root, view),
                           **({} if done.tasks_read else {"tasks_read": False}), **({} if done.ended else {"running": True})}, brief=str(done.rows))
-    if place and await asyncio.to_thread(bring_together, root, done.task, place) is False:
-        result.data["workspace_reached"] = False
+    told: dict[str, Any] = {}
+    if place and await asyncio.to_thread(bring_together, root, done.task, place, told=told) is False:
+        result.data.update(workspace_reached=False, **told)
     side_panel.hand_over(context, result, done.page, place=place)
     return result

@@ -322,7 +322,9 @@ skills each one reads (`~/.claude/skills`, `~/.agents/skills`, `~/.cursor/skills
 the web console of your workspace. Each skill's `name` and `description` from its SKILL.md
 frontmatter, where it was installed from and the icon it declares leave the computer. Its SKILL.md is
 sent only when you open that skill in the console, to you only, and deleted from the service after ten
-minutes. Scripts and other files never leave. The SuperEvolve
+minutes. Scripts and other files never leave. In a conversation in the console, SuperEvolve can ask this computer
+to answer an evaluation with your own Claude Code or Codex account (`se eval run TABLE --harness codex --model-source own`).
+Nothing runs until you press Allow there, once for each computer; `se agent disconnect` takes it back. The SuperEvolve
 skills `se` put there are reported as its plugin's. `--project` also reports the skills of the project
 in the current directory.
 

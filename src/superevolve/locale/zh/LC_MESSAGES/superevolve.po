@@ -570,6 +570,10 @@ msgstr "回答要带 run，写明 id、prompt（组件包）、model（模型）
 msgid "Arguments"
 msgstr "参数"
 
+#: commands/ask_computer.py
+msgid "Ask the person to connect it: the console shows how, or they run se agent connect there"
+msgstr "请用户连接电脑：控制台里有步骤，也可以在那台电脑上运行 se agent connect"
+
 #: commands/runs.py
 #, python-brace-format
 msgid "Asked to cancel run {run} (now {state})"
@@ -1151,6 +1155,11 @@ msgstr "本机暂无连接"
 msgid "No change: {name}@v{version}  source: {source}  driver: {agent}"
 msgstr "内容未变 {name}@v{version}  来源: {source}  驱动: {agent}"
 
+#: commands/ask_computer.py
+#, python-brace-format
+msgid "No connected computer of theirs has {harness}. {connect}"
+msgstr "用户在线的电脑上没有 {harness}。{connect}"
+
 #: commands/evolve.py
 #, python-brace-format
 msgid "No guidance has been sent to scenario {scenario} yet"
@@ -1227,6 +1236,11 @@ msgstr "空跑"
 #: commands/table_runs.py
 msgid "None"
 msgstr "无"
+
+#: commands/ask_computer.py
+#, python-brace-format
+msgid "None of the person's computers is connected. {connect}"
+msgstr "用户没有在线的电脑。{connect}"
 
 #: commands/accept_install.py
 #, python-brace-format
@@ -1853,6 +1867,11 @@ msgstr "之前的表已有用户评价、关联资料，或含有这张表没有
 msgid "The evaluation gave no score"
 msgstr "原评测没有给出分数"
 
+#: commands/ask_computer.py
+#, python-brace-format
+msgid "The evaluation on {computer} did not finish: {reason}"
+msgstr "在 {computer} 上的评测没有跑完：{reason}"
+
 #: comparison_draft.py
 msgid "The expected answer"
 msgstr "期望答案"
@@ -1865,6 +1884,11 @@ msgstr "判分结果是 {reward}，不是按满分折算的分数"
 #: commands/table_runs.py
 msgid "The judge left nothing on this one"
 msgstr "判分记录里没有这一项"
+
+#: commands/ask_computer.py
+#, python-brace-format
+msgid "The person did not allow evaluations on {computer}"
+msgstr "用户没有允许在 {computer} 上评测"
 
 #: commands/update.py
 msgid "The platform says which version of se it runs and the commit it was built at: the se its member sandboxes hold. se installs that commit of its own repository the way this se was installed (the binary release, uv tool, pipx, or pip), then checks that the se on your PATH says the new version. It asks the platform se already uses (from se login, or SE_API) and sends no API key, so a key that stopped working is no reason to be turned away."
@@ -2124,6 +2148,11 @@ msgstr "等两次评测结束：se evolve accept show {id} --watch"
 #, python-brace-format
 msgid "Waiting for both versions of acceptance {id} to finish on the held-out split…"
 msgstr "等验收 {id} 的两版在留出切分上评测完……"
+
+#: commands/ask_computer.py
+#, python-brace-format
+msgid "Waiting for the person to allow evaluations on {computer}"
+msgstr "等用户允许在 {computer} 上评测"
 
 #: commands/check.py
 msgid "Warnings"
@@ -3014,6 +3043,10 @@ msgstr "已中断：只停止了本机的等待，云端已经开始的任务照
 #, python-brace-format
 msgid "invalid shared skill name: {name}"
 msgstr "共享技能名无效: {name}"
+
+#: commands/ask_computer.py
+msgid "it did not begin in time"
+msgstr "没有按时开始"
 
 #: comparison_local.py
 #, python-brace-format
@@ -4247,6 +4280,10 @@ msgstr "要操作的格子，默认是标准答案"
 msgid "the channel (prod, beta); default prod"
 msgstr "渠道（prod、beta），默认 prod"
 
+#: commands/ask_computer.py
+msgid "the computer went offline"
+msgstr "电脑离线了"
+
 #: commands/agent_connect.py
 msgid "the computer's name is empty"
 msgstr "电脑名称为空"
@@ -5154,6 +5191,21 @@ msgstr "渠道名只能用小写字母、数字和连字符，最长 32：{chann
 msgid "{code} · request id {request_id}"
 msgstr "{code} · 请求编号 {request_id}"
 
+#: commands/ask_computer.py
+#, python-brace-format
+msgid "{computer} is about to begin"
+msgstr "{computer} 马上开始"
+
+#: commands/ask_computer.py
+#, python-brace-format
+msgid "{computer} is answering"
+msgstr "{computer} 正在作答"
+
+#: commands/ask_computer.py
+#, python-brace-format
+msgid "{computer} waits for its owner to allow it: they press Allow in this conversation. Then run the same command again"
+msgstr "{computer} 在等用户允许：请用户在这段对话里点「允许」，然后再运行同一条命令"
+
 #: trajectories.py
 #, python-brace-format
 msgid "{converter} ({path}) could not start: {error}"
@@ -5318,7 +5370,7 @@ msgstr "{directory} 拉取自智能体 {name}，只能推回 {name}"
 msgid "{first} and {second} in the bundle of {acceptance} would both be installed as {path}"
 msgstr "{acceptance} 的版本包里，{first} 和 {second} 会装到同一个位置 {path}"
 
-#: commands/local_run.py
+#: commands/ask_computer.py commands/local_run.py
 #, python-brace-format
 msgid "{flags} cannot be used with this harness and model source"
 msgstr "现在选的智能体和模型来源不支持 {flags}"
@@ -5337,6 +5389,11 @@ msgstr "{flag} {item}：要写成 KEY=VALUE"
 #, python-brace-format
 msgid "{flag} {value}: the address must start with http:// or https://"
 msgstr "{flag} {value}：要写 http:// 或 https:// 开头的地址"
+
+#: commands/ask_computer.py
+#, python-brace-format
+msgid "{harness} on their computer has no skill named {skill}: se agent skills --json lists what it reads"
+msgstr "用户电脑上的 {harness} 没有叫 {skill} 的技能：se agent skills --json 列出它读到的技能"
 
 #: commands/local_run.py
 #, python-brace-format

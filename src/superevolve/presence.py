@@ -14,6 +14,8 @@ again only when one changes. A service that does not take them leaves the rest a
 A skill's text stays here until its owner opens the skill in the console. The process asks every few
 seconds which skills are asked for, by agent and name, and answers each with its SKILL.md.
 
+It also asks which evaluations its owner wants run here, and runs them (asked_runs.py).
+
 What it is doing is in status.json beside it; it stops when the file `stop` appears there. The key
 reaches it once, on its standard input, and never its command line or the environment.
 
@@ -38,6 +40,7 @@ from typing import Any
 from superevolve_sdk import ApiConnectionError, ApiError, Client
 
 from . import CLIENT, __version__, autoupdate
+from .asked_runs import AskedRuns, environment
 from .config import resolve
 from .errors import CliError
 from .icons import icons_digest, icons_of
@@ -120,7 +123,7 @@ async def answer_reads(client: Client, path: dict[str, str], home: Path, project
 
 async def keep_online(config: dict[str, Any], client: Client, notify: Callable[..., None], stopped: Callable[[], bool],
                       sleep: Callable[[float], Awaitable[None]] = asyncio.sleep, clock: Callable[[], float] = time.monotonic,
-                      update: Callable[[], object] = lambda: None) -> None:
+                      update: Callable[[], object] = lambda: None, runs: AskedRuns | None = None) -> None:
     """Reports until `stopped()`; returns early only when the service refuses the computer for good
     (a key it no longer takes, a workspace the key is not in). `config` carries what the first
     report, made by `se agent connect` itself, found and was told."""
@@ -132,8 +135,11 @@ async def keep_online(config: dict[str, Any], client: Client, notify: Callable[.
     icons_sent = icons_digest([])
     read_due = clock() + READ_SECONDS
     update_due = clock() + autoupdate.LOOK_SECONDS
+    runs_due = clock() + READ_SECONDS
     while not stopped():
-        if clock() >= update_due:
+        if runs is not None and clock() >= runs_due:
+            runs_due = clock() + await runs.look()
+        if clock() >= update_due and not (runs and runs.busy):  # A newer se takes this process's place, and what it runs with it.
             update()
             update_due = clock() + autoupdate.LOOK_SECONDS
         if clock() >= read_due:
@@ -184,12 +190,17 @@ async def worker(config: dict[str, Any]) -> None:
         write_status(root, record)
 
     notify("online")
-    client = Client(base_url=config.pop("api"), services=config.pop("services"), api_key=config.pop("key"),
+    api, key = config.pop("api"), config.pop("key")
+    client = Client(base_url=api, services=config.pop("services"), api_key=key,
                     workspace_id=config["workspace_id"], client=CLIENT)
     try:
         async with client:
-            await keep_online(config, client, notify, lambda: (root / "stop").exists(),
-                              update=lambda: autoupdate.start(Path(config["home"]), os.environ))
+            runs = AskedRuns(client, {"machine_id": config["machine_id"]}, Path(config["project"] or config["home"]), environment(config, key, api, os.environ))
+            try:
+                await keep_online(config, client, notify, lambda: (root / "stop").exists(),
+                                  update=lambda: autoupdate.start(Path(config["home"]), os.environ), runs=runs)
+            finally:
+                await runs.close()
         if record["state"] != "failed":
             notify("stopped")
     except Exception as error:

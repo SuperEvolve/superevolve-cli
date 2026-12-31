@@ -365,5 +365,7 @@ def test_a_table_made_in_a_hosted_conversation_names_it(tmp_path):
 
     def strict(request):
         return service(request) if request.headers.get("x-session-id") else httpx.Response(403, json={"error": {"code": "forbidden", "message": "a member sandbox must name its hosted session"}})
-    assert bring_together(root, "naming", here, httpx.MockTransport(strict)) is False
+    told = {}
+    assert bring_together(root, "naming", here, httpx.MockTransport(strict), told=told) is False
+    assert told == {"workspace_problem": "403 forbidden"}  # The agent can say why, not only that.
     assert bring_together(root, "naming", hosted, httpx.MockTransport(strict)) is True
