@@ -282,6 +282,10 @@ msgstr "--judge-model 需要填写 se models 列出的平台模型完整标识"
 msgid "--labels names two evaluation runs"
 msgstr "--labels 用来给两次评测起列名"
 
+#: commands/table.py
+msgid "--model and --case go with --run"
+msgstr "--model 和 --case 要和 --run 一起用"
+
 #: commands/bridge.py
 msgid "--model must be the real model id, with no address and no bridge/ prefix"
 msgstr "请填写真实模型 ID，不含地址或 bridge/ 前缀"
@@ -309,6 +313,10 @@ msgstr "--questions 只能和已保存的任务 ID 一起用"
 #: commands/author.py
 msgid "--requirements is empty"
 msgstr "--requirements 不能为空"
+
+#: commands/table.py
+msgid "--run goes with the id of a saved table, and takes --skill once, --model and --case"
+msgstr "--run 要配一张已保存的表的任务 ID，可带一个 --skill，以及 --model 和 --case"
 
 #: commands/datasets.py
 msgid "--runtime takes a runtime se runtimes lists. Leave it out and put the environment version in the authoring requirements or the task's environment/se-environment.json."
@@ -432,6 +440,11 @@ msgstr "该评测记录标识已用于其他输入、输出或规则。新的试
 #: comparison_outputs.py
 msgid "A run's make is any of prompt, model and harness, each by its name"
 msgstr "make 可写 prompt、model、harness，每项写名字"
+
+#: comparison_local.py
+#, python-brace-format
+msgid "A skill's name has only letters, digits, dots and hyphens: {name}"
+msgstr "技能名只能有字母、数字、点和短横线：{name}"
 
 #: commands/table.py
 msgid "A table takes at most two sources"
@@ -1122,6 +1135,16 @@ msgstr "没有 splits.json，也没有 --auto-split：服务会按 60/20/20 把�
 msgid "No such file, evaluation run or saved task: {source}"
 msgstr "没有这个文件、评测记录或已保存的任务：{source}"
 
+#: commands/table.py
+#, python-brace-format
+msgid "No such question in this table: {cases}"
+msgstr "这张表里没有这些题：{cases}"
+
+#: comparison_local.py
+#, python-brace-format
+msgid "No such skill on this computer: {name}. Give its name, or the directory of its SKILL.md."
+msgstr "这台电脑上没有这个技能：{name}。请写技能名，或 SKILL.md 所在的目录。"
+
 #: commands/coverage.py
 msgid "No tasks defined"
 msgstr "尚未设计题目"
@@ -1692,6 +1715,11 @@ msgstr "这个智能体是用 {built} 做的，平台没有用 {agent} 跑过它
 msgid "The background process still runs the older se: run se agent connect"
 msgstr "后台进程还在用旧版 se：请运行 se agent connect"
 
+#: comparison_local.py
+#, python-brace-format
+msgid "The command line of {agent} is not on this computer. Install it and sign in, then run this again."
+msgstr "这台电脑上没有 {agent} 的命令行。装好并登录后再运行。"
+
 #: commands/agent_connect.py
 msgid "The connection receipt does not match this workspace or computer."
 msgstr "连接回执与目标工作区或本机不符。"
@@ -1721,6 +1749,11 @@ msgstr "判分记录里没有这一项"
 msgid "The platform says which version of se it runs and the commit it was built at: the se its member sandboxes hold. se installs that commit of its own repository the way this se was installed (the binary release, uv tool, pipx, or pip), then checks that the se on your PATH says the new version. It asks the platform se already uses (from se login, or SE_API) and sends no API key, so a key that stopped working is no reason to be turned away."
 msgstr "平台会说明它运行哪一版 se、由哪个提交构建：成员沙盒里就是这一份。se 从自己的仓库取这一版，按当初的安装方式（二进制包、uv tool、pipx 或 pip）装上，再核对装好的 se 报出的是新版本。它问的是 se 已经在用的平台（来自 se login 或 SE_API），不发送 API 密钥，所以密钥失效也能升级。"
 
+#: comparison_local.py
+#, python-brace-format
+msgid "The questions were answered by different models: {models}"
+msgstr "各题用了不同的模型：{models}"
+
 #: commands/table_cell.py
 msgid "The rating is kept, but no answer was written. Try again with --regenerate."
 msgstr "评价已保存，但没有生成新答案。请再用 --regenerate 试一次。"
@@ -1737,6 +1770,10 @@ msgstr "运行超时"
 #: commands/table_runs.py
 msgid "The runs have no trials"
 msgstr "评测里没有题目记录"
+
+#: comparison_local.py
+msgid "The sandbox of the agent that ran se does not let it start another one: have this command approved to run outside the sandbox."
+msgstr "运行 se 的智能体在沙箱里，不能再启动另一个智能体。请放行这条命令，让它在沙箱外运行。"
 
 #: commands/auth.py
 msgid "The saved key was no longer accepted; signed in again with a new key"
@@ -2189,6 +2226,10 @@ msgstr "额外提供本账户的成员密钥变量，让网页及小火花也能
 #: commands/evolve.py
 msgid "an evolution with your own model uses the OpenCode driver and that model only"
 msgstr "自带模型进化使用固定的 OpenCode 和同一模型"
+
+#: commands/table.py
+msgid "answer only this question of the table with --run; repeatable"
+msgstr "--run 只答这一题；可重复指定"
 
 #: commands/doctor.py
 #, python-brace-format
@@ -2714,6 +2755,11 @@ msgstr "让 SuperEval 重新生成一个，替换标坏的标准答案"
 msgid "have SuperEval write the criteria of every question of a task's table from its confirmed standard answers; charged to your account"
 msgstr "由 SuperEval 根据已确认的标准答案，为一个任务的每道题生成评分标准，费用计入你的账户"
 
+#: commands/table.py
+#, python-brace-format
+msgid "have an agent of this computer answer the questions of a saved table, each in a session of its own, and add what it answered as a column: {agents}. It uses your own plan or key of that agent"
+msgstr "让这台电脑上的智能体回答一张已保存的表里的题，每题一个独立会话，答案写成新的一列：{agents}。用的是你自己在该智能体的套餐或密钥"
+
 #: text.py
 msgid "held out: scores only, no per-task artifacts"
 msgstr "留出：只给得分，不开放单题产物"
@@ -2787,9 +2833,32 @@ msgstr "已中断：只停止了本机的等待，云端已经开始的任务照
 msgid "invalid shared skill name: {name}"
 msgstr "共享技能名无效: {name}"
 
+#: comparison_local.py
+#, python-brace-format
+msgid "it ended with {code}"
+msgstr "异常结束，退出码 {code}"
+
+#: comparison_local.py
+msgid "it ended without an answer"
+msgstr "结束时没有给出回答"
+
 #: commands/auth.py
 msgid "it has a key but no api, so se cannot tell where the key is from: delete the key from it, or run se login again"
 msgstr "里面有密钥但没有 api，se 不知道这把密钥属于哪个站点：删掉其中的密钥，或重新运行 se login"
+
+#: comparison_local.py
+#, python-brace-format
+msgid "it left {count} files, more than the {most} a cell takes"
+msgstr "留下了 {count} 个文件，超过一格最多的 {most} 个"
+
+#: comparison_local.py
+msgid "it looked into the saved tables, where the answers are"
+msgstr "答题时读了本机保存的表，里面有标准答案，这题作废"
+
+#: comparison_local.py
+#, python-brace-format
+msgid "it took longer than {minutes} minutes"
+msgstr "超过 {minutes} 分钟没有答完"
 
 #: commands/author.py
 #, python-brace-format
@@ -3050,6 +3119,10 @@ msgstr "没有收到回执，重试原命令可沿用 --request-id {key}"
 #: commands/author.py
 msgid "no requirements and no materials: give --requirements or --file"
 msgstr "请提供需求或参考材料"
+
+#: comparison_local.py
+msgid "no skill"
+msgstr "不装技能"
 
 #: commands/evolve.py
 msgid "no split"
@@ -4133,6 +4206,10 @@ msgstr "成员在预览里的选择，JSON：{\"categories\": {\"<category>\": t
 msgid "the message was received, but the retry id on this computer could not be cleared"
 msgstr "消息已有回执，但本机未能清除重试编号"
 
+#: commands/table.py
+msgid "the model --run answers with"
+msgstr "--run 答题用的模型"
+
 #: commands/bridge.py
 msgid "the model id the local server or the provider actually accepts"
 msgstr "本地或供应商实际接受的模型 ID"
@@ -4721,6 +4798,21 @@ msgstr "生成一道在默认运行环境上运行、能直接通过 se benchmar
 #: commands/runs.py
 msgid "your own model (bridge/) can only be used by the opencode driver"
 msgstr "自带模型仅用于 OpenCode 作答"
+
+#: comparison_local.py
+#, python-brace-format
+msgid "{agent} answered no question: {reason}"
+msgstr "{agent} 一题都没有答成：{reason}"
+
+#: comparison_local.py
+#, python-brace-format
+msgid "{agent} does not say which model it uses: give one with --model"
+msgstr "{agent} 不会说明自己用的是哪个模型，请用 --model 指定"
+
+#: comparison_local.py
+#, python-brace-format
+msgid "{agent} has another skill named {name} installed, and would read that one. Rename one of them."
+msgstr "{agent} 已装了另一个同名技能 {name}，会读到那一个。请给其中一个改名。"
 
 #: commands/tools.py text.py
 #, python-brace-format
@@ -5359,6 +5451,11 @@ msgstr "{value} 要大于等于 1"
 #, python-brace-format
 msgid "{value} must be between 0 and 10"
 msgstr "{value} 要在 0 到 10 之间"
+
+#: comparison_local.py
+#, python-brace-format
+msgid "{variable} names no program: {program}"
+msgstr "{variable} 指定的程序不存在：{program}"
 
 #: commands/check.py
 #, python-brace-format

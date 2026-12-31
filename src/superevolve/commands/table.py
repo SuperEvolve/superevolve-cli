@@ -8,6 +8,7 @@ import asyncio
 import contextlib
 import json
 import re
+import tempfile
 from pathlib import Path
 
 import httpx
@@ -27,10 +28,11 @@ from ..comparison import (
     snapshot,
     versions,
 )
-from ..comparison_answered import answered, is_answers
+from ..comparison_answered import answered, described, is_answers
 from ..comparison_answered import asked as asked_alone
 from ..comparison_answers import SOON, confirmed, sync
 from ..comparison_check import settle, to_check
+from ..comparison_local import LAUNCHERS, answer
 from ..comparison_outputs import attach_files
 from ..comparison_outputs import count as count_files
 from ..comparison_ratings import rated
@@ -71,6 +73,9 @@ def register_table(actions: argparse._SubParsersAction, common: argparse.Argumen
     area.add_argument("--change", help=_("what changed between the two sets of answers"))
     area.add_argument("--scope", choices=SCOPES, help=_("mark validation cases for the same table or keep grading audits in history"))
     area.add_argument("--questions", action="store_true", help=_("only print the questions of a saved table, without any answer: for an agent that is to answer them"))
+    area.add_argument("--run", choices=tuple(LAUNCHERS), metavar="AGENT", help=_("have an agent of this computer answer the questions of a saved table, each in a session of its own, and add what it answered as a column: {agents}. It uses your own plan or key of that agent").format(agents=", ".join(LAUNCHERS)))
+    area.add_argument("-m", "--model", help=_("the model --run answers with"))
+    area.add_argument("--case", action="append", metavar="CASE", help=_("answer only this question of the table with --run; repeatable"))
     area.add_argument("--redraft", action="store_true", help=_("correct or extend a table of the same runs: the earlier draft is set aside"))
     area.set_defaults(handler=table)
     score = actions.add_parser("score", parents=[common], help=_("have SuperEval score both answer columns of a task's table on its criteria; charged to your account"))
@@ -158,7 +163,35 @@ def adds_to(value: object) -> str | None:
     return "contents" if named and "columns" not in value else None
 
 
+async def run_here(context: Context, args: argparse.Namespace) -> Result:
+    """Reads the questions, has the agent answer them, and adds its answers, each step as anyone else would."""
+    root, skills = directory(context.home), args.skill or []
+    if len(args.source) + bool(args.task) != 1 or len(skills) > 1 or args.questions or args.change or args.title or args.labels or args.scope or args.redraft:
+        raise invalid_input(_("--run goes with the id of a saved table, and takes --skill once, --model and --case"))
+    task = args.task or args.source[0]
+    plain = {**vars(args), "run": None, "model": None, "case": None, "skill": None, "source": [], "task": task}
+    questions = (await table(context, argparse.Namespace(**{**plain, "questions": True}))).data["questions"]
+    if unknown := set(args.case or []) - {one["case"] for one in questions}:
+        raise invalid_input(_("No such question in this table: {cases}").format(cases=", ".join(sorted(unknown))))
+    questions = [one for one in questions if not args.case or one["case"] in args.case]
+    saved = task_views(versions(root), task)
+    # Nothing is spent on answers the table could not take.
+    answered(root, task, saved, {"run": dict.fromkeys(("id", "prompt", "model", "harness"), "check"), "answers": [{"case": questions[0]["case"], "reply": "check"}]})
+    with tempfile.TemporaryDirectory(prefix="se-run-", ignore_cleanup_errors=True) as place:
+        work = Path(place).resolve()
+        value, failed = await answer(args.run, questions, work, home=context.home, cwd=context.cwd, environ=context.environ, skill=skills[0] if skills else None, model=args.model,
+                                     paired=described(root, task, saved), tell=context.out.progress)
+        (work / "answers.json").write_text(json.dumps(value, ensure_ascii=False), encoding="utf-8")
+        result = await table(context, argparse.Namespace(**{**plain, "source": [str(work / "answers.json")]}))
+    result.data.update(run=value["run"], answered=len(value["answers"]), **({"failed": failed} if failed else {}))
+    return result
+
+
 async def table(context: Context, args: argparse.Namespace) -> Result:
+    if args.run:
+        return await run_here(context, args)
+    if args.model or args.case:
+        raise invalid_input(_("--model and --case go with --run"))
     root, given = directory(context.home), list(args.source)
     if len(given) > 2:
         raise invalid_input(_("A table takes at most two sources"))

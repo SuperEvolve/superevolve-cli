@@ -40,6 +40,11 @@ def asked(root: Path, task: str, saved: list[dict]) -> list[dict[str, str]]:
             for number, row in enumerate(data["rows"], 1)]
 
 
+def described(root: Path, task: str, saved: list[dict]) -> bool:
+    """Whether the expected answers of this table are a name and what is said of it."""
+    return any("description" in (row.get("before_meta") or {}) for row in _base(root, task, saved)[1]["rows"])
+
+
 def is_answers(value: object) -> bool:
     return isinstance(value, dict) and "answers" in value and "rows" not in value
 
