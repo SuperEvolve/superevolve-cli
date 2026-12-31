@@ -7,6 +7,11 @@ adds, and never breaks a command line that worked.
 
 ## 0.6.2
 
+### Added
+
+- In a conversation on superevolve.ai, `--skill DIRECTORY` with `--model-source own` sends that skill along: the
+  person's computer gives it to that evaluation alone and installs nothing. New error code: `skill_name_taken`.
+
 ### Fixed
 
 - `se eval run TABLE` on your own computer answers questions that are judged by a script of their own

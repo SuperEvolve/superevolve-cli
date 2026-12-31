@@ -481,7 +481,7 @@ msgstr "该评测记录标识已用于其他输入、输出或规则。新的试
 msgid "A run's make is any of prompt, model and harness, each by its name"
 msgstr "make 可写 prompt、model、harness，每项写名字"
 
-#: comparison_local.py
+#: commands/ask_computer.py comparison_local.py
 #, python-brace-format
 msgid "A skill's name has only letters, digits, dots and hyphens: {name}"
 msgstr "技能名只能有字母、数字、点和短横线：{name}"
@@ -1927,6 +1927,16 @@ msgstr "保存的密钥已不再被接受；已重新登录并换上新密钥"
 #: commands/table_runs.py
 msgid "The score the evaluation gave"
 msgstr "原评测给出的分数"
+
+#: commands/ask_computer.py
+#, python-brace-format
+msgid "The skill has a file that is not text, which cannot be sent to a computer: {file}"
+msgstr "技能里有一个不是文字的文件，不能送到电脑上：{file}"
+
+#: commands/ask_computer.py
+#, python-brace-format
+msgid "The skill is too large to send to a computer: up to {files} files and {size} KB"
+msgstr "技能太大，不能送到电脑上：最多 {files} 个文件、{size} KB"
 
 #: commands/table_cell.py
 msgid "The standard answer of this row is not rated bad. Use --rate bad --regenerate."
@@ -5394,6 +5404,11 @@ msgstr "{flag} {item}：要写成 KEY=VALUE"
 #, python-brace-format
 msgid "{flag} {value}: the address must start with http:// or https://"
 msgstr "{flag} {value}：要写 http:// 或 https:// 开头的地址"
+
+#: commands/ask_computer.py
+#, python-brace-format
+msgid "{harness} on their computer has a skill named {skill} installed and would read that one. Give the new version another name in its SKILL.md, such as {skill}-2, then run this again"
+msgstr "他电脑上的 {harness} 已经装了名为 {skill} 的技能，会读到那一份。在新版的 SKILL.md 里换个名字，例如 {skill}-2，再运行这条命令"
 
 #: commands/ask_computer.py
 #, python-brace-format

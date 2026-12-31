@@ -14,6 +14,7 @@ import re
 import signal
 import subprocess
 import sys
+import tempfile
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -31,15 +32,34 @@ ASK_SECONDS, RETRY_SECONDS, ABSENT_SECONDS = 3.0, 30.0, 600.0
 NAME = re.compile(r"[A-Za-z0-9][^\0\r\n]*")
 
 
-def command(asked: Mapping[str, Any]) -> list[str]:
+def command(asked: Mapping[str, Any], given: Path | None = None) -> list[str]:
     """The arguments of se for what is asked; ValueError for what could be read as another option."""
     table, harness, model, skill, tasks = (asked.get(key) for key in ("table", "harness", "model", "skill", "tasks"))
     if harness not in ("claude", "codex") or not all(isinstance(one, str) and NAME.fullmatch(one) for one in [table, *filter(None, [model, skill]), *(tasks or [])]):
         raise ValueError
-    # A skill is one the agent reads, by name: a path is never followed.
+    # A skill is one the agent reads, by name: a path is never followed. One that came with the request is in given.
     if skill and re.search(r"[/\\]|^\.", skill):
         raise ValueError
+    skill = str(given) if given else skill
     return ["eval", "run", table, "--harness", harness, "--model-source", "own", *(["-m", model] if model else []), *(["--skill", skill] if skill else []), *(["--tasks", *tasks] if tasks else [])]
+
+
+def unpacked(asked: Mapping[str, Any], place: Path) -> Path | None:
+    """Writes the files of the skill that came with the request below place; ValueError for a path that leaves it."""
+    files, name = asked.get("skill_files"), asked.get("skill")
+    if files is None:
+        return None
+    if not isinstance(files, dict) or "SKILL.md" not in files or not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9][\w.-]*", name):
+        raise ValueError
+    folder = place.resolve() / name
+    for path, text in files.items():
+        parts = str(path).split("/")
+        if not isinstance(text, str) or "\\" in path or any(not part or part.startswith(".") or ":" in part for part in parts):
+            raise ValueError
+        at = folder.joinpath(*parts)
+        at.parent.mkdir(parents=True, exist_ok=True)
+        at.write_text(text, encoding="utf-8", newline="")
+    return folder
 
 
 def environment(config: Mapping[str, Any], key: str, api: str | None, environ: Mapping[str, str]) -> dict[str, str]:
@@ -94,10 +114,14 @@ class AskedRuns:
                 continue
 
     async def _run(self, asked: dict[str, Any]) -> None:
+        with tempfile.TemporaryDirectory(prefix="se-asked-", ignore_cleanup_errors=True) as place:
+            await self._run_in(asked, Path(place))
+
+    async def _run_in(self, asked: dict[str, Any], place: Path) -> None:
         said: list[str] = []
         try:
-            arguments = command(asked)
-        except ValueError:
+            arguments = command(asked, unpacked(asked, place))
+        except (ValueError, OSError):
             await self._say(asked["id"], "failed", "se cannot run this request")
             return
         try:
