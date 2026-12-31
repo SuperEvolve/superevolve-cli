@@ -37,6 +37,7 @@ from ..context import Context
 from ..draft import _text
 from ..errors import REFUSED, CliError, invalid_input
 from ..i18n import _
+from ..make_names import driver_name, model_name
 from ..output import Result
 from .datasets import _unpack
 from .files import read_file, trials_of
@@ -145,21 +146,6 @@ async def solutions(client: Client, run: models.EvalRun, cases: list[str]) -> di
     except ApiError:
         pass
     return found
-
-
-BRANDS = {"deepseek": "DeepSeek", "gpt": "GPT", "glm": "GLM", "minimax": "MiniMax"}
-DRIVERS = {"dsh": "DSH", "claude": "Claude Code", "codex": "Codex", "cursor": "Cursor", "opencode": "OpenCode"}
-
-
-def model_name(model: str) -> str:
-    """A model's id as it is written: deepseek-v4-1-flash is DeepSeek V4.1 Flash."""
-    plain = re.sub(r"(?<=\d)-(?=\d{1,2}(?:-|$))", ".", model.rsplit("/", 1)[-1])
-    said = " ".join(BRANDS.get(part.lower()) or (part.upper() if re.fullmatch(r"[vV]\d.*|\d+(?:\.\d+)?[bBkK]", part) else part[:1].upper() + part[1:]) for part in plain.split("-") if part)
-    return re.sub(r"^GPT (?=\d)", "GPT-", said)
-
-
-def driver_name(agent: str) -> str:
-    return DRIVERS.get(agent.lower().removesuffix("-code"), agent)
 
 
 def make(run: models.EvalRun) -> dict[str, str]:

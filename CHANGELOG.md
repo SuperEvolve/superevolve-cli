@@ -27,6 +27,11 @@ adds, and never breaks a command line that worked.
   `SE_CLAUDE_CODE_PROGRAM` names the program to start.
 - `--local --driver custom --command "..."` takes any program that reads a question from standard input and
   prints the answer. The head of its column says that se cannot tell whether it read the skill.
+- With a model of the platform, a local run first asks it one short question the way the agent will, and ends at
+  once with the reason (`model_unavailable`) when the model takes no such calls.
+- A question without a standard answer shows the answer you call good as its expected answer, in whichever table of
+  the task you open. The last one called good stands; taking the rating back takes it away.
+- A cell plays the audio a run left (mp3, wav, m4a, aac, ogg, opus, flac), as it shows an image or a video.
 - A large table opens at once and is sent by the page's own process afterwards; a rating does not wait for it.
 
 ### Breaking

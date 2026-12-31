@@ -16,7 +16,7 @@ from typing import Any
 
 import httpx
 
-from .comparison_ratings import VALUES, _keep, _kept, now, told, write
+from .comparison_ratings import VALUES, _keep, _kept, now, replies, told, write
 from .comparison_sync import headers
 
 ROUTE = "/v1/answers"
@@ -33,6 +33,11 @@ def content(row: dict, side: str) -> dict:
 
 def answer_id(answer: dict) -> str:
     return hashlib.sha256(json.dumps(answer, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
+
+
+def identity(answer: dict, reply: str) -> str:
+    """The id of an answer in a cell. reply is what ratings know it by, which has the files it came with."""
+    return answer_id(answer if reply == answer["text"] else {**answer, "reply": reply})
 
 
 def _path(root: Path, task: str) -> Path:
@@ -77,8 +82,8 @@ def take_marks(root: Path, task: str, given: Mapping[str, dict]) -> None:
         _save(root, task, state)
 
 
-def _reply(task: str, original: str, answer: dict) -> dict:
-    return {"task_id": task, "original": original, "reply": answer["text"], "description": answer.get("description"), "tags": answer.get("tags", [])}
+def _reply(task: str, original: str, answer: dict, reply: str) -> dict:
+    return {"task_id": task, "original": original, "reply": reply, "description": answer.get("description"), "tags": answer.get("tags", [])}
 
 
 class Answers:
@@ -101,13 +106,14 @@ class Answers:
         self.originals: dict[str, str] = {}
         for view in [source, *(v for v in views if v is not source)]:
             page = read(root, view["id"]) if view.get("case_keys") else None
-            for number, (key, row) in enumerate(zip(view["case_keys"], json.loads(page)["rows"], strict=True) if page else (), 1):
+            known = replies(root, view["id"]) if page else []
+            for number, (key, row, named) in enumerate(zip(view["case_keys"], json.loads(page)["rows"], known, strict=True) if page else (), 1):
                 if key not in self.found:
                     continue
                 self.originals.setdefault(key, row["original"])
                 for side in ("before", "after"):
                     if row[side].strip() and not row.get(side + "_missing"):
-                        one = self._add(key, content(row, side), row["original"], view["saved"] / 1_000_000)
+                        one = self._add(key, content(row, side), row["original"], view["saved"] / 1_000_000, named[side])
                         one["cells"].append({"id": view["id"], "row": number, "side": side})
                         if view is source and side == "before":
                             self.first[key] = one["id"]
@@ -121,12 +127,14 @@ class Answers:
             if held and "rating" in one and one["marked_at"] > held["rated_at"]:
                 held.update(rating=one["rating"], rated_at=one["marked_at"], reason=one.get("reason"))
 
-    def _add(self, key: str, answer: dict, original: str, saved: float) -> dict:
-        one = self.found[key].setdefault(answer_id(answer), {"id": answer_id(answer), "answer": answer, "saved": saved, "cells": [], "originals": [], "rating": None, "rated_at": "", "reason": None})
+    def _add(self, key: str, answer: dict, original: str, saved: float, reply: str | None = None) -> dict:
+        reply = answer["text"] if reply is None else reply
+        at = identity(answer, reply)
+        one = self.found[key].setdefault(at, {"id": at, "answer": answer, "reply": reply, "saved": saved, "cells": [], "originals": [], "rating": None, "rated_at": "", "reason": None})
         one["saved"] = min(one["saved"], saved)
         if original not in one["originals"]:
             one["originals"].append(original)
-            kept = _kept(self.root, _reply(self.task, original, answer))
+            kept = _kept(self.root, _reply(self.task, original, answer, reply))
             if kept and kept["rated_at"] > one["rated_at"]:
                 one.update(rating=kept["value"], rated_at=kept["rated_at"], reason=kept.get("reason"))
         return one
@@ -203,17 +211,10 @@ def confirmed(root: Path, task: str, questions: Mapping[str, dict]) -> dict[str,
         at = answers.current(key)[0] if key in answers.found else None
         if at and answers.found[key][at]["rating"] == "good":
             held = answers.found[key][at]["answer"]
-            others = [one for one in question["answers"] if answer_id({k: v for k, v in one.items() if k != "rating"}) not in (at, answers.first.get(key))]
+            told_already = (held, answers.found[key].get(answers.first.get(key, ""), {}).get("answer"))
+            others = [one for one in question["answers"] if {k: v for k, v in one.items() if k != "rating"} not in told_already]
             ready[key] = {**question, "answers": [{**held, "rating": "good"}, *others]}
     return ready
-
-
-def standard(root: Path, task: str, view: str) -> dict[str, dict]:
-    """The answers of the standard column of this table; nothing when it is another table or has no such column."""
-    answers = Answers(root, task)
-    if not answers.plan or answers.plan["source"] != view:
-        return {}
-    return {key: answers.found[key][at]["answer"] for key in answers.keys if (at := answers.current(key)[0])}
 
 
 def mark(root: Path, task: str, key: object, answer: object, *, value: object = None, reason: object = None, choose: bool = False) -> bool:
@@ -232,7 +233,7 @@ def mark(root: Path, task: str, key: object, answer: object, *, value: object = 
             _save(root, task, answers.state)
         if not choose or value != one["rating"]:
             for original in one["originals"]:
-                _keep(root, _reply(task, original, one["answer"]), value, at, reason)  # type: ignore[arg-type]
+                _keep(root, _reply(task, original, one["answer"], one["reply"]), value, at, reason)  # type: ignore[arg-type]
         return True
 
 

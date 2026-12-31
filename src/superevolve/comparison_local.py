@@ -22,10 +22,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from .comparison_models import CHAT, lent
+from .comparison_models import CHAT, MESSAGES, RESPONSES, lent, refused
 from .errors import CliError, invalid_input
 from .i18n import _
 from .local_agents import AGENTS, Agent, _skills, frontmatter, read_skill
+from .make_names import model_name
 
 AT_ONCE = 4
 PATIENCE = 900.0  # Seconds a question may take.
@@ -57,6 +58,7 @@ class Launcher:
     writes: tuple[str, ...] | None = None  # For an agent without a sandbox of its own, which gets one here: where it keeps its state, in the home directory.
     lent: Callable[[str, str, str, Path], dict[str, str | None]] | None = None  # The variables that have it call a model of the platform, None for one to take away.
     borrows: bool = False  # It answers with a model of the platform only.
+    speaks: str = CHAT  # How it calls a model.
     settings: tuple[tuple[str, str], ...] = ()  # Variables that set it up for a session nobody watches.
 
 
@@ -217,9 +219,9 @@ def _agent(kind: str) -> Agent:
 
 
 LAUNCHERS: dict[str, Launcher] = {
-    "claude-code": Launcher(_agent("claude-code"), ("claude",), ".claude/skills", lambda name: f"/{name} ", _claude_command, _claude_read, True, lent=_claude_lent),
+    "claude-code": Launcher(_agent("claude-code"), ("claude",), ".claude/skills", lambda name: f"/{name} ", _claude_command, _claude_read, True, lent=_claude_lent, speaks=MESSAGES),
     "codex": Launcher(_agent("codex"), ("codex", "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"), ".agents/skills",
-                      lambda name: f"${name} ", _codex_command, _codex_read, False, lent=_codex_lent),
+                      lambda name: f"${name} ", _codex_command, _codex_read, False, lent=_codex_lent, speaks=RESPONSES),
     # The command line inside the app (5.13.2). The app opens its sign-in to what it starts itself only, so this one answers
     # with a model of the platform, in a directory of its own for its settings, and reads no skill but the one it is given.
     "workbuddy": Launcher(replace(_agent("workbuddy"), user_dirs=()), (WORKBUDDY,), ".codebuddy/skills", lambda name: f"Use the {name} skill.\n\n", _workbuddy_command, _claude_read, False, (), lent=_workbuddy_lent, borrows=True),
@@ -419,6 +421,9 @@ async def answer(launcher: Launcher, questions: list[dict[str, str]], work: Path
         return await _answer(launcher, questions, work, **given, own={})
     if not model:
         raise invalid_input(_("Name a model of the platform with --model: se models lists them"))
+    # Which way a program of the person's own calls is not known here.
+    if launcher.reads.kind != CUSTOM and (why := await asyncio.to_thread(refused, *models, model, launcher.speaks)):
+        raise CliError("model_unavailable", _("{model} does not take calls from {agent} now: {reason}. Name another model with --model, or use another agent.").format(model=model, agent=launcher.reads.label, reason=why.rstrip(".")), 5)
     with lent(*models, model) as (url, token):
         place = work / ".lent"
         place.mkdir()
@@ -497,6 +502,6 @@ async def _answer(launcher: Launcher, questions: list[dict[str, str]], work: Pat
     used = sorted({said.model for _case, said in told if said.model and not said.error})
     if len(used) > 1:
         raise CliError("agent_failed", _("The questions were answered by different models: {models}").format(models=", ".join(used)), 5)
-    run = {"id": f"{kind}-{datetime.now(UTC):%Y%m%dT%H%M%S%f}", "model": used[0] if used else model or "", "harness": launcher.reads.label, "prompt": (_("{skill} (use not confirmed)").format(skill=shown) if kind == CUSTOM else shown) or _("no skill")}
+    run = {"id": f"{kind}-{datetime.now(UTC):%Y%m%dT%H%M%S%f}", "model": model_name(used[0] if used else model or ""), "harness": launcher.reads.label, "prompt": (_("{skill} (use not confirmed)").format(skill=shown) if kind == CUSTOM else shown) or _("no skill")}
     answers = [{"case": case, **(_pair(said.reply) if paired else {"reply": said.reply.strip()}), **({"files": said.files} if said.files else {})} for case, said in told if not said.error]
     return {"run": run, "answers": answers}, failed

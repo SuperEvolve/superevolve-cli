@@ -70,17 +70,19 @@ def short(text: str) -> str:
 
 
 def replies(root: Path, view: str) -> list[dict]:
-    """The rows with what each cell holds in words, as ratings know them."""
+    """The rows with what each cell holds, as ratings know it."""
     from .comparison import BLANK, read
     from .comparison_outputs import outputs
     page = read(root, view)
     data = json.loads(page) if page else {"rows": []}
-    left = outputs(root, view, data) if any(BLANK in (row["before"], row["after"]) for row in data["rows"]) else {}
+    left = outputs(root, view, data)
 
     def own(number: int, row: dict, side: str) -> str:
-        """The reply of a cell. One without words in the table is told from the others by what its run left."""
+        """What was said, and the files left: two answers in the same words with different files are two answers."""
         kept = left.get(f"{number}.{side}", {})
-        return row[side] if row[side] != BLANK else short(kept.get("reply") or " ".join(f"{one['name']}:{one['sha256'][:16]}" for one in kept.get("files", [])) or BLANK)
+        words = row[side] if row[side] != BLANK else short(kept.get("reply") or "")
+        files = short(" ".join(f"{one['name']}:{one['sha256'][:16]}" for one in kept.get("files", [])))
+        return "\n".join(filter(None, (words, files))) or BLANK
     return [{**row, **{side: own(number, row, side) for side in ("before", "after")}} for number, row in enumerate(data["rows"], 1)]
 
 

@@ -6,6 +6,7 @@ import contextlib
 import json
 import secrets
 import threading
+import time
 from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit, urlunsplit
@@ -13,8 +14,9 @@ from urllib.parse import urlsplit, urlunsplit
 import httpx
 
 CHAT = "/v1/chat/completions"
+MESSAGES, RESPONSES = "/v1/messages", "/v1/responses"
 # What the agents speak: Claude Code the first two, Codex the last. The platform takes each of them for every model.
-PATHS = {"/v1/messages", "/v1/messages/count_tokens", CHAT, "/v1/responses"}
+PATHS = {MESSAGES, "/v1/messages/count_tokens", CHAT, RESPONSES}
 
 
 def address_of(api: str) -> str:
@@ -22,6 +24,28 @@ def address_of(api: str) -> str:
     parts = urlsplit(api)
     first, dot, rest = parts.netloc.partition(".")
     return urlunsplit((parts.scheme, first.replace("platform", "model") + dot + rest, "", "", ""))
+
+
+def refused(address: str, key: str, model: str, path: str, transport: httpx.BaseTransport | None = None) -> str:
+    """Why the model takes no calls the way this agent makes them, or nothing. An agent tries again for minutes before it says so."""
+    asked = {"input": "hi", "max_output_tokens": 16} if path == RESPONSES else {"messages": [{"role": "user", "content": "hi"}], "max_tokens": 16}
+    said = ""
+    with httpx.Client(timeout=60, transport=transport) as client:
+        for wait in (2, 0):
+            try:
+                answer = client.post(address + path, json={"model": model, **asked}, headers={"authorization": f"Bearer {key}"})
+            except httpx.HTTPError as error:
+                said = type(error).__name__
+            else:
+                if answer.status_code < 400 or answer.status_code == 400:  # A model may want more than so short a question gives.
+                    return ""
+                with contextlib.suppress(ValueError, KeyError, TypeError):
+                    said = str(answer.json()["error"]["message"])
+                said = f"{answer.status_code} {said}".strip()
+                if answer.status_code < 500 and answer.status_code != 429:
+                    break
+            time.sleep(wait)
+    return said
 
 
 @contextlib.contextmanager

@@ -16,9 +16,12 @@ from superevolve.comparison import (
     save,
     snapshot,
     versions,
+    with_artifacts,
 )
+from superevolve.comparison_check import look
+from superevolve.comparison_expected import with_expected
 from superevolve.comparison_outputs import attach_files
-from superevolve.comparison_ratings import _key, rate, ratings, short
+from superevolve.comparison_ratings import _key, rate, rated, ratings, short
 from superevolve.comparison_record import change, record
 from superevolve.comparison_store import bring_together, digest, parts, send_opinions
 from superevolve.comparison_tasks import link_task
@@ -224,6 +227,50 @@ def test_a_rating_of_what_a_run_left_goes_by_its_files(tmp_path):
     service.kept["naming"]["rating", _key({"task_id": "naming", **said})] = ("e" * 64, {**said, "value": "bad", "reason": "vague", "rated_at": "2026-12-30T00:00:00.000Z"})
     assert ask(roots[1], service) and ratings(roots[1], view) == {"1.before": "bad", "1.after": "good"}
     assert ask(roots[1], service) and service.calls == [("GET", [])]
+
+
+def test_the_same_words_with_different_files_are_two_answers(tmp_path):
+    root = directory(tmp_path)
+    (tmp_path / "a.md").write_text("hello")
+    (tmp_path / "b.csv").write_text("x")
+    page, _ = snapshot({"title": "Names", "rows": [{"original": "ask", "before": "done", "after": "done"}], "case_ids": ["one"], "runs": [{"id": "A"}, {"id": "B"}]})
+    view = identity(page)
+    save(root, page, task="naming")
+    link_task(root, page, "naming", "Names")
+    attach_files(root, view, {"rows": [{"case": "one", "before": {"files": ["a.md"]}, "after": {"files": ["b.csv"]}}]}, tmp_path)
+    assert rate(root, view, 1, "before", "bad") == {"1.before": "bad"}
+    assert rate(root, view, 1, "after", "good") == {"1.before": "bad", "1.after": "good"}
+    # The console names it the same way: rated-table.test.ts has this value.
+    assert {one["reply"] for one in rated(root, "naming")} == {"done\na.md:2cf24dba5fb0a30e", "done\nb.csv:2d711642b726b044"}
+
+
+def test_the_answer_called_good_is_the_expected_one_where_there_is_no_standard(tmp_path):
+    root = directory(tmp_path)
+    (tmp_path / "a.md").write_text("hello")
+    rows = [{"original": "ask", "before": "one", "after": "two"}, {"original": "more", "before": "three", "after": "four"}]
+    pages = [snapshot({"title": "Names", "rows": rows, "case_ids": ["x", "y"], "runs": [{"id": left}, {"id": right}]})[0] for left, right in ("AB", "CD")]
+    for page in pages:
+        save(root, page, task="naming")
+        link_task(root, page, "naming", "Names")
+    first, second = map(identity, pages)
+    attach_files(root, first, {"rows": [{"case": "x", "after": {"files": ["a.md"]}}, {"case": "y", "standard": {"reply": "given"}}]}, tmp_path)
+
+    def shown(view):
+        page = with_artifacts(root, read(root, view))
+        return [(row.get("kind"), (row.get("standard_output") or {}).get("reply"), row.get("standard_cell")) for row in json.loads(with_expected(root, view, page))["rows"]]
+    assert shown(first) == [(None, None, None), (None, "given", None)]
+    rate(root, first, 1, "after", "good")
+    rate(root, first, 2, "after", "good")  # This question has an answer of its own.
+    cell = {"id": first, "row": 1, "side": "after"}
+    # It is there whichever runs are compared, with its files.
+    files = json.loads(with_expected(root, second, read(root, second)))["rows"][0]["standard_output"]["files"]
+    assert [(one["name"], one["url"]) for one in files] == [("a.md", f"/api/comparison/files/{first}/1/after/a.md")]
+    assert shown(first) == shown(second) == [("expected", "two", cell), (None, "given", None)]
+    assert "standard" not in look(root, first)[0].get("x", [])
+    rate(root, first, 1, "before", "good")
+    assert shown(first)[0] == ("expected", "one", {**cell, "side": "before"})
+    rate(root, first, 1, "before", None)
+    assert shown(first)[0][1] == "two"
 
 
 def test_the_console_and_se_name_a_reply_alike():

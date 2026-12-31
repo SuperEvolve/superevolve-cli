@@ -48,7 +48,8 @@ else:
 
 
 @pytest.fixture
-def run(tmp_path):
+def run(tmp_path, monkeypatch):
+    monkeypatch.setattr("superevolve.comparison_local.refused", lambda *_asked: "")
     home, bin_ = tmp_path / "home", tmp_path / "bin"
     home.mkdir()
     bin_.mkdir()
@@ -87,7 +88,7 @@ def skill(folder, text="Do it well."):
     return folder
 
 
-@pytest.mark.parametrize(("agent", "called", "place", "model"), [("codex", "$good ", ".agents", "asked-for"), ("claude", "/good ", ".claude", "claude-actual")])
+@pytest.mark.parametrize(("agent", "called", "place", "model"), [("codex", "$good ", ".agents", "Asked For"), ("claude", "/good ", ".claude", "Claude Actual")])
 def test_each_question_gets_a_session_that_sees_the_skill_and_nothing_else(run, tmp_path, agent, called, place, model):
     run.table(["one", "plot two"])
     skill(tmp_path / "good")
@@ -234,7 +235,7 @@ print(json.dumps({{"type": "result", "subtype": "success", "result": json.dumps(
     run.table(["reads", "skips"])
     site = {"SE_API": "http://test-platform.invalid", "SE_KEY": "ACCOUNT-KEY"}
     done = run("--driver", "workbuddy", "-m", "ark/m", "--skill", str(skill), **site)
-    assert (done["run"]["harness"], done["run"]["model"], done["answered"]) == ("WorkBuddy", "ark/m", 1)
+    assert (done["run"]["harness"], done["run"]["model"], done["answered"]) == ("WorkBuddy", "M", 1)
     assert done["failed"] == [{"case": "1", "reason": "it did not read the skill naming"}]
     told = json.loads(run.column(done)[0])
     assert told["key"] is False and told["url"].startswith("http://127.0.0.1:")
@@ -280,6 +281,29 @@ def test_the_sandbox_around_se_stands_in_for_the_agents_own_only_where_it_closes
         assert (off in command) is confined
 
 
+def test_a_model_that_takes_no_calls_is_said_before_anything_starts(run, monkeypatch):
+    import httpx
+
+    from superevolve import comparison_local as local
+    from superevolve.comparison_models import CHAT, MESSAGES, RESPONSES
+    from superevolve.comparison_models import refused as asks
+    monkeypatch.setattr("superevolve.comparison_models.time.sleep", lambda _seconds: None)
+    seen = []
+
+    def platform(request):
+        seen.append(request.url.path)
+        status = {MESSAGES: 503, RESPONSES: 402, CHAT: 200}[request.url.path]
+        return httpx.Response(status, json={"error": {"message": "not now"}})
+    told = [asks("https://m.example.com", "KEY", "ark/m", path, httpx.MockTransport(platform)) for path in (MESSAGES, RESPONSES, CHAT)]
+    assert told == ["503 not now", "402 not now", ""] and seen == [MESSAGES, MESSAGES, RESPONSES, CHAT]
+
+    monkeypatch.setattr(local, "refused", lambda _url, _key, model, path: f"503 {model} {path}")
+    run.table(["one"])
+    site = {"SE_API": "http://test-platform.invalid", "SE_KEY": "ACCOUNT-KEY"}
+    said = run("--driver", "claude", "-m", "platform/ark/m", SE_CLAUDE_CODE_PROGRAM="gone", **site)
+    assert said["code"] == "model_unavailable" and f"503 ark/m {MESSAGES}" in said["message"]
+
+
 def test_a_dry_run_starts_nothing(run):
     run.table(["one", "two"])
     done = run("--driver", "codex", "-m", "m", "-l", "1", "--dry-run", SE_CODEX_PROGRAM="gone")
@@ -289,7 +313,7 @@ def test_a_dry_run_starts_nothing(run):
 def test_the_agent_and_the_model_are_chosen_apart(run):
     run.table(["one"])
     site = {"SE_API": "http://test-platform.invalid", "SE_KEY": "ACCOUNT-KEY"}
-    for driver, model in (("codex", "ark/m"), ("claude", "claude-actual")):
+    for driver, model in (("codex", "M"), ("claude", "Claude Actual")):
         done = run("--driver", driver, "-m", "platform/ark/m", **site)
         said = json.loads(run.column(done)[0])
         assert said["lent"].startswith("http://127.0.0.1:") and "platform/" not in " ".join(said["args"]) and done["run"]["model"] == model

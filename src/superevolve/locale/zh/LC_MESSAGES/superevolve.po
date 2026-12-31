@@ -5155,6 +5155,11 @@ msgstr "{path} 里的 {key}"
 msgid "{message} ({code})"
 msgstr "{message}（{code}）"
 
+#: comparison_local.py
+#, python-brace-format
+msgid "{model} does not take calls from {agent} now: {reason}. Name another model with --model, or use another agent."
+msgstr "{model} 现在接不了 {agent} 的调用：{reason}。用 --model 换一个模型，或换一个智能体。"
+
 #: commands/author.py
 #, python-brace-format
 msgid "{name} ({error})"

@@ -24,6 +24,7 @@ HEAD = 1200  # Characters of a text shown in the cell without asking for the fil
 IMAGES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp",
           ".avif": "image/avif", ".bmp": "image/bmp", ".svg": "image/svg+xml"}
 VIDEOS = {".mp4": "video/mp4", ".webm": "video/webm", ".mov": "video/quicktime", ".m4v": "video/mp4"}
+AUDIOS = {".mp3": "audio/mpeg", ".wav": "audio/wav", ".m4a": "audio/mp4", ".aac": "audio/aac", ".ogg": "audio/ogg", ".oga": "audio/ogg", ".opus": "audio/ogg", ".flac": "audio/flac"}
 PAGES = {".html": "text/html; charset=utf-8", ".htm": "text/html; charset=utf-8"}
 TABLES = (".csv", ".tsv")
 # A file is somebody's work, not a part of the page: it runs apart from it, with no access to the session.
@@ -46,7 +47,7 @@ def _text(path: Path) -> str | None:
 
 def kind_of(name: str, head: str | None) -> str:
     suffix = Path(name).suffix.lower()
-    for kind, known in (("image", IMAGES), ("video", VIDEOS), ("html", PAGES)):
+    for kind, known in (("image", IMAGES), ("video", VIDEOS), ("audio", AUDIOS), ("html", PAGES)):
         if suffix in known:
             return kind
     if head is None:
@@ -58,7 +59,7 @@ def media_of(name: str, kind: str) -> str:
     suffix = Path(name).suffix.lower()
     if kind in ("text", "table"):
         return "text/plain; charset=utf-8"
-    return {**IMAGES, **VIDEOS, **PAGES}.get(suffix) or mimetypes.guess_type(name)[0] or "application/octet-stream"
+    return {**IMAGES, **VIDEOS, **AUDIOS, **PAGES}.get(suffix) or mimetypes.guess_type(name)[0] or "application/octet-stream"
 
 
 def _keep(root: Path, source: Path) -> str:
@@ -446,7 +447,7 @@ def page_of(root: Path, file: dict, files: list[dict]) -> bytes:
 
 
 def part_of(asked: str | None, size: int) -> tuple[int, int] | None:
-    """The first and last byte of a single range; a player asks for them to seek in a video."""
+    """The first and last byte of a single range; a player asks for them to seek in a video or a recording."""
     found = re.fullmatch(r"bytes=(\d*)-(\d*)", asked or "")
     if not found or not (found[1] or found[2]):
         return None

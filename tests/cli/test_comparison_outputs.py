@@ -77,8 +77,10 @@ def test_the_page_gets_the_files_set_apart_from_it(tmp_path):
     root, view = tmp_path / "store", table(tmp_path / "store")
     (tmp_path / "plot.png").write_bytes(b"\x89PNG\0")
     (tmp_path / "clip.mp4").write_bytes(bytes(range(256)))
+    (tmp_path / "say.MP3").write_bytes(b"ID3\0")
     (tmp_path / "index.html").write_text('<img src="img/plot.png"><img src="https://example.org/a.png"><script>1</script>')
-    attach_files(root, view, {"rows": [{"row": 1, "before": {"files": ["index.html", {"path": "plot.png", "name": "img/plot.png"}, "clip.mp4"]}}]}, tmp_path)
+    attach_files(root, view, {"rows": [{"row": 1, "before": {"files": ["index.html", {"path": "plot.png", "name": "img/plot.png"}, "clip.mp4", "say.MP3"]}}]}, tmp_path)
+    assert outputs(root, view)["1.before"]["files"][3]["kind"] == "audio"
     server = panel.Panel({"secret": "s", "comparison": read(root, view), "archive": str(root)})
     threading.Thread(target=server.serve_forever, daemon=True).start()
     site, base = f"http://127.0.0.1:{server.server_port}", f"/api/comparison/files/{view}/1/before/"
@@ -93,6 +95,7 @@ def test_the_page_gets_the_files_set_apart_from_it(tmp_path):
             part = client.get(base + "clip.mp4", headers={"range": "bytes=10-19"})
             assert part.status_code == 206 and part.content == bytes(range(10, 20)) and part.headers["content-range"] == "bytes 10-19/256"
             assert client.get(base + "clip.mp4").content == bytes(range(256))
+            assert client.get(base + "say.MP3").headers["content-type"] == "audio/mpeg"
             for bad in ("none.png", "../../../tasks/plots.json", "..%2F..%2Ftasks%2Fplots.json"):
                 assert client.get(base + bad).status_code == 404
     finally:

@@ -8,6 +8,7 @@ import json
 import re
 from pathlib import Path
 
+from .comparison_expected import expected
 from .comparison_outputs import (
     CRITERIA,
     MAKE,
@@ -61,12 +62,13 @@ def look(root: Path, view: str) -> tuple[dict[str, list[str]], list[dict]]:
     from .comparison import read
     data = json.loads(read(root, view) or '{"rows": []}')
     cells, listed = outputs(root, view, data), _questions(root, view, CRITERIA)
+    chosen = expected(root, view)
     lacks: dict[str, list[str]] = {}
     odd: list[dict] = []
     for number in range(1, len(data["rows"]) + 1):
         case, missing = _case(data, number), []
         criteria = listed.get(case, [])
-        if f"{number}.{STANDARD}" not in cells:
+        if f"{number}.{STANDARD}" not in cells and number not in chosen:
             missing.append("standard")
         if not worded(criteria):
             missing.append("criteria")

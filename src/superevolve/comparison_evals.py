@@ -11,7 +11,7 @@ import unicodedata
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from .comparison_outputs import IMAGES, PAGES, TABLES, VIDEOS
+from .comparison_outputs import AUDIOS, IMAGES, PAGES, TABLES, VIDEOS
 from .draft import _text, _toml, answers
 
 KEPT = "artifacts/logs/artifacts/"  # Where the platform puts what a task left to be read; what task.toml lists besides lies in artifacts/.
@@ -33,7 +33,7 @@ def delivered(listed: list[tuple[str, int]]) -> tuple[list[tuple[str, str]], int
 
     def order(name: str) -> tuple[int, int, str]:
         suffix = PurePosixPath(name).suffix.lower()
-        kinds = ({**IMAGES, **VIDEOS, **PAGES}, (".md", ".txt", ".docx", ".pdf", ".pptx", ".xlsx"), (*TABLES, ".json", ".npy"))
+        kinds = ({**IMAGES, **VIDEOS, **AUDIOS, **PAGES}, (".md", ".txt", ".docx", ".pdf", ".pptx", ".xlsx"), (*TABLES, ".json", ".npy"))
         return next((at for at, known in enumerate(kinds) if suffix in known), len(kinds)), name.count("/"), name
 
     fit = [(path, name) for path, name, size in kept if name and size <= FILE_BYTES

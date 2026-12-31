@@ -9,7 +9,8 @@ from pathlib import Path
 
 import httpx
 
-from .comparison_answers import Answers, answer_id, content, standard
+from .comparison_answers import Answers, content, identity
+from .comparison_ratings import replies
 from .comparison_rubrics import ROUTE, SHOWN, asked
 from .comparison_sync import headers
 
@@ -24,13 +25,16 @@ def answers(root: Path, task: str, comparison: object, side: object) -> dict[str
     if not view or not questions or not page:
         return None
     # The standard column has each question's own answer, not one version's.
-    kept = standard(root, task, view["id"]) if side == "before" else {}
-    known = getattr(Answers(root, task), "found", {}) if side == "before" else {}
+    stands = Answers(root, task) if side == "before" else None
+    known = getattr(stands, "found", {})
+    own = stands if stands and stands.plan and stands.plan["source"] == view["id"] else None
     found = {}
-    for key, row in zip(view["case_keys"], json.loads(page)["rows"], strict=True):
+    for key, row, named in zip(view["case_keys"], json.loads(page)["rows"], replies(root, view["id"]), strict=True):
         if key in questions and row[side].strip():
-            answer = kept.get(key) or content(row, str(side))
-            at = answer_id(answer)
+            answer = content(row, str(side))
+            at = identity(answer, named[side])
+            if own and (current := own.current(key)[0]):
+                at, answer = current, own.found[key][current]["answer"]
             # The criteria are held to the standard answer, unless the person turned it down.
             checked = at in known.get(key, {}) and known[key][at]["rating"] != "bad"
             found[f"{key}/{'check' if checked else 'scores'}/{at}"] = {

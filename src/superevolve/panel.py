@@ -151,6 +151,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._answer(404) if found is None else self._json({"text": found[0], "truncated": found[1]})
         if url.path == COMPARISON or url.path.startswith(COMPARISON + "/"):
             from .comparison import identity, read, versions, with_artifacts
+            from .comparison_expected import with_expected
             if server.draft and (found := self._drafted(server.draft, url.path, parse_qs(url.query))):
                 return found()
             if url.path.startswith(OUTPUTS) and server.archive:
@@ -217,6 +218,8 @@ class Handler(BaseHTTPRequestHandler):
                         return self._answer(404)
                 if server.archive:
                     page = with_artifacts(server.archive, page)
+                    if key:
+                        page = with_expected(server.archive, key[0], page)
                 return self._answer(200, page.encode(), content_type="application/json; charset=utf-8")
             return self._answer(404)
         self._answer(404)
