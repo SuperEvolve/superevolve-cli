@@ -594,6 +594,45 @@ def _harbor_config_issues(config: dict[str, Any]) -> tuple[list[str], list[str]]
     return issues, warnings
 
 
+ARTIFACT_TYPES = ("markdown", "text", "video", "image", "html", "pdf", "slides", "files")
+
+
+def delivery_errors(meta: dict[str, Any]) -> list[str]:
+    errors = []
+    if meta.get("evaluation_mode", "scored") not in ("scored", "arena"):
+        errors.append("metadata.evaluation_mode must be scored or arena")
+    if "artifact_type" in meta and meta["artifact_type"] not in ARTIFACT_TYPES:
+        errors.append("metadata.artifact_type must be one of " + ", ".join(ARTIFACT_TYPES))
+    if "deliverables" not in meta:
+        return errors
+    paths = meta["deliverables"]
+    if not isinstance(paths, list) or not 1 <= len(paths) <= 64:
+        return errors + ["metadata.deliverables needs 1 to 64 relative file paths"]
+    seen = set()
+    for path in paths:
+        if (not isinstance(path, str) or not path.strip() or path.strip() != path
+                or re.search(r"[\\:\x00-\x1f]", path) or any(x in ("", ".", "..") for x in path.split("/"))
+                or path.lower().startswith(("tests/", "solution/", "logs/", "agent/", "verifier/"))
+                or path.split("/")[-1].lower() in ("result.json", "config.json", "trajectory.json", "reward.json", "reward.txt", "reward_detail.json")
+                or path in seen):
+            errors.append("metadata.deliverables needs unique, safe relative paths to final work")
+            break
+        seen.add(path)
+    return errors
+
+
+def evaluation_mode(directory: Path) -> str:
+    path = directory / "task.toml"
+    try:
+        if not path.is_symlink() and path.stat().st_size <= MAX_TASK_TOML_BYTES:
+            meta = tomllib.loads(path.read_text(encoding="utf8")).get("metadata")
+            if isinstance(meta, dict) and meta.get("evaluation_mode") == "arena":
+                return "arena"
+    except (ValueError, OSError):
+        pass
+    return "scored"
+
+
 def _layout(
     directory: Path,
     *,
@@ -607,9 +646,10 @@ def _layout(
     warnings: list[str] = []
     reward_type: str | None = None
     solve_path = directory / "solution/solve.sh"
+    arena = evaluation_mode(directory) == "arena"
     if require_solution or solve_path.exists() or solve_path.is_symlink():
         required.append("solution/solve.sh")
-    else:
+    elif not arena:
         warnings.append(
             "solution/solve.sh is omitted (allowed for open-ended discovery or subjective aesthetic/creative tasks without a deterministic reference solution; sandbox check will verify nop==0 only)"
         )
@@ -636,8 +676,11 @@ def _layout(
                         "task.toml [metadata] table is required with language, reward_type, summary, task_description, and scoring_criteria"
                     )
                 else:
+                    issues.extend(delivery_errors(meta))
                     raw_rt = meta.get("reward_type")
-                    if not isinstance(raw_rt, str) or raw_rt.strip() not in VALID_REWARD_TYPES:
+                    if arena and raw_rt is None:
+                        pass
+                    elif not isinstance(raw_rt, str) or raw_rt.strip() not in VALID_REWARD_TYPES:
                         issues.append(
                             "task.toml [metadata].reward_type is required and must be 'binary' or 'continuous'"
                         )
@@ -853,7 +896,10 @@ def _content_issues(
         if name.endswith("tests/test.sh"):
             if _XTRACE.search(text):
                 issues.append(f"{name}: traces every command (set -x), printing what it expects")
-            if not _REWARD_WRITE_RE.search(tests_combined_text or text):
+            if evaluation_mode(task_dir) == "arena":
+                if _REWARD_WRITE_RE.search(tests_combined_text or text):
+                    warnings.append("Arena uses preference votes; verifier scores cannot decide the winner")
+            elif not _REWARD_WRITE_RE.search(tests_combined_text or text):
                 issues.append(
                     f"{name}: tests/ must write /logs/verifier/reward.txt or /logs/verifier/reward.json"
                 )
@@ -1067,6 +1113,8 @@ def check_benchmark_static(
         )
         for tdir in task_dirs
     ]
+    if len({evaluation_mode(task) for task in task_dirs}) > 1:
+        bench_errors.append("A benchmark version cannot mix scored and arena tasks")
     if len(task_dirs) >= 2:
         dups = detect_duplicate_tasks(directory, [d.name for d in task_dirs])
         if dups:

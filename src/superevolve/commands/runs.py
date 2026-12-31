@@ -6,6 +6,7 @@ import argparse
 import fnmatch
 import json
 import re
+import tempfile
 import time
 from contextlib import AbstractContextManager, nullcontext
 from pathlib import Path
@@ -23,6 +24,7 @@ from .. import text
 from ..context import Context, packed
 from ..errors import FAILED, REFUSED, CliError, invalid_input, usage, while_waiting
 from ..i18n import _, ngettext
+from ..make_names import driver_name
 from ..output import Result, Table
 from ..side_panel import progress_link
 from . import files, positive
@@ -34,7 +36,7 @@ DRIVERS = tuple(models.StartEvalRunRequestAgentName)
 
 
 def driver_help() -> str:
-    """Which driver runs where: shared by se eval run --driver and se evolve start --driver."""
+    """Which driver runs where: shared by se eval run --harness and se evolve start --driver."""
     return _(
         "dsh runs on the default runtime. claude, codex and opencode need every task to name a prepared environment that lists them "
         "(environment/se-environment.json; se environments lists them). A task image of your own (a Dockerfile or docker_image in the task) "
@@ -46,22 +48,29 @@ def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentP
         dest="action", metavar=_("<action>"), required=True)
     run = actions.add_parser("run", parents=[common], help=_("start an evaluation run; by default, wait until it finishes"), description=_(
         "Runs one split of a benchmark. nop does nothing, oracle runs the reference solution, agent has the chosen driver work the tasks. "
-        "--driver, -m, --agent, --entrypoint or --ak make it an agent run; without any of them, name the type with -t."))
+        "--harness, -m, --skill, --agent, --entrypoint or --ak make it an agent run; without any of them, name the type with -t. "
+        "A finished run becomes a column of the table of the benchmark."))
     run.add_argument("benchmark", metavar="BENCHMARK[@VERSION]", help=_("the benchmark's name; add @<version> for a version, otherwise its default is used"))
     run.add_argument("-s", "--split", help=_("the split: train, dev, test, ...; required when the benchmark has more than one split"))
     run.add_argument("-t", "--type", choices=("nop", "oracle", "agent"), default=None, help=_(
-        "the run type; agent when --driver, -m, --agent, --entrypoint or --ak is given, required otherwise"))
-    run.add_argument("--driver", choices=DRIVERS, help=_(
-        "the driver that runs the agent. When left out: with --agent, the driver that agent is for (an uploaded directory is recognized by its files), "
-        "otherwise dsh. {drivers}").format(drivers=driver_help()))
-    run.add_argument("-m", "--model", help=_("the model under test; write bridge/<model id> to use a bridge from this computer"))
+        "the run type; agent when --harness, -m, --skill, --agent, --entrypoint or --ak is given, required otherwise"))
+    run.add_argument("--harness", choices=(*DRIVERS, "workbuddy"), help=_(
+        "what the agent runs in. When left out: with --agent, what that agent is for (an uploaded directory is recognized by its files), otherwise dsh. {drivers}").format(drivers=driver_help()))
+    run.add_argument("-m", "--model", help=_("the model under test, by its own name; se models lists the platform's"))
+    run.add_argument("--model-source", choices=("platform", "own"), default="platform", help=_(
+        "whose model it is: platform (the default) is charged to your credits; own is the account the harness is signed in with on this computer, and never falls back to the platform. "
+        "workbuddy and dsh take platform only. With own and --agent, the model of a running se bridge answers"))
+    run.add_argument("--skill", metavar="SKILL", help=_("the skill under test, by its name on this computer or the directory of its SKILL.md"))
+    run.add_argument("--command", dest="starts", metavar="COMMAND", help=_(
+        "with --harness custom: what starts your agent. It gets a question on standard input and prints the answer; {model} stands for the model"))
+    run.add_argument("--state-dir", action="append", metavar="DIR", help=_("with --command: a directory in your home the agent may write to besides its session's own; repeatable"))
     # How harness_of reads it (local_harness).
     run.add_argument("--agent", metavar="AGENT", help=_(
         "the agent to run: a path (./NAME, ../NAME, ~/NAME, a/b or /abs; a directory is packed) is uploaded as a candidate first; "
         "anything else is an agent in the workspace (NAME or NAME@vN) or a candidate id, which the service resolves. "
         "A bare NAME is never read as a path: write ./NAME for the directory NAME here"))
     run.add_argument("--entrypoint", help=_("for the custom driver: the path of the ACP script inside the package"))
-    run.add_argument("-n", "--concurrency", type=positive, help=_("how many tasks run at once; defaults to 3 with a platform model, 1 with your own model"))
+    run.add_argument("-n", "--concurrency", type=positive, help=_("how many tasks run at once; by default as many as suits where it runs"))
     run.add_argument("-k", "--attempts", type=positive, default=1, help=_("how many times each task runs; defaults to 1"))
     run.add_argument("--tasks", nargs="+", metavar="TASK", help=_("run only these tasks; * ? [...] patterns work; all must be in the chosen split"))
     run.add_argument("-l", "--limit", type=positive, help=_("take only the first N tasks of the split, in its fixed order"))
@@ -89,6 +98,10 @@ def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentP
     cancel.add_argument("run_id")
     cancel.set_defaults(handler=cancel_command)
     files.register(actions, common)
+    from .table import (
+        register_table,  # It downloads benchmarks, whose commands read this module.
+    )
+    register_table(actions, common)
 
 
 def check_judge(catalog: models.ListModelsResponse200, choice: str) -> None:
@@ -113,23 +126,25 @@ def pairs(values: list[str], flag: str) -> dict[str, Any]:
 def run_type(args: argparse.Namespace) -> str:
     """The run type: what -t says, else agent when anything only an agent run takes is given.
     Neither is a mistake, not a nop run, which would score 0 as an agent that failed does. Agent options with -t nop or -t oracle are a mistake, never dropped."""
-    given = [flag for flag, value in (("--driver", args.driver), ("-m", args.model), ("--agent", args.agent), ("--entrypoint", args.entrypoint), ("--ak", args.ak))
+    given = [flag for flag, value in (("--harness", args.harness), ("-m", args.model), ("--skill", args.skill), ("--agent", args.agent), ("--entrypoint", args.entrypoint), ("--ak", args.ak))
              if value]
     if args.type in ("nop", "oracle") and given:
         raise usage(_("{flags} make an agent run, but -t is {type}: leave out -t, or write -t agent").format(flags=_(", ").join(given), type=args.type))
     if args.type is None and not given:
-        raise usage(_("nothing says what works the tasks: give --agent, --driver or -m; -t nop does nothing and -t oracle runs the reference solutions"))
+        raise usage(_("nothing says what works the tasks: give --agent, --harness or -m; -t nop does nothing and -t oracle runs the reference solutions"))
     return args.type or "agent"
 
 
 def request_of(args: argparse.Namespace) -> dict[str, Any]:
-    bridged = bool(args.model and args.model.startswith("bridge/"))
-    if bridged and args.driver not in (None, "opencode"):
-        raise usage(_("your own model (bridge/) can only be used by the opencode driver"))
+    bridged = args.model_source == "own"
+    if bridged and (args.harness not in (None, "opencode") or not args.model):
+        raise usage(_("with --agent, a model of your own answers through se bridge: name it with -m, and use --harness opencode"))
+    if args.skill and (args.agent is not None or args.harness == "custom"):
+        raise usage(_("--skill sets the agent up with that skill alone: it does not go with --agent or --harness custom"))
     args.type = run_type(args)
     args.concurrency = args.concurrency or (1 if bridged else 3)
     if bridged:
-        args.driver = "opencode"
+        args.harness = "opencode"
     name, _sep, version = args.benchmark.rpartition("@") if "@" in args.benchmark else (args.benchmark, "", "")
     if not name:
         raise usage(_("{benchmark}: write it as <benchmark> or <benchmark>@<version>").format(benchmark=args.benchmark))
@@ -150,19 +165,19 @@ def request_of(args: argparse.Namespace) -> dict[str, Any]:
     if args.judge_model is not None:
         body["judge_model"] = args.judge_model
     if args.type == "agent":
-        # With --agent and no --driver, the agent says which: a named version is for one (the
+        # With --agent and no --harness, the agent says which: a named version is for one (the
         # service runs it), an uploaded directory's files mark one (run_command).
-        agent: dict[str, Any] = {} if args.driver is None and args.agent is not None else {"name": args.driver or "dsh"}
+        agent: dict[str, Any] = {} if args.harness is None and args.agent is not None else {"name": args.harness or "dsh"}
         if args.model is not None:
-            agent["model"] = args.model
+            agent["model"] = f"bridge/{args.model}" if bridged else args.model
         if args.ak:
             agent["kwargs"] = pairs(args.ak, "--ak")
         if args.entrypoint is not None:
-            if args.agent is None or args.driver not in (None, "custom"):
+            if args.agent is None or args.harness not in (None, "custom"):
                 raise usage(_("--entrypoint is only for the custom driver with --agent"))
             agent["name"] = "custom"
             agent.setdefault("kwargs", {})["adapter_spec"] = {"entrypoint": args.entrypoint}
-        elif args.driver == "custom":
+        elif args.harness == "custom":
             raise usage(_("the custom driver needs --entrypoint"))
         body["agent"] = agent
     return body
@@ -259,6 +274,8 @@ def summary(run: models.EvalRun) -> list[str]:
 def ended(run: models.EvalRun, waited: bool) -> Result:
     lines = summary(run)
     lines.append(text.held_out(run) if run.holdout else _("Each task's result: se eval trials {run}").format(run=run.eval_run_id))
+    if run.settled and not run.holdout and run.trials.finished:
+        lines.append(_("What each task handed in, its scores, criteria and standard answers in one table: se eval table {run}").format(run=run.eval_run_id))
     return Result(data={"eval_run": run.to_dict()}, lines=lines, brief=run.eval_run_id, exit_code=FAILED if waited and run.state in ENDED_BADLY else 0)
 
 
@@ -310,18 +327,56 @@ async def dry_run(context: Context, args: argparse.Namespace, body: dict[str, An
     return Result(data={"dry_run": True, "request": body, "version": split.version, "tasks": chosen, "trials": trials}, lines=lines, brief=str(trials))
 
 
+def _stored(context: Context, args: argparse.Namespace) -> None:
+    """A table is run as the version of the benchmark it became; one that never became one says what to do first."""
+    from ..comparison import directory, versions
+    from ..comparison_draft import source_of
+    from ..comparison_tasks import TASK, task_views
+    from ..comparison_workflow import workflow
+    from .local_run import VERSIONED
+    root, name = directory(context.home), args.benchmark
+    if not TASK.fullmatch(name) or not (views := task_views(versions(root), name)):
+        return
+    named = VERSIONED.fullmatch((workflow(root, name, views) or {}).get("benchmark") or "")
+    if named and named[1] == name:
+        args.benchmark = named[0]
+    elif source_of(root, name):
+        raise CliError("not_saved_yet", _("{name} is still being written. Save it as a benchmark first: se benchmark push {name} --version 0.1.0").format(name=name), REFUSED)
+
+
+async def _whole(context: Context, args: argparse.Namespace) -> str | None:
+    """The split of a benchmark that has one."""
+    name, _at, version = args.benchmark.partition("@")
+    async with context.client() as client:
+        listed = (await client.get("/v1/benchmarks", model=models.ListBenchmarksResponse200)).benchmarks
+    found = next((one for one in listed if one.name == name), None)
+    if found is None or version and version not in (str(found.version), found.version_tag):  # The list has the default version's splits.
+        return None
+    splits = [split for split, item in found.splits.additional_properties.items() if item.count]
+    return splits[0] if len(splits) == 1 else None
+
+
 async def run_command(context: Context, args: argparse.Namespace) -> Result:
-    body = request_of(args)
-    if args.model and args.model.startswith("bridge/"):
+    from .local_run import combination, run_local, runs_here
+    if runs_here(args):
+        return await run_local(context, args)
+    if context.settings.key:
+        _stored(context, args)
+    body, own = request_of(args), args.model_source == "own"
+    if own:
         context.out.progress(_("Your own model is used only by OpenCode in the cloud. Sandboxes and platform grading are charged by actual use."))
     if args.dry_run:
+        args.split = args.split or await _whole(context, args)
         return await dry_run(context, args, body)
+    shown = None
     async with context.client() as client:
-        if args.agent is not None:
-            body["harness"], detected = await harness_of(context, client, args.agent, bridged=bool(args.model and args.model.startswith("bridge/")))
+        if args.skill:
+            body["harness"], shown = await _with_skill(context, client, args.skill, body["agent"]["name"])
+        elif args.agent is not None:
+            body["harness"], detected = await harness_of(context, client, args.agent, bridged=own)
             if args.type == "agent" and "name" not in body["agent"] and detected is not None:
                 if detected == "unknown":
-                    raise usage(_("nothing in {agent} shows which driver it is for; name one with --driver").format(agent=args.agent))
+                    raise usage(_("nothing in {agent} shows which driver it is for; name one with --harness").format(agent=args.agent))
                 if detected == "custom":
                     raise usage(_("this is a custom candidate; give its --entrypoint"))
                 body["agent"]["name"] = detected
@@ -335,15 +390,48 @@ async def run_command(context: Context, args: argparse.Namespace) -> Result:
         submitted = ngettext("Submitted run {run} (concurrency {concurrency}, {count} attempt per task)",
                              "Submitted run {run} (concurrency {concurrency}, {count} attempts per task)", args.attempts).format(
             run=run.eval_run_id, concurrency=args.concurrency, count=args.attempts)
+        lines = [submitted]
+        if run.type_ == "agent":
+            what = combination(driver_name(run.agent), run.model if isinstance(run.model, str) else None, shown or args.agent, own)
+            lines.append(ngettext("{count} question: {what}", "{count} questions: {what}", run.trials.total).format(count=run.trials.total, what=what))
         if not args.wait:
             follow = _("Follow its progress: se eval status {run} --watch").format(run=run.eval_run_id)
-            return Result(data={"eval_run": run.to_dict()}, lines=[submitted, *text.judge_lines(selected), follow], brief=run.eval_run_id)
-        context.out.progress(submitted)
+            return Result(data={"eval_run": run.to_dict()}, lines=[*lines, *text.judge_lines(selected), follow], brief=run.eval_run_id)
+        for line in lines:
+            context.out.progress(line)
         progress_link(context, "eval_run", run.to_dict())
-        if run.type_ == "agent":
-            context.out.progress(_("Driver {driver}, model {model}").format(driver=run.agent, model=run.model))
         with watching(run.eval_run_id):
-            return ended(await watch(context, client, run.eval_run_id), waited=True)
+            done = await watch(context, client, run.eval_run_id)
+    result = ended(done, waited=True)
+    if done.type_ == "agent" and done.settled and not done.holdout and done.trials.finished:
+        await _column(context, done.eval_run_id, result)
+    return result
+
+
+async def _with_skill(context: Context, client: Client, skill: str, harness: str) -> tuple[str, str]:
+    """The skill of this computer as a candidate, and what to show of it."""
+    from ..comparison import directory
+    from ..comparison_skill import package, remember
+    with tempfile.TemporaryDirectory(prefix="se-skill-") as scratch:
+        shown = package(harness, skill, Path(scratch), cwd=context.cwd, home=context.home, environ=context.environ)
+        uploaded = await upload_candidate_path(client, Path(scratch))
+    remember(directory(context.home), uploaded.candidate_id, shown)
+    context.out.progress(_("Uploaded the skill {skill}").format(skill=shown))
+    return uploaded.candidate_id, shown
+
+
+async def _column(context: Context, run_id: str, result: Result) -> None:
+    """A finished run in its table. The run is over and paid for whether that works or not."""
+    from .table import signed_in
+    from .table_runs import fill_table
+    try:
+        shown = await fill_table(context, [run_id], None, None, None, signed_in(context))
+    except (CliError, ApiError, OSError) as error:
+        result.data["table_error"] = str(error)
+        result.lines.append(_("Its table could not be filled: {reason}. To try again: se eval table {run}").format(reason=error, run=run_id))
+        return
+    result.data["table"] = shown.data
+    result.lines = [line for line in result.lines if f"se eval table {run_id}" not in line] + shown.lines
 
 
 async def status_command(context: Context, args: argparse.Namespace) -> Result:

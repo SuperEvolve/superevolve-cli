@@ -9,6 +9,8 @@ description: Create, inspect, clarify, edit, verify and publish benchmark tasks 
 
 在托管会话内沿用当前工作区。需要确认名称时用 `se workspace list --json`，本地命令可加 `--workspace <工作区编号>`。重试和恢复时保持原工作区。没有明确指定时按账户默认工作区操作。
 
+从已有任务出题时，先按[评测技能](../superevolve-eval/SKILL.md)恢复原始对比和评分偏好。题目引用具体偏好及案例，写清交付物、提取方式、判分证据。跨对象判断保留同组执行，显示行数不能当题数。新增验证进入评测结果，不改变原始作品表。
+
 ## 创建评测集之前，小火花应该先回答六个问题
 
 从用户的需求、真实案例和可见题目中找答案。快速组题、现场出题和 AutoBench 定制都适用。由小火花自己判断，不把六问逐条抛给用户。只有缺失的信息会改变选题或判分时，才追问关键的一点。
@@ -90,11 +92,19 @@ description: Create, inspect, clarify, edit, verify and publish benchmark tasks 
 - 上传本地题目前先用 `se benchmark push <目录> --version <版本号> --dry-run --json` 加上拟用的分组参数。比较 suggested_name、题目内容与 split_conflicts。同题标识不能证明内容相同。已留出的题不能挪到训练组。分组冲突时说明现有约束，不能为了跑全量而自行复制。
 - 单查询 CLI 效率回归先冻结目标秒数，使用独立判分器逐次记录 exit、query、explore 到 verifier/commands.json，不记录参数或密钥。用 `se eval efficiency <运行编号> --target-seconds <秒> --json` 比较，另列整批耗时、正确题数、命令成功率、探索和多余查询。无记录不能当满分，多步业务不用单查询规则。
 
+## 先看交付物，再写题和验收脚本
+
+- 从已认可的作品或反馈追溯要保留的行为。在题面给出可读的业务材料，保留对象编号和必要差异。分别记录用户原话和补充验收要求。不要把原始 JSON、内部文件名或判分器配置当成用户问题。只有一个权威输入源，附件与题面不能冲突。
+- 在 `task.toml` 的 `[metadata]` 写清 `title`、`review_expectation`、`scoring_criteria`。交付文件时写 `artifact_type` 和 `deliverables`，后者列出归档中要给用户看的相对文件名。先用 `se benchmark preview` 核对用户将看到的内容。没有唯一答案时给交付要求，不伪造参考稿。在自己电脑上出题的顺序见「[用户审过再存成评测集](#在自己电脑上出题用户审过再存成评测集)」。
+- 可客观验证的题用 `scored`。从用户实际使用的文件、最终状态或回复中提取结果，按真实错误的影响设计检查，写出具体对象和原因。批量题保留整组约束，同时按稳定编号列出每件交付物。用过去的好坏答卷回放，确认关键缺陷不会被大量格式分遮住。
+- 需要读者选择的题用 `evaluation_mode = "arena"`。Harbor 在执行 `tests/test.sh` 前收集作品。小说题让智能体写入 `/app/正文.md`，在 `task.toml` 的首个表头之前声明 `artifacts = [{ source = "/app/正文.md", destination = "正文.md" }]`，在 `[metadata]` 写 `deliverables = ["正文.md"]`。判分脚本核对篇幅并记录异常。用 `se eval artifacts` 确认有正文且可读，只有 manifest 或判分记录不算收到作品。无需数值奖励或参考解。不要用篇幅、人名命中或重复占位稿决定胜负。比较同题匿名成品，投票前不揭晓来源。缺稿、环境失败和未投票分开处理。
+- 同一发布版本用一种模式。已有评分题也能对可用的真实作品追加偏好比较。复用历史答卷只能验证判分和展示，无法证明新提示词或模型已改善。以下奖励文件和分数规则只适用于评分题。
+
 ## 选切分和判分方式
 
 - 用户指定的切分与已有评测集分组优先。固定问题回归、全量横向对比、优化 CLI 耗时和探索次数时，所有题同跑，使用 `--purpose regression` 或 `--purpose comparison`。这种结果只能说明当前题集。需要进化、独立验收或衡量泛化能力时，使用 `--purpose evolution`，留出 test，不用它选提示词。不要只看题数决定用途。
 - 题目语言先遵循用户的明确要求，否则跟随业务请求的语言。中文用 `--language zh`，英文用 `--language en`，适用于 `se benchmark init` 和 `se benchmark author start`。标题、题面、说明、参考答案和判分理由保持一致，命令和字段名不翻译。
-- 优先用确定性的脚本判分。需要模型判分时，按下文“模型判分”接平台托管的判分模型，禁止写入真实密钥。不同步骤可使用单独的判分环境。
+- 可客观核对的要求优先用确定性的脚本判分。需要模型判分时，按下文“模型判分”接平台托管的判分模型，禁止写入真实密钥。不同步骤可使用单独的判分环境。
 - 评测首轮对话时，把下文“首轮对话的答卷”的读写约定写进出题要求，题面只放成员原话。
 - 多项数值奖励写入 `reward.json`。跨题聚合使用题集根目录的 `metric.py`，输入是逐题奖励，输出是数字指标。聚合结果不会改变原始判分或填补缺分。
 
@@ -111,7 +121,7 @@ se benchmark author start --title "CSV 加法" --name csv-add --count 8 \
 
 - **这套题要评谁**：先从当前会话和已有配置确认要评测的智能体，仍有歧义才询问，也就是用户自己的配置 × 模型，用 `--target-driver`、`--target-model`（同时给出）和可选的 `--target-agent <名称@vN>` 传入。`--driver`/`--model` 只是写题用的代理，和目标智能体是两回事。用户未指定被测智能体时不传。强模型得分只用来判断题目难度，不能报成用户智能体的实测成绩。
 - 出题方案包含自动质检和返工，默认最多 5 轮，`--quality-rounds 0` 关闭自动循环。用户同意开始出题前说明费用，执行中无需逐轮询问。基础验题通过后按平台已配置的模型策略试跑和独立审题。服务没配置深度质检或调用失败时，如实标明缺少的结论。
-- 试跑比较强弱模型，指定了被测智能体时再加一次目标试跑。单题层面关注有方差与梯度（避免必过 `all_one` 或必挂 `all_zero` 死题，不强求每道单题偏序防过拟合）；Benchmark 整体强模型均分须明显高于弱模型（默认差值至少 0.10），上限按 `task.toml [metadata].reward_type`（必填 `"binary"` 或 `"continuous"`）分流：`continuous` 默认 `0.15–0.90`，`binary` 未指定目标时强模型允许到 `1.0`（强模型低于 0.50 但保持有效方差属于健康难度余量，不是缺陷）。使用小火花/本地 Agent 自建题时，可独立运行三层验题命令：`se benchmark check static <目录>`（本地秒级静态检查：必填 `reward_type`、禁 GPU、禁 DinD、脚本 `+x`、超时预警、火山 CR/VCI 镜像规范与防静态泄露）、`se benchmark check sandbox <目录>`（云端双次 `nop×2` + `oracle×2` 波动 `<= 0.05` 且 `oracle > 0`，`0 < oracle < 0.2` 给带开放/主观任务豁免条件的 warning，允许开放/主观题省略 `solve.sh`、容器 `/tests` 不可见探针）和 `se benchmark check agent <目录>`（强弱模型完整 rollout + 独立审题与轨迹防作弊审计，支持 `--no-wait` / `--check-id` 异步不阻塞）。只有题目、检查条件和目标配置都一致才能复用结论。报告按实际轮次、模型和费用回执说明。
+- 试跑比较强弱模型，指定了被测智能体时再加一次目标试跑。单题层面关注有方差与梯度（避免必过 `all_one` 或必挂 `all_zero` 死题，不强求每道单题偏序防过拟合）；Benchmark 整体强模型均分须明显高于弱模型（默认差值至少 0.10），上限按 `task.toml [metadata].reward_type`（必填 `"binary"` 或 `"continuous"`）分流：`continuous` 默认 `0.15–0.90`，`binary` 未指定目标时强模型允许到 `1.0`（强模型低于 0.50 但保持有效方差属于健康难度余量，不是缺陷）。使用小火花/本地 Agent 自建题时，可独立运行三层验题命令：`se benchmark check static <目录>`（本地秒级静态检查：评分题必填 `reward_type`、禁 GPU、禁 DinD、脚本 `+x`、超时预警、火山 CR/VCI 镜像规范与防静态泄露）、`se benchmark check sandbox <目录>`（云端双次 `nop×2` + `oracle×2` 波动 `<= 0.05` 且 `oracle > 0`，`0 < oracle < 0.2` 给带开放/主观任务豁免条件的 warning，允许开放/主观题省略 `solve.sh`、容器 `/tests` 不可见探针）和 `se benchmark check agent <目录>`（强弱模型完整 rollout + 独立审题与轨迹防作弊审计，支持 `--no-wait` / `--check-id` 异步不阻塞）。只有题目、检查条件和目标配置都一致才能复用结论。报告按实际轮次、模型和费用回执说明。
 - **基于初版升级**：如果工作区已有快速拼出的初版评测集（例如 `v1`），想在其上扩充定制题或做深度 Evolve，传入 `--name <原初版名> --base-version <版本号>` 延续同一评测集的版本序列。
 
 - 需求可以是文字或 `@文件`。材料可用多个 `--file`，仅上传经授权的文件。写题沙盒读不到成员的个人目录。
@@ -149,17 +159,27 @@ AutoBench 只负责云端出题与四关质检，不直接发版；所有正式�
 2. 需要精确手工修改文件时，先用 `se benchmark author pull <job> -o /tmp/edit-<job> --json` 导出干净目录，直接在本地改好并通过 `se benchmark check` 验题，再由 `se benchmark push /tmp/edit-<job> --name <评测集名> --version <新版本号> [--default] --json` 发版。
 3. 查 `se benchmark author tasks <job> --json`，核对 `checks` 里的状态。写好、校验通过、发版成功分开报告。空跑应得零分；有参考解时得分须大于 0（`0 < score < 0.2` 会给带豁免说明的 warning，开放发现/主观审美题可免高分参考解或省略 `solve.sh`）。失败的题可继续通过 `author send` 让 AutoBench 返工或导出后本地精修。
 
-## 把正在写的题放在侧边栏
+## 在自己电脑上出题：用户审过再存成评测集
 
-这里展示出题人写的题稿。用户要看模型的两份真实回答时，转到[评测技能](../superevolve-eval/SKILL.md)的「比较同题的两份回答」。
+从出题到进化都用同一个名字，默认是目录名，例如 `webnovel`。表、评测集和评测不另起名字。
 
-在用户自己电脑上写题或改题时，让用户在对话旁边看着题目成形。第一道题的 `task.toml` 写出来就运行 `se benchmark preview <评测集目录> --json`，不等全部写完；`se benchmark init` 的返回也带同一页。改本机已有的题目时，先打开再改。
+**先判断这道题怎么看出做得好，两类题的顺序不同，一套题里可以都有：**
 
-1. 返回里有 `open`：这段对话里第一次拿到这个目录的 `open`，先打开再接着做，不用问。`open.tool` 有名字就用 `open.arguments` 原样调用它；是 null 就用当前应用的内置浏览器打开 `open.arguments.url`，Antigravity 应用交给 `browser_subagent`。
-2. 等页面读到原稿，再在原目录保留题号和相对文件名修改内容。页面自动刷新，展开变更项可看题面、参考答案和评分标准的前后差异。首次打开时只读到当前内容，刷新页面后不能靠它找回旧稿。不要为演示改写用户现有的题目。
-3. 打不开时给一次「查看题目」链接，用 `open` 里的地址。返回里没有 `open`（网站对话、终端）就照常在对话里说。
+| | 读了才知道（网文、起名、分析） | 跑了才知道（性能优化、修代码、数据计算） |
+| --- | --- | --- |
+| 先写 | 题目、材料、期望答案，**不写 `tests/`** | 题目、材料、`scoring_criteria`：测什么、怎样算过、每档多少分 |
+| 用户审 | 期望答案，在表里点好、一般或坏 | 评分标准，同意后才写 `tests/test.sh` |
+| 评分 | 从用户标好的答案生成标准，由模型逐条打分 | 运行 `tests/test.sh`，写真实测出的数值 |
+| 参考实现 | 就是期望答案 | 可以没有。有也只证明题能做、脚本能跑，不当满分的上限 |
 
-页面按这几处取内容，写全了用户才看得懂：`[metadata]` 的 `title`、`scoring_criteria`（写明每项几分，合计 100）、`instruction.md`、`environment/` 里的材料、`solution/solve.sh` 用 `cat > 文件 <<'END'` 写出的参考答案、`tests/` 里的 `.md` 评分细则。改了参考答案，`solve.sh` 和判分用的那份要一起改。返回的 `missing` 列出还没写的部分。
+性能题的脚本先验结果正确，再测速度：同一环境重复测几次取中位数，和题目给的基线比，结果不对就是 0 分。
+
+1. **打开表。** 每道题写好 `task.toml`（`title`、`language`）、`instruction.md` 和材料。读了才知道的题，再在 `solution/solve.sh` 写期望答案：要文件时用 `cat > /app/文件名 <<'END'`，要回复时写 `/app/se-response.json`，格式是 `{"response":"原文","tools":[]}`。运行 `se benchmark preview <目录> --json`，它把题目和答案存成表。改过文件就再运行一次，没改动的答案保留评价。返回的 `missing` 列出还没写的部分，读了才知道的题这时缺评分标准是正常的。
+2. **请用户审。** 返回里有 `open` 就先打开：`open.tool` 有名字就用 `open.arguments` 原样调用它；是 null 就用当前应用的内置浏览器打开 `open.arguments.url`，Antigravity 应用交给 `browser_subagent`。打不开时给一次「查看题目」链接。没有 `open` 就在对话里逐题给用户看。不替用户标好坏，用户明确说了才用 `se benchmark review 名字 行号 --rate good --json`。
+3. **生成标准。** 用户审完，运行 `se benchmark criteria 名字 --json`，只给标好的答案生成，会扣积分。
+4. **存成评测集。** 运行 `se benchmark push 名字 --version 0.1.0 --json`。只收标好且有标准的题，以及自带 `tests/test.sh` 的题。`left_out` 是没收的题和原因，如实告诉用户。
+   - 存好后自动在后台试跑，不用等，会用少量积分：自带脚本的题全部跑，模型打分的题共用一套脚本，抽 2 道。用返回的 `check_id` 运行 `se benchmark check sandbox --check-id ID --json` 看结果，没通过就告诉用户是哪一题，改好再存新版本。
+   - 只写名字是存表里的题；写成 `./名字` 或其他路径，是原样上传那个目录，不看用户审没审过。已有脚本的成套题目才用后一种。
 
 ## 现场生成题目并上传平台（小火花 / 本地 Agent 直出路径）
 
@@ -175,7 +195,7 @@ my-benchmark/
     ├── instruction.md     给智能体的题目说明（只写目标和输入输出绝对路径，不写解题步骤）
     ├── environment/       输入文件，放进 /app；要预置环境时另有 se-environment.json（见下文"题目的运行环境"）
     ├── solution/solve.sh  参考解（开放发现/主观审美题可选或写轻量基线，有则需得分 > 0）
-    └── tests/test.sh      校验脚本，写 /logs/verifier/reward.txt（0 到 1）或 reward.json，并逐项打印检查结果（模板另有 tests/judge.py 调判分模型）
+    └── tests/test.sh      交付脚本，评分题写 /logs/verifier/reward.txt（0 到 1）或 reward.json，并逐项打印检查结果（模板另有 tests/judge.py 调判分模型）
 ```
 
 题目配置、运行环境与校验规则：
@@ -186,7 +206,7 @@ my-benchmark/
    - `task_description`：任务描述（简述给智能体什么输入、要求产出什么结果）。
    - `scoring_criteria`：验证与评分标准（简述判分脚本检查哪些指标、怎样得分）。
 2. **运行环境**：按下面"题目的运行环境"选，不写 Dockerfile，也不写 `docker_image`。绝不能把 `solution/` 或 `tests/` 拷进 `environment/`。
-3. **判分明细**：`tests/test.sh` 除了写分数，还要往标准输出逐项打印检查结果，最后一行打印分数。控制台的判分明细显示的就是这段输出（评测结果里的 `verifier/test-stdout.txt`）。每项检查一行：先写 `PASS` 或 `FAIL`，再写查了什么；没通过的项再简短写期望什么、实际是什么。例如：
+3. **评分题判分明细**：`tests/test.sh` 除了写分数，还要往标准输出逐项打印检查结果，最后一行打印分数。控制台的判分明细显示的就是这段输出（评测结果里的 `verifier/test-stdout.txt`）。每项检查一行：先写 `PASS` 或 `FAIL`，再写查了什么；没通过的项再简短写期望什么、实际是什么。例如：
    ```text
    PASS 输出文件存在
    FAIL 第 3 行金额：期望 12.50，实际 12.5

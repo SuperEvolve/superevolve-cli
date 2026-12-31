@@ -1,13 +1,13 @@
 """se benchmark: every command about benchmarks under one group. Local task directories (init, check),
 published versions (push, pull, default, import, sync, rm, versions, diff, checks), what you can run (list, show,
-tasks), and authoring in the cloud (se benchmark author ...)."""
+tasks), going over a task's table (review, criteria), and authoring in the cloud (se benchmark author ...)."""
 
 from __future__ import annotations
 
 import argparse
 
 from ..i18n import _
-from . import author, benchmark_versions, catalog, check, datasets
+from . import author, benchmark_versions, catalog, check, datasets, table
 
 
 def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentParser) -> None:
@@ -18,4 +18,5 @@ def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentP
     datasets.register(actions, common)
     benchmark_versions.register(actions, common)
     catalog.register_benchmarks(actions, common)
+    table.register_review(actions, common)
     author.register(actions, common)

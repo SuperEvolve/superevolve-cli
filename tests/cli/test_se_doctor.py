@@ -96,7 +96,7 @@ def complete(tmp_path, line: str) -> list[str]:
 
 def test_completion_answers_from_the_command_tree_and_leaves_hidden_things_out(tmp_path):
     assert complete(tmp_path, "se benchmark au") == ["author"]
-    assert complete(tmp_path, "se eval run bench --driver ") == ["claude", "codex", "custom", "dsh", "opencode"]
+    assert complete(tmp_path, "se eval run bench --harness ") == ["claude", "codex", "custom", "dsh", "opencode", "workbuddy"]
     top = complete(tmp_path, "se ")
     assert {"benchmark", "eval", "agent", "plaza", "doctor", "completion"} <= set(top) and "conversations" not in top
     assert "--service" not in complete(tmp_path, "se login --")

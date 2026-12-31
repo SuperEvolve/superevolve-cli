@@ -13,7 +13,7 @@ from superevolve.cli import main
 def test_a_wrong_command_line_is_a_usage_error_as_json(tmp_path):
     ran = se(["--json", "bogus"], home=tmp_path)
     assert (ran.code, ran.out, ran.error()["code"], ran.error()["request_id"]) == (2, "", "usage", None)
-    ran = se(["eval", "run", "bench", "-t", "nop", "--driver", "dsh", "--json"], home=tmp_path)
+    ran = se(["eval", "run", "bench", "-t", "nop", "--harness", "dsh", "--json"], home=tmp_path)
     assert (ran.code, ran.error()["code"]) == (2, "usage")
     ran = se(["--json"], home=tmp_path)
     assert (ran.code, ran.error()["code"]) == (2, "usage")

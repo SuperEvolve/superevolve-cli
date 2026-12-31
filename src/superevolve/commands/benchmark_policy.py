@@ -7,6 +7,8 @@ from pathlib import Path
 from ..errors import invalid_input
 from ..i18n import LOCALE_DIR, _, spoken
 
+# BeginDatasetUploadRequest.name in the contract.
+DATASET_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{1,62}$")
 TERMS = json.loads((LOCALE_DIR / "zh/benchmark.json").read_text(encoding="utf-8"))
 
 

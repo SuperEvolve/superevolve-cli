@@ -11,8 +11,8 @@ from pathlib import Path
 from typing import Any, Literal
 
 from . import models
-from .client import Client
 from ._download import save_verified
+from .client import Client
 from .errors import IntegrityError
 from .waiting import Patience, read_until
 

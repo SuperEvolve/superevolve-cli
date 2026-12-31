@@ -5,16 +5,16 @@ how it is graded. Only the text a person reviews is taken, never the scripts tha
 from __future__ import annotations
 
 import json
-import re
 import tomllib
 from pathlib import Path
 from typing import Any
 
+from .i18n import _
+from .reference_solution import Handed, handed_in
+
 TASKS = 200
 FILES = 40
 TEXT_BYTES = 200_000
-# `cat > /app/reply.md <<'END' … END` in solve.sh: the file the reference solution hands in.
-HANDED_IN = re.compile(r"""^cat\s*(?:>\s*(?P<path>["']?[^\s"'<>]+["']?)\s*<<-?|<<-?)\s*(?P<quote>["']?)(?P<tag>\w+)(?P=quote)(?:\s*>\s*(?P<path2>["']?[^\s"'<>]+["']?))?\s*$\n(?P<text>.*?)^\s*(?P=tag)\s*$""", re.MULTILINE | re.DOTALL)
 PROSE = (".md", ".txt")
 
 
@@ -49,12 +49,17 @@ def _toml(path: Path) -> dict[str, Any]:
         return {}
 
 
+def answers(task: Path) -> list[Handed]:
+    """The files the reference solution of a task hands in."""
+    folder = task / "solution"
+    beside = {one["path"]: one["text"] for one in _files(folder) if one["path"] != "solve.sh"}
+    others = "\n".join(text for name, text in beside.items() if text and name.endswith((".py", ".sh")))
+    return handed_in(_text(folder / "solve.sh") or "", _text(task / "instruction.md") or "", beside, others)
+
+
 def _answer(task: Path) -> list[dict[str, Any]]:
-    """The files the reference solution writes out in full, else the ones that lie beside it."""
-    script = _text(task / "solution" / "solve.sh") or ""
-    written = [{"path": (found["path"] or found["path2"] or "").strip("\"'").rsplit("/", 1)[-1], "size": len(found["text"].encode()), "text": found["text"]}
-               for found in HANDED_IN.finditer(script)]
-    return [one for one in written if one["path"]] or _files(task / "solution", (*PROSE, ".json", ".csv"))
+    return [{"path": one.name, "size": len(one.text.encode()) if one.text is not None else (task / "solution" / (one.beside or "")).stat().st_size, "text": one.text}
+            for one in answers(task)]
 
 
 def _said(text: str | None) -> str:
@@ -63,6 +68,8 @@ def _said(text: str | None) -> str:
         value = json.loads(text or "")
     except ValueError:
         return (text or "").strip()
+    if isinstance(value, dict) and set(value) == {"response", "tools"} and isinstance(value["response"], str):  # What a reference solution writes in place of a reply.
+        return value["response"].strip()
     return next(iter(value.values())).strip() if isinstance(value, dict) and len(value) == 1 and isinstance(next(iter(value.values())), str) else (text or "").strip()
 
 
@@ -71,8 +78,17 @@ def read_task(task: Path) -> dict[str, Any]:
     about = about if isinstance(about, dict) else {}
     given, answer = _files(task / "environment"), _answer(task)
     given = [one for one in given if one["path"] != "se-environment.json"]
+    expectation = about.get("review_expectation")
+    delivery = {}
+    if isinstance(expectation, str) and expectation.strip():
+        delivery["delivery"] = {"expectation": expectation, "has_reference": bool(answer),
+                                "mode": about.get("evaluation_mode", "scored"), "files": about.get("deliverables", [])}
+    if not answer and delivery:
+        text = _("Expected outcome (no unique answer)") + "\n\n" + expectation
+        answer = [{"path": _("Expected outcome.md"), "size": len(text.encode()), "text": text}]
     shown = {_said(one["text"]) for one in (*given, *answer)}
     return {
+        **delivery,
         "id": task.name, "prompt": (_text(task / "instruction.md") or "").strip(), "given": given, "answer": answer,
         **{name: about[key] if isinstance(about.get(key), str) else "" for name, key in (("title", "title"), ("summary", "summary"), ("criteria", "scoring_criteria"))},
         "rubric": [one for one in _files(task / "tests", PROSE) if one["text"] and _said(one["text"]) not in shown],

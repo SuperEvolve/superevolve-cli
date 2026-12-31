@@ -32,7 +32,6 @@ from .commands import (
     benchmark,
     bridge,
     catalog,
-    compare,
     completion,
     conversations,
     doctor,
@@ -40,12 +39,12 @@ from .commands import (
     plaza,
     runs,
     skills,
-    telemetry as telemetry_command,
     tools,
     trajectories,
     update,
     workspace,
 )
+from .commands import telemetry as telemetry_command
 from .context import Context, run_program
 from .errors import (
     BUG,
@@ -64,7 +63,7 @@ if TYPE_CHECKING:
     import httpx
 
 # In the order `se --help` lists them.
-AREAS = (auth, workspace, benchmark, runs, compare, agent, plaza, evolve, bridge, skills, tools, trajectories, catalog, doctor, update, telemetry_command, completion, conversations)
+AREAS = (auth, workspace, benchmark, runs, agent, plaza, evolve, bridge, skills, tools, trajectories, catalog, doctor, update, telemetry_command, completion, conversations)
 
 
 # argparse's own messages, which it writes in English whatever the language: each is said again
@@ -73,7 +72,7 @@ AREAS = (auth, workspace, benchmark, runs, compare, agent, plaza, evolve, bridge
 MOVED = {
     ("se", "dataset"): "se benchmark", ("se", "bench"): "se benchmark", ("se", "init"): "se benchmark init", ("se", "check"): "se benchmark check",
     ("se", "run"): "se eval run", ("se", "status"): "se eval status", ("se", "trials"): "se eval trials", ("se", "cancel"): "se eval cancel",
-    ("se", "artifacts"): "se eval artifacts", ("se", "download"): "se eval download", ("se", "tasks"): "se eval list",
+    ("se", "artifacts"): "se eval artifacts", ("se", "download"): "se eval download", ("se", "tasks"): "se eval list", ("se", "compare"): "se eval table",
     ("se", "harness"): "se agent", ("se", "agents"): "se plaza", ("se", "skills"): "se agent setup", ("se", "tools"): "se tool", ("se", "trajectories"): "se trajectory",
     ("se skill", "install"): "se agent setup", ("se skill", "update"): "se update",
     ("se benchmark", "start"): "se benchmark author start",
@@ -222,7 +221,7 @@ def main(
                     poll=poll, retry=retry, patience=patience, browser=browser, sleep=sleep, runner=runner)
         return code
     finally:
-        if recorder.command != "compare":
+        if recorder.command not in telemetry.PRIVATE:
             telemetry.report(recorder, code, words, home=home or Path.home(), environ=environment, out=out)
             if auto_update and words[:1] != ["update"]:
                 autoupdate.start(home or Path.home(), environment)
@@ -241,8 +240,8 @@ def _run(words: list[str], recorder: telemetry.Recorder, out: Output, *, environ
         recorder.command = telemetry.command_name(parser, words)
         with contextlib.redirect_stdout(out.stdout):  # --help and --version print where results go
             args = parser.parse_args(words)
-        if args.command == "compare":
-            recorder.command = "compare"  # argparse also accepts abbreviated global flags
+        if (named := f"{args.command} {getattr(args, 'action', '')}") in telemetry.PRIVATE:
+            recorder.command = named  # argparse also accepts abbreviated global flags
         if args.command is None:
             if out.json_mode:
                 raise usage(_("no command given (see se --help)"))
@@ -282,7 +281,7 @@ def _run(words: list[str], recorder: telemetry.Recorder, out: Output, *, environ
         recorder.finish()
         # Last of all, after the result and after any error: once a day, whether the platform runs a
         # newer se than this one.
-        if context is not None and not stopped and command != "compare":
+        if context is not None and not stopped and recorder.command not in telemetry.PRIVATE:
             check(context, command)
 
 

@@ -195,17 +195,19 @@ se connect --site https://your-site.example --workspace WORKSPACE_ID
 
 ### 在本地并排查看两版结果
 
-一个插件包包含命令、五个 Skill 和本地面板。全程使用包内的 `bin/se`。两批回答直接用 `se compare BEFORE AFTER --title TITLE --skill NAME --change CHANGE --json`。两侧各是一个 JSON 文件或装着它们的目录，每份写 `{"question": "…", "reply": "…", "complete": true}`。按文件名和完整题面核对，未完成或题面不同会停止。无需另外生成 HTML。
+一个插件包包含命令、五个 Skill 和本地面板。全程使用包内的 `bin/se`。两批回答直接用 `se eval table BEFORE AFTER --title TITLE --skill NAME --change CHANGE --json`。两侧各是一个 JSON 文件或装着它们的目录，每份写 `{"question": "…", "reply": "…", "complete": true}`。按文件名和完整题面核对，未完成或题面不同会停止。无需另外生成 HTML。
 
-已有对比文件也可带 `--skill NAME` 和 `--change CHANGE`。关联多个技能就重复指定 `--skill`。用 `se compare --skill NAME --json` 查看该技能的本机历史。只对有明确来源的记录建立关联，同名任务和回答中提到的技能不自动关联。关联说明保存在原对比旁，不改原答，不代表安装或实际加载。
+平台上跑完的评测用 `se eval table RUN --json` 直接成表，两次对比写两个编号。每道题的题面、产物、标准答案、评分标准和得分都会带入。看一行或标好坏用 `se benchmark review TASK ROW`，生成评分标准用 `se benchmark criteria TASK`，按标准评分用 `se eval score TASK`。
 
-运行 `se compare FILE --json`，或用 `se compare - --json` 从标准输入读取。按返回的 `open` 打开本机侧栏。每行完整显示原文和两版输出。输入示例
+已有对比文件也可带 `--skill NAME` 和 `--change CHANGE`。关联多个技能就重复指定 `--skill`。用 `se eval table --skill NAME --json` 查看该技能的本机历史。只对有明确来源的记录建立关联，同名任务和回答中提到的技能不自动关联。关联说明保存在原对比旁，不改原答，不代表安装或实际加载。
+
+运行 `se eval table FILE --json`，或用 `se eval table - --json` 从标准输入读取。按返回的 `open` 打开本机侧栏。每行完整显示原文和两版输出。输入示例
 
 ```json
 {"title":"命名对比","columns":["原名","改前","改后"],"rows":[{"original":"guide","before":"使用指南","after":"部署指南","group":"文档","context":"工作区 A"}]}
 ```
 
-每行需提供 `original`、`before` 和 `after` 三段文本。可选的 `group` 用于筛选，`context` 显示在原文下方。`title` 和 `columns` 也可省略。命令无需登录，页面和数据均由本机提供，不检查更新、不上报。页面闲置两小时后关闭，版本保存在本机 `~/.config/superevolve/comparisons/`。运行 `se compare --json` 可重新打开。点击标题切换任务，在「历史版本」中查看每次保存的完整对照。同一任务沿用同一个标题，不同任务请用不同标题。重复打开相同内容不会新增版本。可选的顶层字段 `guidance` 用来预填「引导提升」里的改进要求。可以编辑后复制到主对话，不会自动发送。
+每行需提供 `original`、`before` 和 `after` 三段文本。可选的 `group` 用于筛选，`context` 显示在原文下方。`title` 和 `columns` 也可省略。命令无需登录，页面由本机提供。登录后，用 `--task` 保存的表也会存到你的工作区，换一台电脑、或在 superevolve.ai 的侧边栏里，打开的是同一张表；附带文件的内容仍留在本机。页面闲置两小时后关闭，版本保存在本机 `~/.config/superevolve/comparisons/`。运行 `se eval table --json` 可重新打开。首次用 `se eval table FILE --task chapter-titles --title 网文章节标题 --json`，后续保存沿用 `--task chapter-titles`，重新打开用 `se eval table chapter-titles --json`。左右列头选择同题记录。新业务题加 `--scope validation` 保留在评测结果。用 `se eval table FILE --task ID --json` 关联[本机资料](skills/superevolve-eval/SKILL.md)。沿用原始对比，查看评分偏好、评测集、实际结果、进化候选及验收决定。历史能回看合并表，资料不触发云端操作。列头可以切换逐题参考、实际交付或某条记录，未覆盖的题显示「未测试」。同一题沿用 `case_ids` 和原始输入，展示来源写入 `columns`，实测交付状态写入 `context`。历史判分复核加 `--scope audit`，只进历史。未指定标识时沿用旧版按标题分组。重复打开相同内容不会新增版本。可选的顶层字段 `guidance` 用来预填「引导提升」里的改进要求。可以编辑后复制到主对话，不会自动发送。
 
 可选的顶层字段 `artifacts` 是本版产物的数组。每项提供唯一短名称 `name` 和 Markdown 正文 `content`。可在三列对比上方预览、复制或下载。首次补充产物保留原版本，已有产物不可覆盖。
 

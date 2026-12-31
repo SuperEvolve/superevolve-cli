@@ -5,6 +5,58 @@ rename or remove commands, flags, error codes, exit codes and `--json` fields; e
 listed under **Breaking** with its old and new form. A patch release (0.3.0 → 0.3.1) only fixes and
 adds, and never breaks a command line that worked.
 
+## 0.6.0
+
+### Added
+
+- Signed in, `se eval table --task` keeps the table in your workspace: its pages, questions, what each run left
+  and its plans. Another computer opens the same table, and the side panel on superevolve.ai shows its title,
+  task names, types, expected answers and component packs, and the same ratings. Only what changed is sent; a
+  part changed on two computers is put together field by field. The bytes of the files a run left stay on the
+  computer they are on. Signed out, everything stays local, as before.
+- A rating is kept by the reply and sent alone, whatever the size of its table: the console and every computer
+  see it, and of two ratings of one reply the later stands. The page takes what changed elsewhere when it opens.
+- `se eval table TASK --questions` gives an agent the questions of a table without any answer, and a file of
+  `run` and `answers` puts what it answered into the table as a column of its own, beside the expected answers.
+- `se benchmark preview DIR` saves a benchmark being written as a table whose expected answers can be rated, and
+  `se benchmark push NAME --version V` makes a benchmark of its confirmed questions and says which it left out.
+- `se eval run NAME` takes what is measured in four parts: `--model-source platform` (your credits, the default)
+  or `own` (the account the agent is signed in with on this computer, never the platform's instead), `-m`,
+  `--harness` and `--skill` (a name or a directory). Where it runs follows from them. `workbuddy` and `dsh` take
+  the platform's models only. `--harness custom --command "..."` takes any program that reads a question from
+  standard input and prints the answer. A question's files are put in its session, and one that needs an
+  environment of its own to be judged is refused before anything starts.
+- `se evolve start` takes the same four parts, `--skill` among them, and `--name` may be left out. Each version an
+  evolution keeps is a column of its table; `se eval table SCENARIO` opens it. Held-out questions stay out of it.
+- A cell with points and no answer is told under `must_fix` as `answer`, and the table is not handed over.
+- A finished run becomes a column of its table, headed by the skill, the model and the agent, and scored on the
+  same criteria as the others; the table opens with it. `se eval score` scores every column.
+  `SE_CODEX_PROGRAM` or `SE_CLAUDE_CODE_PROGRAM` names the program to start.
+- With a model of the platform, a local run first asks it one short question the way the agent will, and ends at
+  once with the reason (`model_unavailable`) when the model takes no such calls.
+- A question without a standard answer shows the answer you call good as its expected answer, in whichever table of
+  the task you open. The last one called good stands; taking the rating back takes it away.
+- A cell plays the audio a run left (mp3, wav, m4a, aac, ogg, opus, flac), as it shows an image or a video.
+- A large table opens at once and is sent by the page's own process afterwards; a rating does not wait for it.
+
+### Breaking
+
+- `se evolve start --driver` is now `--harness`, and `--model bridge/<model>` is `--model-source own --model <model>`.
+- A new table of a task is refused, and nothing is saved, unless each of its `runs` says what produced it:
+  `"make": {"prompt": ..., "model": ..., "harness": ...}`. Before, it was saved and only told as missing.
+- `se eval run --driver` is now `--harness`, and `-m bridge/<model>` is `--model-source own -m <model>` with
+  `--agent`. A run that is waited for also fills its table.
+- A table of a task is sent to your workspace when you are signed in. Before, only one with a rated cell was.
+
+- One table per task, whatever fills it: `se eval table` takes one or two evaluation runs, a saved task, a
+  JSON file or two sets of answers, and takes the place of `se compare`. What a file adds to a saved table
+  is told by its own keys, so `--runs`, `--files` and `--workflow` are gone.
+- `se benchmark review`, `se benchmark criteria` and `se eval score` go over a row, have the criteria
+  written and have the answers scored, in place of `se compare --row`, `--rubrics` and `--scores`.
+
+- Pairs of local works read without their names (`se compare --benchmark`). What was saved stays on disk and
+  is no longer listed.
+
 ## 0.5.1
 
 ### Added
