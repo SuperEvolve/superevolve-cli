@@ -6,6 +6,7 @@ import sys
 import threading
 import tomllib
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
 
 import pytest
 from se_fake import se
@@ -171,3 +172,30 @@ def test_a_question_nobody_ran_yet_has_one_answer(tmp_path, bench):
     assert next([one["text"] for one in each["answers"]] for each in asked(root, "webnovel").values()) == ["She did not cry."]
     view = Answers(root, "webnovel").plan["source"]
     assert answers(root, "webnovel", view, "after") == {}
+
+
+def test_a_reviewed_table_is_kept_whole(tmp_path, bench, monkeypatch):
+    from superevolve.commands import table_push
+    from superevolve.commands.benchmark_policy import select_split
+    from superevolve.output import Result
+    preview(tmp_path, bench)
+    for row in (1, 2, 3):
+        rate(tmp_path, row)
+    root, seen = directory(tmp_path), {}
+
+    async def push(_context, args):
+        select_split(args, "", Path(args.directory))
+        seen[args.purpose] = args.auto_split
+        return Result(data={}, exit_code=1)
+    monkeypatch.setattr(table_push, "signed_in", lambda _context: {"eval": "https://x.invalid"})
+    monkeypatch.setattr(table_push, "bring_together", lambda *_args, **_more: True)
+    monkeypatch.setattr(table_push, "sync", lambda *_args: None)
+    monkeypatch.setattr(table_push, "rubrics", lambda *_args: criteria(root, "She stays calm"))
+    monkeypatch.setattr(table_push, "push_command", push)
+
+    async def environment(_client):
+        return None
+    monkeypatch.setattr(table_push, "_environment", environment)
+    for more in ([], ["--purpose", "evolution"]):
+        se(["benchmark", "push", "webnovel", "--version", "0.1.0", *more, "--json"], home=tmp_path, api=None, env={"SE_API": "https://api.test", "SE_KEY": "k"})
+    assert seen == {"comparison": "train=1", "evolution": "train=0.6,dev=0.2,test=0.2"}

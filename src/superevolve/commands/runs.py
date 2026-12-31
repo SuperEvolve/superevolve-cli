@@ -348,9 +348,12 @@ async def _whole(context: Context, args: argparse.Namespace) -> str | None:
     """The split of a benchmark that has one."""
     name, _at, version = args.benchmark.partition("@")
     async with context.client() as client:
-        found = await client.get("/v1/benchmarks/{name}", path={"name": name}, query={"version": version or None}, model=models.Benchmark)
-    counts = [split for split, item in found.splits.additional_properties.items() if item.count]
-    return counts[0] if len(counts) == 1 else None
+        listed = (await client.get("/v1/benchmarks", model=models.ListBenchmarksResponse200)).benchmarks
+    found = next((one for one in listed if one.name == name), None)
+    if found is None or version and version not in (str(found.version), found.version_tag):  # The list has the default version's splits.
+        return None
+    splits = [split for split, item in found.splits.additional_properties.items() if item.count]
+    return splits[0] if len(splits) == 1 else None
 
 
 async def run_command(context: Context, args: argparse.Namespace) -> Result:

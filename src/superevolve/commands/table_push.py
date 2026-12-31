@@ -73,7 +73,8 @@ async def push_table(context: Context, args: argparse.Namespace) -> Result:
         if not report.passed:
             wrong = [{"case": one.task_id, "problems": [str(each) for each in one.errors]} for one in report.tasks if one.errors]
             raise CliError("invalid_input", "\n".join([_("Nothing was uploaded: these tasks do not hold together"), *(f"  {one['case']}: {'; '.join(one['problems'])}" for one in wrong)]), USAGE, extra={**told, "problems": wrong})
-        result = await push_command(context, argparse.Namespace(**{**vars(args), "directory": str(into), "name": task}))
+        # Every question of the table is run and read together, unless it is said to be for something else: the service would hide a part.
+        result = await push_command(context, argparse.Namespace(**{**vars(args), "directory": str(into), "name": task, "purpose": args.purpose or "comparison"}))
         result.data.update(told)
         if built.left_out:
             result.lines += [ngettext("{count} question was left out:", "{count} questions were left out:", len(built.left_out)).format(count=len(built.left_out)), *_left(built)]

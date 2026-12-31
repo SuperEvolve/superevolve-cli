@@ -340,6 +340,9 @@ def test_dry_run_picks_tasks_as_the_service_does_and_starts_nothing(tmp_path):
     api = FakeApi({"GET /v1/benchmarks/bench/tasks": tasks})
     ran = se(["eval", "run", "bench", "-t", "nop", "-s", "train", "--tasks", "t-*", "x-1", "-l", "3", "-k", "2", "--dry-run", "--json"], home=tmp_path, api=api)
     assert (ran.code, ran.json()["tasks"], ran.json()["trials"]) == (0, ["t-1", "t-2", "x-1"], 6)
+    api.routes["GET /v1/benchmarks"] = {"benchmarks": [benchmark(splits={"train": 4})]}
+    whole = se(["eval", "run", "bench", "-t", "nop", "--dry-run", "--json"], home=tmp_path, api=api)
+    assert (whole.code, whole.json()["trials"]) == (0, 4)  # The one split there is.
     outside = se(["eval", "run", "bench", "-t", "nop", "-s", "train", "--tasks", "nope", "--dry-run", "--json"], home=tmp_path, api=api)
     assert (outside.code, outside.error()["code"], outside.error()["invalid_tasks"][0]["task_id"]) == (4, "tasks_not_in_split", "nope")
     assert all(request.method == "GET" for request in api.sent)
