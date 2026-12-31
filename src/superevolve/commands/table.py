@@ -74,7 +74,7 @@ def register_table(actions: argparse._SubParsersAction, common: argparse.Argumen
     area.add_argument("--change", help=_("what changed between the two sets of answers"))
     area.add_argument("--scope", choices=SCOPES, help=_("mark validation cases for the same table or keep grading audits in history"))
     area.add_argument("--questions", action="store_true", help=_("only print the questions of a saved table, without any answer: for an agent that is to answer them"))
-    area.add_argument("--run", choices=tuple(LAUNCHERS), metavar="AGENT", help=_("have an agent of this computer answer the questions of a saved table, each in a session of its own, and add what it answered as a column: {agents}. It uses your own plan or key of that agent").format(agents=", ".join(LAUNCHERS)))
+    area.add_argument("--run", choices=tuple(LAUNCHERS), metavar="AGENT", help=_("have an agent of this computer answer the questions of a saved table, each in a session of its own, and add what it answered as a column: {agents}. It uses your own plan or key of that agent; workbuddy uses a model of the platform and your credits").format(agents=", ".join(LAUNCHERS)))
     area.add_argument("-m", "--model", help=_("the model --run answers with"))
     area.add_argument("--case", action="append", metavar="CASE", help=_("answer only this question of the table with --run; repeatable"))
     area.add_argument("--redraft", action="store_true", help=_("correct or extend a table of the same runs: the earlier draft is set aside"))

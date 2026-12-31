@@ -2762,8 +2762,8 @@ msgstr "由 SuperEval 根据已确认的标准答案，为一个任务的每道�
 
 #: commands/table.py
 #, python-brace-format
-msgid "have an agent of this computer answer the questions of a saved table, each in a session of its own, and add what it answered as a column: {agents}. It uses your own plan or key of that agent"
-msgstr "让这台电脑上的智能体回答一张已保存的表里的题，每题一个独立会话，答案写成新的一列：{agents}。用的是你自己在该智能体的套餐或密钥"
+msgid "have an agent of this computer answer the questions of a saved table, each in a session of its own, and add what it answered as a column: {agents}. It uses your own plan or key of that agent; workbuddy uses a model of the platform and your credits"
+msgstr "让这台电脑上的智能体回答一张已保存的表里的题，每题一个独立会话，答案写成新的一列：{agents}。用的是你自己在该智能体的套餐或密钥；workbuddy 用平台的模型，扣你的积分"
 
 #: text.py
 msgid "held out: scores only, no per-task artifacts"

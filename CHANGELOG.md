@@ -22,7 +22,7 @@ adds, and never breaks a command line that worked.
   each in a session of its own that is given nothing else, and adds the answers and the files it left as a
   column headed by the skill, the model and the agent that ran. `--skill` takes a name or a directory,
   `--case` runs some of the questions, and `SE_CODEX_PROGRAM` or `SE_CLAUDE_CODE_PROGRAM` names the program to
-  start. It uses your own plan or key of that agent.
+  start. It uses your own plan or key of that agent; workbuddy uses a model of the platform and your credits.
 - A large table opens at once and is sent by the page's own process afterwards; a rating does not wait for it.
 
 ### Breaking
