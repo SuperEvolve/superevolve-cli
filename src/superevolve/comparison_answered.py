@@ -12,7 +12,7 @@ from typing import Any
 
 from .comparison import read, snapshot
 from .comparison_outputs import _case, _questions
-from .comparison_workflow import MAKE, workflow
+from .comparison_workflow import MAKE, save_workflow, workflow
 from .errors import invalid_input
 from .i18n import _
 
@@ -62,7 +62,7 @@ def answered(root: Path, task: str, saved: list[dict], value: dict) -> tuple[str
     """The page with these answers on the right of what the table has on the left, its rows, and what to attach to it."""
     _view, data, _plan = _base(root, task, saved)
     run, given = value.get("run"), value["answers"]
-    if (set(value) - {"run", "answers"} or not isinstance(run, dict) or set(run) != {"id", *MAKE} or any(not isinstance(one, str) or not one.strip() for one in run.values())
+    if (set(value) - {"run", "answers"} or not isinstance(run, dict) or set(run) - {"version"} != {"id", *MAKE} or any(not isinstance(one, str) or not one.strip() for one in run.values())
             or not RUN_ID.fullmatch(run["id"])):
         raise invalid_input(_("Answers need a run with its id, prompt (what was added to the agent), model and harness (the agent)"))
     if not data.get("runs"):
@@ -81,5 +81,13 @@ def answered(root: Path, task: str, saved: list[dict], value: dict) -> tuple[str
     page, count = snapshot({**{key: data[key] for key in ("title", "case_ids", "guidance") if key in data}, "columns": [*data["columns"][:2], run["model"].strip()],
                             "runs": [data["runs"][0], {"id": run["id"]}], "rows": rows})
     make = {key: run[key].strip() for key in MAKE}
-    return page, count, {"runs": [{"id": run["id"], "name": make["model"], "about": ", ".join(make[key] for key in ("harness", "model", "prompt")), "make": make}],
+    told = [" ".join(filter(None, (make["harness"], run.get("version", "")))), make["model"], make["prompt"]]
+    return page, count, {"runs": [{"id": run["id"], "name": make["model"], "about": ", ".join(told), "make": make}],
                          "rows": [{"case": one["case"], "after": {"files": one["files"]}} for one in given if one.get("files")]}
+
+
+def newest(root: Path, task: str, views: list[dict], view: str) -> None:
+    """The table opens with the answers just added. What it expects stays on the left: every such page has it from the one before."""
+    plan = workflow(root, task, views)
+    if plan and plan.get("roles") == ["answer", "current"] and plan["source"] != view:
+        save_workflow(root, task, {**{key: value for key, value in plan.items() if key not in ("revision", "revisions")}, "source": view}, views)

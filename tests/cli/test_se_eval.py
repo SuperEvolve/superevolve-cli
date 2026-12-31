@@ -271,7 +271,7 @@ def test_judge_dry_run_checks_the_platform_catalog_and_does_not_select_an_agent(
 def test_an_agent_option_alone_makes_an_agent_run_and_with_t_nop_or_oracle_is_a_usage_error(tmp_path):
     # In 0.2, `se run bench --harness support@v2` (now --agent) went out as a nop run: the agent was
     # sent and never ran.
-    for flags in (["--agent", "support@v2"], ["--driver", "codex"], ["-m", "ark/m"], ["--ak", "deadline_sec=60"]):
+    for flags in (["--agent", "support@v2"], ["--harness", "codex"], ["-m", "ark/m"], ["--ak", "deadline_sec=60"]):
         api = FakeApi({"POST /v1/eval-runs": httpx.Response(202, json=eval_run(state="queued", run_type="agent"))})
         ran = se(["eval", "run", "bench", "-s", "train", *flags, "--no-wait", "--json"], home=tmp_path, api=api)
         assert ran.code == 0, (flags, ran.err)
@@ -291,7 +291,7 @@ def test_an_agent_option_alone_makes_an_agent_run_and_with_t_nop_or_oracle_is_a_
 def test_run_uses_the_driver_selected_by_the_cli_and_sdk(tmp_path):
     for name in ("claude", "codex", "dsh"):
         api = FakeApi({"POST /v1/eval-runs": httpx.Response(202, json=eval_run(state="queued"))})
-        result = se(["eval", "run", "bench", "-t", "agent", "--driver", name, "-m", "ark/mock-one", "--no-wait"], home=tmp_path, api=api)
+        result = se(["eval", "run", "bench", "-t", "agent", "--harness", name, "-m", "ark/mock-one", "--no-wait"], home=tmp_path, api=api)
         assert result.code == 0, result.err
         request = models.StartEvalRunRequest.from_dict(api.bodies("POST", "/v1/eval-runs")[0])
         assert (request.agent.name, request.agent.model) == (models.StartEvalRunRequestAgentName(name), "ark/mock-one")

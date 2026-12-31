@@ -95,9 +95,9 @@ def test_a_run_sends_a_harness_reference_as_written_and_uploads_only_an_existing
     (unmarked / "notes.md").write_text("no marker", encoding="utf-8")
     refused = se([*run, str(unmarked), "--json"], home=tmp_path, api=api)
     assert (refused.code, refused.error()["code"]) == (2, "usage")
-    assert "--driver" in refused.error()["message"]
+    assert "--harness" in refused.error()["message"]
     sent = len(api.bodies("POST", "/v1/eval-runs"))
-    assert se([*run, str(unmarked), "--driver", "codex"], home=tmp_path, api=api).code == 0
+    assert se([*run, str(unmarked), "--harness", "codex"], home=tmp_path, api=api).code == 0
     assert api.bodies("POST", "/v1/eval-runs")[sent]["agent"] == {"name": "codex"}
 
 

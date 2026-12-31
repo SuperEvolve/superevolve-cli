@@ -168,6 +168,11 @@ msgstr "（{readers} 读这里）"
 msgid " | "
 msgstr " ｜ "
 
+#: commands/local_run.py
+#, python-brace-format
+msgid "(Your current directory stands for {folder}: read and write the files of this task here.)"
+msgstr "（当前目录就是 {folder}：这道题的文件都在这里读写。）"
+
 #: commands/catalog.py
 msgid "(the platform's model gateway has no priced models yet)"
 msgstr "（平台模型网关暂未配置已定价模型）"
@@ -240,6 +245,10 @@ msgstr "--agent {value}：路径不存在"
 msgid "--agent-dir needs a directory"
 msgstr "--agent-dir 需要一个目录"
 
+#: commands/local_run.py
+msgid "--ak takes deadline_sec only here: a number of seconds"
+msgstr "这里的 --ak 只接受 deadline_sec，单位是秒"
+
 #: commands/evolve.py
 msgid "--allowed-models must include the starting model, with no repeats and at most 16 models"
 msgstr "--allowed-models 需要包含初始模型且不可重复，最多选择 16 个"
@@ -263,13 +272,13 @@ msgstr "--choices 不是 JSON：{error}"
 msgid "--command cannot be read: {error}"
 msgstr "--command 无法解析：{error}"
 
+#: commands/local_run.py
+msgid "--command goes with --harness custom"
+msgstr "--command 只用于 --harness custom"
+
 #: comparison_local.py
 msgid "--command is empty"
 msgstr "--command 是空的"
-
-#: commands/local_run.py
-msgid "--driver custom needs --command, and --command and --state-dir go with it only"
-msgstr "--driver custom 要写 --command；--command 和 --state-dir 也只用于 custom"
 
 #: commands/runs.py
 msgid "--dry-run needs --split"
@@ -278,6 +287,10 @@ msgstr "--dry-run 要写 --split"
 #: commands/runs.py
 msgid "--entrypoint is only for the custom driver with --agent"
 msgstr "--entrypoint 仅用于带 --agent 的 custom 驱动"
+
+#: commands/local_run.py
+msgid "--harness custom needs --command to start your agent here, or --agent and --entrypoint for a package that runs in the cloud"
+msgstr "--harness custom 要用 --command 写明怎么启动你的智能体，或者用 --agent 和 --entrypoint 上传在云端运行的包"
 
 #: commands/tools.py
 msgid "--input must be a JSON object"
@@ -295,18 +308,13 @@ msgstr "--judge-model 需要填写 se models 列出的平台模型完整标识"
 msgid "--labels names two evaluation runs"
 msgstr "--labels 用来给两次评测起列名"
 
-#: commands/local_run.py
-#, python-brace-format
-msgid "--local answers the questions of a saved table, and there is none named {task}. Make one with se eval table; a benchmark runs in the cloud, without --local"
-msgstr "--local 回答的是已保存的表里的题，没有名为 {task} 的表。先用 se eval table 建一张；评测集在云端运行，不加 --local"
-
-#: commands/local_run.py
-msgid "--local needs --driver claude, codex, opencode, workbuddy or custom"
-msgstr "--local 要用 --driver 指定 claude、codex、opencode、workbuddy 或 custom"
-
 #: commands/bridge.py
 msgid "--model must be the real model id, with no address and no bridge/ prefix"
 msgstr "请填写真实模型 ID，不含地址或 bridge/ 前缀"
+
+#: commands/local_run.py
+msgid "--model-source own needs --harness claude, codex, opencode or custom: DSH answers with the platform's models"
+msgstr "--model-source own 要用 --harness 指定 claude、codex、opencode 或 custom：DSH 只用平台模型"
 
 #: commands/evolve.py
 msgid "--objectives needs at least one metric"
@@ -358,6 +366,14 @@ msgstr "--site 会自己取得地址和密钥：去掉 --key、--api、--service
 msgid "--site {value}: give the website's address alone, such as https://www.superevolve.ai"
 msgstr "--site {value}：只写网站地址，例如 https://www.superevolve.ai"
 
+#: commands/runs.py
+msgid "--skill sets the agent up with that skill alone: it does not go with --agent or --harness custom"
+msgstr "--skill 只给智能体装这一个技能，不能和 --agent 或 --harness custom 一起用"
+
+#: commands/local_run.py
+msgid "--state-dir goes with --command"
+msgstr "--state-dir 要和 --command 一起用"
+
 #: comparison_local.py
 #, python-brace-format
 msgid "--state-dir is a directory inside your home directory, and not one that holds the saved tables: {place}"
@@ -386,6 +402,10 @@ msgstr "不支持 --verifier-env。指定判分模型请用 --judge-model 供应
 #: commands/catalog.py
 msgid "--version goes with a task: se benchmark show <benchmark> <task> --version <version>"
 msgstr "--version 要和题目一起用：se benchmark show <评测集> <题目> --version <版本>"
+
+#: commands/local_run.py
+msgid ". Keep this computer on until it is done"
+msgstr "。跑完前请不要关机"
 
 #: commands/check.py
 msgid "/tests is visible inside the agent container (isolation leak)"
@@ -775,11 +795,6 @@ msgstr "正在下载 se {version}…"
 msgid "Driver"
 msgstr "驱动"
 
-#: commands/runs.py
-#, python-brace-format
-msgid "Driver {driver}, model {model}"
-msgstr "驱动 {driver}，模型 {model}"
-
 #: commands/catalog.py
 msgid "Drivers"
 msgstr "驱动"
@@ -992,6 +1007,11 @@ msgstr "开机登录后不会自动重连：密钥来自 {source}，不是 se lo
 msgid "It starts again when you sign in to this computer."
 msgstr "开机登录这台电脑后会自动重连。"
 
+#: commands/runs.py
+#, python-brace-format
+msgid "Its table could not be filled: {reason}. To try again: se eval table {run}"
+msgstr "结果没能写进表：{reason}。重试：se eval table {run}"
+
 #: commands/files.py
 msgid "JSON file mapping capabilities to expected task IDs"
 msgstr "列明每项能力和预期题目编号的 JSON 文件"
@@ -1181,7 +1201,7 @@ msgstr "没有 splits.json，也没有 --auto-split：服务会按 60/20/20 把�
 msgid "No such file, evaluation run or saved task: {source}"
 msgstr "没有这个文件、评测记录或已保存的任务：{source}"
 
-#: comparison_local.py
+#: comparison_local.py comparison_skill.py
 #, python-brace-format
 msgid "No such skill on this computer: {name}. Give its name, or the directory of its SKILL.md."
 msgstr "这台电脑上没有这个技能：{name}。请写技能名，或 SKILL.md 所在的目录。"
@@ -1221,9 +1241,18 @@ msgstr "未登录：{path} 里没有保存密钥"
 msgid "Not passed"
 msgstr "未通过"
 
+#: commands/local_run.py
+#, python-brace-format
+msgid "Not scored: the questions have no criteria yet. Run se benchmark criteria {task}, then se eval score {task}"
+msgstr "没有评分：这些题还没有评分标准。先运行 se benchmark criteria {task}，再运行 se eval score {task}"
+
 #: commands/check.py
 msgid "Not written yet"
 msgstr "还没写"
+
+#: commands/local_run.py
+msgid "Nothing started (--dry-run)"
+msgstr "没有开始运行（--dry-run）"
 
 #: commands/runs.py
 msgid "Nothing submitted (--dry-run)"
@@ -1543,8 +1572,8 @@ msgid "Runs in sandbox"
 msgstr "环境可跑"
 
 #: commands/runs.py
-msgid "Runs one split of a benchmark. nop does nothing, oracle runs the reference solution, agent has the chosen driver work the tasks. --driver, -m, --agent, --entrypoint or --ak make it an agent run; without any of them, name the type with -t."
-msgstr "运行评测集的一个切分。nop 空跑，oracle 执行参考解，agent 用指定驱动做题。给了 --driver、-m、--agent、--entrypoint 或 --ak 即为 agent 运行；都不给时用 -t 写明类型。"
+msgid "Runs one split of a benchmark. nop does nothing, oracle runs the reference solution, agent has the chosen driver work the tasks. --harness, -m, --skill, --agent, --entrypoint or --ak make it an agent run; without any of them, name the type with -t. A finished run becomes a column of the table of the benchmark."
+msgstr "运行评测集的一个切分。nop 空跑，oracle 执行参考解，agent 由选定的智能体做题。给了 --harness、-m、--skill、--agent、--entrypoint 或 --ak 即为 agent 运行；都不给时用 -t 写明类型。跑完后自动成为这个评测集表里的一列。"
 
 #: commands/benchmark_versions.py commands/catalog.py
 msgid "Runtime"
@@ -1599,6 +1628,12 @@ msgstr "范围"
 #: commands/accept.py commands/runs.py
 msgid "Score"
 msgstr "得分"
+
+#: commands/local_run.py
+#, python-brace-format
+msgid "Scoring {count} answer"
+msgid_plural "Scoring {count} answers"
+msgstr[0] "正在给 {count} 个回答评分"
 
 #: cli.py
 #, python-brace-format
@@ -1866,6 +1901,11 @@ msgstr "这一行的标准答案没有标坏。请用 --rate bad --regenerate。
 msgid "The table of evaluation runs takes --task, --title and --labels only"
 msgstr "评测记录的表只能搭配 --task、--title 和 --labels"
 
+#: commands/local_run.py
+#, python-brace-format
+msgid "The table {task} is of {benchmark}, not of {wanted}: leave out the version"
+msgstr "表 {task} 对应的是 {benchmark}，不是 {wanted}：去掉版本号再运行"
+
 #: commands/table_runs.py
 msgid "The two runs are not of the same version of a benchmark"
 msgstr "两次评测用的不是同一个评测集的同一个版本"
@@ -1897,6 +1937,16 @@ msgstr "连不上工作区，读不到最新的评价。请再运行一次。"
 msgid "There is a table named {task} already. Give this one another name with --name."
 msgstr "已经有一张叫 {task} 的表。请用 --name 换个名字。"
 
+#: commands/local_run.py
+#, python-brace-format
+msgid "There is no table named {task} on this computer or in your workspace. Make one with se benchmark preview or se eval table"
+msgstr "这台电脑和你的工作区里都没有名为 {task} 的表。先用 se benchmark preview 或 se eval table 建一张"
+
+#: commands/local_run.py
+#, python-brace-format
+msgid "These questions are run in an environment of their own to be judged, which this harness and model source cannot do: {tasks}. Use --model-source platform with claude, codex, opencode or dsh, or name other questions with --tasks"
+msgstr "这些题要在专门的环境里运行才能判分，现在选的智能体和模型来源做不到：{tasks}。改用 --model-source platform 加 claude、codex、opencode 或 dsh，或者用 --tasks 指定别的题"
+
 #: comparison_draft.py
 #, python-brace-format
 msgid "These tasks have no question yet (instruction.md): {tasks}"
@@ -1926,6 +1976,10 @@ msgstr "这个文件是往已有的表里补内容，请用 --task 指明是哪�
 #: commands/author.py
 msgid "This job has no comments yet"
 msgstr "这个作业还没有评论"
+
+#: commands/local_run.py
+msgid "This runs on the person's own computer, and this conversation is in the cloud: ask them to run the same command there"
+msgstr "这种评测要在用户自己的电脑上跑，而这个对话在云端：请用户在自己电脑上运行同一条命令"
 
 #: commands/accept.py
 msgid "This scenario has no acceptances yet"
@@ -1983,6 +2037,11 @@ msgstr "类型"
 msgid "Uploaded candidate {candidate} ({count} file)"
 msgid_plural "Uploaded candidate {candidate} ({count} files)"
 msgstr[0] "已上传候选包 {candidate}（{count} 个文件）"
+
+#: commands/runs.py
+#, python-brace-format
+msgid "Uploaded the skill {skill}"
+msgstr "已上传技能 {skill}"
 
 #: commands/check.py
 #, python-brace-format
@@ -2077,13 +2136,13 @@ msgstr "交付要求（无唯一参考答案）"
 msgid "When you are done, push it back: se benchmark push {directory} --version <version>. It registers only while version {version} is still the latest; if someone pushed a newer version meanwhile, it does not (dataset_conflict)"
 msgstr "改完后推回：se benchmark push {directory} --version <version>。仅当版本 {version} 仍为最新时才会登记；若期间已有新版本则拒绝覆盖（dataset_conflict）"
 
-#: commands/local_run.py
-msgid "With --local, --ak takes deadline_sec only: a number of seconds"
-msgstr "用 --local 时，--ak 只接受 deadline_sec，单位是秒"
-
 #: commands/auth.py
 msgid "Without a key, se prints a sign-in link and a code, opens the link in your browser when there is a screen, and waits until you approve; it then creates a personal API key for this computer. With --key, or SE_KEY in the environment, it checks that key instead. The address and the key are saved in ~/.config/superevolve/config.json (readable only by you). With no address set (--api, SE_API or the saved config), se signs in to the hosted SuperEvolve."
 msgstr "不带密钥时，se 打印登录链接和验证码，有屏幕时在浏览器中打开链接，等你确认后为这台电脑创建一把个人 API 密钥。带 --key 或环境变量 SE_KEY 时，改为核对这把密钥。地址和密钥保存在 ~/.config/superevolve/config.json（只有你能读）。没有设置地址（--api、SE_API 或已保存的配置）时，登录官方托管的 SuperEvolve。"
+
+#: commands/local_run.py
+msgid "WorkBuddy lets no other program use its account: leave out --model-source own, and name a model of the platform with -m"
+msgstr "WorkBuddy 不允许别的程序使用它的账号：去掉 --model-source own，用 -m 指定一个平台模型"
 
 #: commands/bridge.py commands/workspace.py
 msgid "Workspace"
@@ -2422,10 +2481,6 @@ msgstr "评测集：编写和检查题目、推送和拉取版本、查看可运
 msgid "binary file"
 msgstr "二进制文件"
 
-#: commands/local_run.py
-msgid "bridge/ takes a model of this computer to the cloud. With --local the agent uses the models it is set up with"
-msgstr "bridge/ 是让云端使用这台电脑上的模型。用 --local 时，智能体直接使用它自己配置好的模型"
-
 #: commands/plaza.py
 msgid "browse the public Agent Plaza, inspect an agent, and clone it into the workspace"
 msgstr "浏览公开智能体广场、查看详情并一键导入工作区"
@@ -2541,6 +2596,10 @@ msgstr "{path} 不能写：它是目录，或它所在的目录不存在"
 #, python-brace-format
 msgid "channel {channel}"
 msgstr "渠道 {channel}"
+
+#: commands/local_run.py
+msgid "charged to your SuperEvolve credits"
+msgstr "扣你的 SuperEvolve 积分"
 
 #: commands/files.py
 msgid "check distinct tasks and capability gaps"
@@ -2869,8 +2928,8 @@ msgid "how hard to evolve (required): fast (light tweaks, 4/50), balanced (stand
 msgstr "必填进化投入档位：fast（轻量试改 4/50）、balanced（标准进化 10/100）、deep（深度探索 30/300）"
 
 #: commands/runs.py
-msgid "how many tasks run at once; defaults to 3 with a platform model, 1 with your own model, 4 with --local"
-msgstr "同时跑几道题，平台模型默认 3，自带模型默认 1，--local 默认 4"
+msgid "how many tasks run at once; by default as many as suits where it runs"
+msgstr "同时跑几道题，默认自动选合适的数量"
 
 #: commands/runs.py
 msgid "how many times each task runs; defaults to 1"
@@ -2977,6 +3036,10 @@ msgstr "答案换过，而且不止一份文本：请写进目录后再运行一
 #, python-brace-format
 msgid "its commands were not permitted to run: {agent} was started inside the sandbox of another agent"
 msgstr "命令没能运行：{agent} 是在别的智能体的沙箱里启动的，这题作废"
+
+#: commands/local_run.py
+msgid "its own default model"
+msgstr "它自己的默认模型"
 
 #: commands/author.py
 #, python-brace-format
@@ -3238,7 +3301,7 @@ msgstr "没有收到回执，重试原命令可沿用 --request-id {key}"
 msgid "no requirements and no materials: give --requirements or --file"
 msgstr "请提供需求或参考材料"
 
-#: comparison_local.py
+#: commands/local_run.py comparison_local.py
 msgid "no skill"
 msgstr "不装技能"
 
@@ -3303,12 +3366,12 @@ msgstr "没存进去（{code}）"
 
 #: commands/runs.py
 #, python-brace-format
-msgid "nothing in {agent} shows which driver it is for; name one with --driver"
-msgstr "{agent} 里没有能认出驱动的文件，请用 --driver 指定"
+msgid "nothing in {agent} shows which driver it is for; name one with --harness"
+msgstr "{agent} 里没有能认出智能体类型的文件，请用 --harness 指定"
 
 #: commands/runs.py
-msgid "nothing says what works the tasks: give --agent, --driver or -m; -t nop does nothing and -t oracle runs the reference solutions"
-msgstr "没有说明由谁做题：用 --agent、--driver 或 -m 指定；只想空跑写 -t nop，跑参考解写 -t oracle"
+msgid "nothing says what works the tasks: give --agent, --harness or -m; -t nop does nothing and -t oracle runs the reference solutions"
+msgstr "没有说明由谁做题：用 --agent、--harness 或 -m 指定；只想空跑写 -t nop，跑参考解写 -t oracle"
 
 #: commands/evolve.py
 #, python-brace-format
@@ -3473,10 +3536,6 @@ msgstr "从 se models 选择平台判分模型。用默认模型或题目只按�
 msgid "platform model from se models, fixed for the new scenario including acceptance"
 msgstr "从 se models 选择平台判分模型，新项目的进化和验收沿用这一选择"
 
-#: commands/local_run.py
-msgid "platform/ goes with --local: a run in the cloud uses the platform's models as they are named"
-msgstr "platform/ 只用于 --local：云端运行直接写平台模型的名字"
-
 #: commands/check.py
 msgid "poll or resume an existing cloud agent check by id"
 msgstr "按编号查询或续查已有的云端代理检查"
@@ -3610,10 +3669,6 @@ msgstr "先做本地静态检查，再跑云端沙盒检查（双次空跑 + 双
 #: commands/check.py
 msgid "run local static check, then cloud strong/weak rollout and independent BenchGuard quality & anti-hack audit"
 msgstr "先做本地静态检查，再跑云端强弱模型试跑与独立质量及防作弊审计"
-
-#: commands/runs.py
-msgid "run on this computer: BENCHMARK is the id of a saved table (se eval table), each question gets a session of its own, and the answers become a column of the table"
-msgstr "在这台电脑上运行：BENCHMARK 写已保存的表的 ID（se eval table），每题一个独立会话，答案写成表里新的一列"
 
 #: commands/runs.py
 msgid "run only these tasks; * ? [...] patterns work; all must be in the chosen split"
@@ -4226,11 +4281,6 @@ msgstr "新场景用的驱动；默认从智能体本身读取（只给提示词
 msgid "the driver of the agent these tasks will evaluate; give it with --target-model"
 msgstr "这些题要评测的智能体所用的驱动；与 --target-model 一起给"
 
-#: commands/runs.py
-#, python-brace-format
-msgid "the driver that runs the agent. When left out: with --agent, the driver that agent is for (an uploaded directory is recognized by its files), otherwise dsh. {drivers}. With --local: claude, codex, opencode, workbuddy or custom, as installed on this computer"
-msgstr "运行智能体的驱动。不写时：带 --agent 则用该智能体对应的驱动（上传的目录按文件识别），否则为 dsh。{drivers}。用 --local 时可选 claude、codex、opencode、workbuddy 或 custom，用的是这台电脑上安装的"
-
 #: commands/agent.py
 msgid "the driver this version uses; defaults to the pulled version's, or for a new agent is told from the directory's files (give it when it cannot be told)"
 msgstr "这版用的驱动；不写时沿用拉取的那版，新建时按目录里的文件认（认不出要写）"
@@ -4362,8 +4412,8 @@ msgid "the model that writes them; the platform's default when left out (see se 
 msgstr "用来生成的模型；不填时用平台默认模型（见 se models）"
 
 #: commands/runs.py
-msgid "the model under test; write bridge/<model id> to use a bridge from this computer. With --local it is a model of the agent's own account; write platform/<model id> for one of the platform, charged to your credits (workbuddy takes these only)"
-msgstr "被测模型。可用 bridge/模型ID 选择本机连接。用 --local 时是智能体自己账号里的模型；写 platform/模型ID 则用平台的模型，扣你的积分（workbuddy 只能用平台模型）"
+msgid "the model under test, by its own name; se models lists the platform's"
+msgstr "被测模型，只写模型名；平台的模型见 se models"
 
 #: commands/bridge.py
 msgid "the most model requests this bridge handles at once; default 1"
@@ -4474,8 +4524,8 @@ msgid "the run failed"
 msgstr "运行出错"
 
 #: commands/runs.py
-msgid "the run type; agent when --driver, -m, --agent, --entrypoint or --ak is given, required otherwise"
-msgstr "运行类型；给了 --driver、-m、--agent、--entrypoint 或 --ak 时为 agent，否则必须写明"
+msgid "the run type; agent when --harness, -m, --skill, --agent, --entrypoint or --ak is given, required otherwise"
+msgstr "运行类型；给了 --harness、-m、--skill、--agent、--entrypoint 或 --ak 时为 agent，否则必须写明"
 
 #: commands/check.py
 #, python-brace-format
@@ -4563,6 +4613,10 @@ msgstr "登录在浏览器里被拒绝；重新运行 se login 从头开始"
 #: commands/auth.py
 msgid "the site did not say where its services answer"
 msgstr "网站没有给出各项服务的地址"
+
+#: commands/runs.py
+msgid "the skill under test, by its name on this computer or the directory of its SKILL.md"
+msgstr "被测技能，写这台电脑上的技能名，或 SKILL.md 所在目录"
 
 #: commands/runs.py
 msgid "the split: train, dev, test, ...; required when the benchmark has more than one split"
@@ -4893,6 +4947,11 @@ msgstr "本次版本变更说明"
 msgid "what is wrong with an answer rated bad"
 msgstr "标坏的答案哪里不对"
 
+#: commands/runs.py
+#, python-brace-format
+msgid "what the agent runs in. When left out: with --agent, what that agent is for (an uploaded directory is recognized by its files), otherwise dsh. {drivers}"
+msgstr "用哪个智能体做题。不写时：带 --agent 则用该智能体对应的（上传的目录按文件识别），否则为 dsh。{drivers}"
+
 #: commands/tools.py
 msgid "what the call is for; never hand private data or API keys to an outside service"
 msgstr "调用用途。请勿将隐私或密钥交给外部服务"
@@ -4914,9 +4973,17 @@ msgstr "se 是否在后台自动更新（默认开启）；只改这个设置，
 msgid "whole draft"
 msgstr "整套"
 
+#: commands/runs.py
+msgid "whose model it is: platform (the default) is charged to your credits; own is the account the harness is signed in with on this computer, and never falls back to the platform. workbuddy and dsh take platform only. With own and --agent, the model of a running se bridge answers"
+msgstr "谁的模型：platform（默认）扣你的积分；own 用智能体在这台电脑上登录的账号，不会改用平台模型。workbuddy 和 dsh 只能用 platform。own 和 --agent 一起用时，由已连接的 se bridge 里的模型作答"
+
 #: commands/accept.py
 msgid "why it is rejected"
 msgstr "为什么驳回"
+
+#: commands/runs.py
+msgid "with --agent, a model of your own answers through se bridge: name it with -m, and use --harness opencode"
+msgstr "用 --agent 时，自己的模型经 se bridge 作答：用 -m 写模型名，智能体用 --harness opencode"
 
 #: commands/runs.py
 msgid "with --command: a directory in your home the agent may write to besides its session's own; repeatable"
@@ -4924,12 +4991,8 @@ msgstr "配合 --command：除本次会话的目录外，还允许智能体写�
 
 #: commands/runs.py
 #, python-brace-format
-msgid "with --local --driver custom: what starts your agent. It gets a question on standard input and prints the answer; {model} stands for the model"
-msgstr "配合 --local --driver custom：启动你的智能体的命令。题目从标准输入传入，答案打印到标准输出；{model} 会换成模型名"
-
-#: commands/runs.py
-msgid "with --local: the skill under test, by its name or the directory of its SKILL.md"
-msgstr "配合 --local：被测技能，写名字或 SKILL.md 所在目录"
+msgid "with --harness custom: what starts your agent. It gets a question on standard input and prints the answer; {model} stands for the model"
+msgstr "配合 --harness custom：启动你的智能体的命令。题目从标准输入传入，答案打印到标准输出；{model} 会换成模型名"
 
 #: commands/catalog.py
 msgid "with TASK: a version; defaults to the benchmark's default version"
@@ -4947,9 +5010,13 @@ msgstr "没有 splits.json 时，新题按这些比例切分；请给出评测�
 msgid "write an example task that runs on the default runtime and passes se benchmark check as it is"
 msgstr "生成一道在默认运行环境上运行、能直接通过 se benchmark check 的示例题"
 
-#: commands/runs.py
-msgid "your own model (bridge/) can only be used by the opencode driver"
-msgstr "自带模型仅用于 OpenCode 作答"
+#: commands/local_run.py
+msgid "write the model's own name after -m, and whose it is with --model-source platform or own"
+msgstr "-m 后面只写模型名，谁的模型用 --model-source platform 或 own 说明"
+
+#: commands/local_run.py
+msgid "your own account pays for the model"
+msgstr "模型花你自己账号的额度"
 
 #: comparison_local.py
 #, python-brace-format
@@ -4970,11 +5037,6 @@ msgstr "{agent} 已装了另一个同名技能 {name}，会读到那一个。请
 #, python-brace-format
 msgid "{agent} has no sandbox of its own, and se can give it one on macOS only."
 msgstr "{agent} 自己没有沙箱，se 只能在 macOS 上给它加一层。"
-
-#: commands/local_run.py
-#, python-brace-format
-msgid "{agent} would answer {count} questions, each in a session of its own. Nothing started (--dry-run)"
-msgstr "{agent} 将回答 {count} 道题，每题一个独立会话。没有启动（--dry-run）"
 
 #: commands/tools.py text.py
 #, python-brace-format
@@ -5098,6 +5160,11 @@ msgid "{count} agent connected, {skills} skills:"
 msgid_plural "{count} agents connected, {skills} skills:"
 msgstr[0] "已连上 {count} 个智能体，共 {skills} 个技能："
 
+#: commands/local_run.py
+#, python-brace-format
+msgid "{count} answers were not scored: {reason}. Run se eval score {task} to go on"
+msgstr "{count} 个回答没评上分：{reason}。运行 se eval score {task} 继续"
+
 #: commands/runs.py
 #, python-brace-format
 msgid "{count} attempt each"
@@ -5133,6 +5200,12 @@ msgstr[0] "钩子 {count} 个"
 msgid "{count} question was left out:"
 msgid_plural "{count} questions were left out:"
 msgstr[0] "有 {count} 道题没有存进去："
+
+#: commands/local_run.py commands/runs.py
+#, python-brace-format
+msgid "{count} question: {what}"
+msgid_plural "{count} questions: {what}"
+msgstr[0] "{count} 道题：{what}"
 
 #: commands/accept_install.py
 #, python-brace-format
@@ -5216,13 +5289,8 @@ msgstr "{acceptance} 的版本包里，{first} 和 {second} 会装到同一个�
 
 #: commands/local_run.py
 #, python-brace-format
-msgid "{flags} do not go with --local"
-msgstr "{flags} 不能和 --local 一起用"
-
-#: commands/local_run.py
-#, python-brace-format
-msgid "{flags} go with --local"
-msgstr "{flags} 要和 --local 一起用"
+msgid "{flags} cannot be used with this harness and model source"
+msgstr "现在选的智能体和模型来源不支持 {flags}"
 
 #: commands/runs.py
 #, python-brace-format
@@ -5238,6 +5306,11 @@ msgstr "{flag} {item}：要写成 KEY=VALUE"
 #, python-brace-format
 msgid "{flag} {value}: the address must start with http:// or https://"
 msgstr "{flag} {value}：要写 http:// 或 https:// 开头的地址"
+
+#: commands/local_run.py
+#, python-brace-format
+msgid "{harness}, {model}, {skill}; {pays}"
+msgstr "{harness}，{model}，{skill}；{pays}"
 
 #: commands/accept_install.py
 #, python-brace-format
@@ -5258,6 +5331,11 @@ msgstr "{path} 里的 {key}"
 #, python-brace-format
 msgid "{message} ({code})"
 msgstr "{message}（{code}）"
+
+#: commands/local_run.py commands/table_runs.py
+#, python-brace-format
+msgid "{model} (own)"
+msgstr "{model}（自己的）"
 
 #: comparison_local.py
 #, python-brace-format
@@ -5303,6 +5381,11 @@ msgstr "请从配置包中移除凭据文件 {name}"
 #, python-brace-format
 msgid "{name} is not a string"
 msgstr "{name} 不是字符串"
+
+#: commands/runs.py
+#, python-brace-format
+msgid "{name} is still being written. Save it as a benchmark first: se benchmark push {name} --version 0.1.0"
+msgstr "{name} 还没存成评测集。先运行 se benchmark push {name} --version 0.1.0"
 
 #: text.py
 #, python-brace-format

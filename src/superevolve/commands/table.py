@@ -27,7 +27,7 @@ from ..comparison import (
     snapshot,
     versions,
 )
-from ..comparison_answered import answered, is_answers
+from ..comparison_answered import answered, is_answers, newest
 from ..comparison_answered import asked as asked_alone
 from ..comparison_answers import SOON, confirmed, sync
 from ..comparison_check import settle, to_check
@@ -122,7 +122,10 @@ async def write_rubrics(context: Context, root: Path, task: str, model: str | No
     page = read(root, plan["source"]) if plan else None
     actual = None
     if plan and questions and scored:  # The standard answers first: what they do not meet changes the criteria the others are scored on.
-        questions, actual = answers(root, task, plan["source"], "before"), answers(root, task, plan["source"], "after")
+        questions, actual = answers(root, task, plan["source"], "before"), {}
+        for view in task_views(versions(root), task):  # Every column of the table; what was scored before is not paid for again.
+            if view["scope"] != "audit":
+                actual |= answers(root, task, view["id"], "after") or {}
     if not questions or not page:
         raise invalid_input(_("No saved comparisons for this task"))
     if not scored:
@@ -267,6 +270,7 @@ async def table(context: Context, args: argparse.Namespace) -> Result:
                 link_task(root, page, args.task, task_title, scope)
             if beside:
                 attach_files(root, identity(page), beside, context.cwd if file == "-" else context.path(file).parent)
+                newest(root, args.task, task_views(versions(root), args.task), identity(page))
             if detail:
                 attach(root, page, detail)
             if info:

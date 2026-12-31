@@ -226,3 +226,47 @@ def test_runs_stand_alone(tmp_path):
 
 def test_a_reward_that_is_no_share_of_the_marks_is_not_made_one():
     assert (points({"reward": 0.75}), points({"reward": 4}), points({"a": 1, "b": 0}), points(None)) == (75, None, None, None)
+
+
+def test_a_finished_run_becomes_a_column_beside_the_expected_answers(tmp_path, opened, monkeypatch):
+    from test_se_draft import write_task
+
+    from superevolve.comparison import directory, versions
+    from superevolve.comparison_tasks import task_views
+    from superevolve.comparison_workflow import save_workflow, workflow
+    say = "#!/usr/bin/env bash\ncat > /app/se-response.json <<'END'\n{\"response\": \"%s\", \"tools\": []}\nEND\n"
+    for name in ("invoice", "sum", "late"):
+        write_task(tmp_path / "bench", name, say % f"expected {name}")
+    assert se(["benchmark", "preview", str(tmp_path / "bench"), "--json"], home=tmp_path, api=None).code == 0
+    root, api, posted = directory(tmp_path), Platform(), []
+    handle = api.handle
+    (tmp_path / "naming").mkdir()
+    (tmp_path / "naming/SKILL.md").write_text("---\nname: naming\ndescription: d\nversion: 10\n---\nName it.\n")
+
+    def served(request):
+        if request.method == "POST" and request.url.path == "/v1/harnesses/candidates":
+            return httpx.Response(201, json={"candidate_id": "0123456789abcdef", "sha256": "0" * 64, "file_count": 3, "detected_agent": "codex", "mounted_at": "/harness"})
+        if request.method == "POST" and request.url.path == "/v1/eval-runs":
+            posted.append(json.loads(request.content))
+            return httpx.Response(202, json=api.runs["evr_a"])
+        return handle(request)
+    monkeypatch.setattr(api, "handle", served)
+    api.runs["evr_a"]["harness"] = "0123456789abcdef"
+    run = ["--json", "eval", "run", "bench", "--harness", "codex", "-m", "m-1", "--skill", str(tmp_path / "naming")]
+    refused = se(run, home=tmp_path, api=api)
+    assert refused.error()["code"] == "not_saved_yet" and not posted
+    views = task_views(versions(root), "bench")
+    plan = workflow(root, "bench", views)
+    save_workflow(root, "bench", {**{key: value for key, value in plan.items() if key not in ("revision", "revisions")}, "benchmark": "bench@0.1.0"}, views)
+    ran = se(run, home=tmp_path, api=api)
+    assert ran.code == 0, ran.err
+    assert (posted[0]["benchmark"], posted[0]["harness"], posted[0]["agent"]) == ({"name": "bench", "version": "0.1.0"}, "0123456789abcdef", {"name": "codex", "model": "m-1"})
+    shown = ran.json()["table"]
+    assert shown["task_id"] == "bench"
+    assert workflow(root, "bench", task_views(versions(root), "bench"))["source"] == shown["view_id"]  # It opens with what was just run.
+    page = with_artifacts(root, read(root, shown["view_id"]))
+    data = json.loads(page)
+    found = dict(zip(data["case_ids"], data["rows"], strict=True))
+    assert [found[one]["before"] for one in ("invoice", "sum", "late")] == ["expected invoice", "expected sum", "expected late"]
+    assert found["sum"]["after"] == "42" and found["sum"]["after_output"]["score"] == 100 and found["late"]["after"] == "—"
+    assert (data["makes"][1]["prompt"], data["makes"][1]["model"]) == ("naming 10", "M 1")

@@ -18,15 +18,17 @@ adds, and never breaks a command line that worked.
   see it, and of two ratings of one reply the later stands. The page takes what changed elsewhere when it opens.
 - `se eval table TASK --questions` gives an agent the questions of a table without any answer, and a file of
   `run` and `answers` puts what it answered into the table as a column of its own, beside the expected answers.
-- `se eval run TASK --local --driver codex` (or `claude`, `opencode`, `workbuddy`) has an agent of this computer
-  answer a saved table's questions, each in a session of its own that is given nothing else, and adds the
-  answers and the files it left as a column headed by the skill, the model and the agent that ran. The parts
-  are chosen apart: `--skill` takes a name or a directory, `-m` a model of the agent's own account or, as
-  `platform/<model id>`, one of the platform charged to your credits (WorkBuddy takes these only). `--tasks`,
-  `-l`, `-n`, `--ak deadline_sec` and `--dry-run` work as in the cloud. `SE_CODEX_PROGRAM` or
-  `SE_CLAUDE_CODE_PROGRAM` names the program to start.
-- `--local --driver custom --command "..."` takes any program that reads a question from standard input and
-  prints the answer. The head of its column says that se cannot tell whether it read the skill.
+- `se benchmark preview DIR` saves a benchmark being written as a table whose expected answers can be rated, and
+  `se benchmark push NAME --version V` makes a benchmark of its confirmed questions and says which it left out.
+- `se eval run NAME` takes what is measured in four parts: `--model-source platform` (your credits, the default)
+  or `own` (the account the agent is signed in with on this computer, never the platform's instead), `-m`,
+  `--harness` and `--skill` (a name or a directory). Where it runs follows from them. `workbuddy` and `dsh` take
+  the platform's models only. `--harness custom --command "..."` takes any program that reads a question from
+  standard input and prints the answer. A question's files are put in its session, and one that needs an
+  environment of its own to be judged is refused before anything starts.
+- A finished run becomes a column of its table, headed by the skill, the model and the agent, and scored on the
+  same criteria as the others; the table opens with it. `se eval score` scores every column.
+  `SE_CODEX_PROGRAM` or `SE_CLAUDE_CODE_PROGRAM` names the program to start.
 - With a model of the platform, a local run first asks it one short question the way the agent will, and ends at
   once with the reason (`model_unavailable`) when the model takes no such calls.
 - A question without a standard answer shows the answer you call good as its expected answer, in whichever table of
@@ -36,6 +38,8 @@ adds, and never breaks a command line that worked.
 
 ### Breaking
 
+- `se eval run --driver` is now `--harness`, and `-m bridge/<model>` is `--model-source own -m <model>` with
+  `--agent`. A run that is waited for also fills its table.
 - A table of a task is sent to your workspace when you are signed in. Before, only one with a rated cell was.
 
 - One table per task, whatever fills it: `se eval table` takes one or two evaluation runs, a saved task, a

@@ -49,16 +49,18 @@ SuperEvolve 的闭环是：出题 → 评测 → 进化 → 验收。`train` 上
      返回 `view_id` 就是写成功了；`"page": "unavailable"` 只表示沙箱里打不开本机页面。`workspace_reached: false` 表示没传到工作区，多半是沙箱没放行网络，放行后运行 `se eval table 任务ID --json` 补传。
   4. 从外面启动 Codex 时，要放行网络和存档目录：`codex exec -m 模型 -s workspace-write -c sandbox_workspace_write.network_access=true --add-dir ~/.config/superevolve`，提示词里用 `$技能名` 点名要用的技能。
 
-**用户说「测一下我的某某技能现在的表现」。** 不要自己在当前对话里答题，由 `se` 另起这台电脑上的智能体，每题一个全新会话：
-  1. 找到对应的表和题。没有表时先按用户的真实任务出题，请用户确认标准答案。
-  2. 智能体、模型、技能和运行位置分开选。运行 `se eval run 任务ID --local --driver codex --skill 技能名 -m 模型 --json`：
-     - `--driver` 选智能体：`claude`、`codex`、`opencode`、`workbuddy` 或 `custom`。
-     - `-m` 选模型：直接写名字，用智能体自己账号里的模型，花用户自己的额度；写 `platform/模型ID`（ID 见 `se models`），用平台的模型，从 SuperEvolve 积分扣费。`workbuddy` 只能用平台模型，不用在它里面登录。除 `claude` 外都必须写。
-     - `--skill` 写技能名或 `SKILL.md` 所在目录，省略就是不额外指定技能。
-     - `custom` 接用户自己的智能体：加 `--command "启动命令"`，题目从标准输入传入，答案打印到标准输出，`{model}` 会换成模型名。选平台模型时，地址和口令放在 `OPENAI_BASE_URL`、`OPENAI_API_KEY` 和对应的 `ANTHROPIC_*` 变量里。它要在主目录存状态时，用 `--state-dir 目录` 放行。`se` 无法确认它读没读技能，表头会注明。
-     开始前先加 `--dry-run` 看要跑几题，告诉用户题数、智能体、模型和花谁的额度，同意后再跑。先用 `--tasks 题号` 试一题。换了平台模型时说明：测到的是技能配这个模型的表现，不等于用户平时用的模型。
-  3. 完成后写成新的一列，表头的技能、模型和智能体由 `se` 记录。`failed` 列出没答成的题和原因，如实转告，不替它补答。随后按标准评分用 `se eval score 任务ID --json`。
-     你自己在沙箱里时也能运行，答题的智能体受你这层沙箱限制，要求沙箱允许联网，并能写 `~/.config/superevolve`。提示命令没有运行时，请用户放行到沙箱外。用户平时经自己的脚本启动智能体时，用 `SE_CODEX_PROGRAM` 或 `SE_CLAUDE_CODE_PROGRAM` 指定那个脚本。技能依赖桌面版独有的连接器、记忆或电脑操作时，先说明命令行测不到这些，不当成技能的真实表现。
+**用户说「测一下我的某某技能现在的表现」。** 不要自己在当前对话里答题，用 `se eval run` 另起智能体，每题一个全新会话：
+  1. 找到对应的表。没有就先按用户的真实任务出题，请用户审过期望答案，再生成评分标准。
+  2. 和用户确认四件事：谁的模型、哪个模型、哪个智能体、哪个技能。运行 `se eval run 任务ID --harness codex -m 模型 --model-source own --skill 技能名 --json`：
+     - `--model-source`：`platform`（默认）用平台模型，扣 SuperEvolve 积分，模型名见 `se models`；`own` 用智能体在用户电脑上登录的账号，花用户自己的额度，失败了也不会改用平台模型。
+     - `--harness`：`codex`、`claude`、`opencode`、`custom` 两种来源都行；`dsh`（默认）和 `workbuddy` 只能用平台模型。
+     - `-m` 只写模型名，不加前缀。自己的 `claude` 可以不写，其余都要写。
+     - `--skill` 写技能名或 `SKILL.md` 所在目录，省略就是不装技能。需要时 `se` 会自动上传。
+     - `custom` 接用户自己的智能体：`--command "启动命令"`，题目从标准输入传入，答案打印到标准输出，`{model}` 会换成模型名。选平台模型时，地址和口令在 `OPENAI_BASE_URL`、`OPENAI_API_KEY` 和对应的 `ANTHROPIC_*` 变量里。要在主目录存状态时用 `--state-dir 目录` 放行。
+     在哪里跑由 `se` 决定，不用向用户解释。先加 `--dry-run`，把题数、组合和花谁的钱告诉用户，同意后再跑。提示不要关机时照实转告。先用 `--tasks 题号` 试一题。
+  3. 跑完自动成为这张表的一列，有评分标准就按同一套标准评好分，不用另外导入。`failed` 和 `table_error` 如实转告，不替它补答。返回 `needs_environment` 表示这些题要在专门环境里判分，改用平台模型，或请用户选别的题。
+     返回 `not_saved_yet` 时先运行 `se benchmark push 任务ID --version 0.1.0`。返回 `own_computer` 时，请用户在自己电脑上运行同一条命令。
+     在沙箱里提示命令没有运行时，请用户放行到沙箱外。用户平时经自己的脚本启动智能体时，用 `SE_CODEX_PROGRAM` 或 `SE_CLAUDE_CODE_PROGRAM` 指定。技能依赖桌面版独有的连接器、记忆或电脑操作时，先说明测不到这些。
 
 **本地并排展示。** 已有两批回复，或用户要求直接看完整三列时，在用户本机用 `se eval table FILE --json`，按下节的 `open` 打开侧栏。也可用 `se eval table - --json` 从标准输入读取。无需登录、上传、创建题稿或重跑。不要把真实输出写成参考答案，也不另做 HTML。
 
@@ -199,9 +201,9 @@ SuperEvolve 的闭环是：出题 → 评测 → 进化 → 验收。`train` 上
    - **在托管对话里始终加 `--no-wait`**：命令立刻返回任务编号 `eval_run_id`，任务在云端后台运行。拿到 `eval_run_id` 后，当轮用一两句话告诉用户评测已提交并附上任务编号，直接结束本轮回复，不要在同一轮里等待或循环查询。
    - 只有两种情况不加 `--no-wait`：一是加了 `--dry-run` 只做预检（不真正提交）；二是用户在本地终端明确要求同步等 1～2 道冒烟题跑完。
    - 支持多种驱动（`dsh`、`claude`、`codex`、`opencode`、`custom`）：
-     - 评测某个智能体、候选目录或包：加 `--agent <智能体名、名称@v2、./目录或候选编号>`（写成路径的，如 `./edit`，会先上传，并按目录原生文件自动识别驱动，如 `CLAUDE.md` → `claude`、`AGENTS.md` → `codex`、`opencode.json` → `opencode`；只写名称指的是工作区里的智能体，当前目录下的同名目录要写成 `./名称`）；也可显式传 `--driver <dsh|claude|codex|opencode|custom>`。
+     - 评测某个智能体、候选目录或包：加 `--agent <智能体名、名称@v2、./目录或候选编号>`（写成路径的，如 `./edit`，会先上传，并按目录原生文件自动识别驱动，如 `CLAUDE.md` → `claude`、`AGENTS.md` → `codex`、`opencode.json` → `opencode`；只写名称指的是工作区里的智能体，当前目录下的同名目录要写成 `./名称`）；也可显式传 `--harness <dsh|claude|codex|opencode|custom>`。
      - dsh 在默认运行环境上就能跑。claude、codex、opencode、custom 要求所选的每道题都在 `environment/se-environment.json` 里指定一个 `drivers` 列有该驱动的预置环境，否则整个任务被拒（`agent_unavailable`）；题目带自己的 Dockerfile 或 `docker_image` 时，两个托管站点都不运行。题目要改环境时用 `superevolve-benchmark`。
-     - 自定义候选包的主程序须实现标准输入输出 ACP 协议。传入 `--driver custom --agent ./<目录> --entrypoint <包内相对路径>`，例如 `--entrypoint src/main.py`。不向网关传密钥、网址或启动命令。
+     - 自定义候选包的主程序须实现标准输入输出 ACP 协议。传入 `--harness custom --agent ./<目录> --entrypoint <包内相对路径>`，例如 `--entrypoint src/main.py`。不向网关传密钥、网址或启动命令。
    - 多供应商网关模型（无 BYOK，密钥不进沙盒）：先用 `se models --json` 查平台当前已定价的可用模型（格式 `<provider>/<model>`），用户指定作答模型时加 `-m <provider/model>`，未指定则用平台默认模型。
    - 检查题库本身时可用 `-t nop`（什么都不做，必须得 `0` 分）或 `-t oracle`（执行参考解，须得 `> 0` 分；`0 < score < 0.2` 会给出带开放/主观任务豁免说明的 warning）。
 3. 查进度与看结果（用户问进展，或评测的结果到了时）：
@@ -238,7 +240,7 @@ SuperEvolve 的闭环是：出题 → 评测 → 进化 → 验收。`train` 上
 3. 只选当前工作区有权查看的非留出题，且每道题都指定了 `drivers` 列有 `opencode` 的预置环境（见上文驱动一条）。用户要求测试自己的配置时，核对其 OpenCode 配置版本。不要附加平台作答工具。以训练题为例，按实际结果替换模型和版本。
 
    ```bash
-   se eval run <评测集>@<版本> --split train --driver opencode --model bridge/qwen:8b --agent <智能体名@vN> --no-wait --json
+   se eval run <评测集>@<版本> --split train --harness opencode --model-source own -m qwen:8b --agent <智能体名@vN> --no-wait --json
    ```
 
 4. 托管任务在原会话发起，沿用任务结果回传。断线失败没有有效成绩，不能记成零分。重新连接不会重放失败的请求。连接可继续用于下一次评测或进化试跑，不能用于留出验证和正式验收。全部用完后，用户在本机用 `se bridge status` 查看，用 `se bridge stop --model qwen:8b` 退出。

@@ -149,7 +149,7 @@ se models
 se credits
 
 # 4. Evaluate an agent on three tasks of a benchmark.
-se eval run my-benchmark@v1 --split train --driver dsh --limit 3
+se eval run my-benchmark@v1 --split train --harness dsh --limit 3
 
 # 5. Write a task of your own, check it in the cloud, and push it as a benchmark.
 se benchmark init my-bench/task-001
@@ -219,7 +219,7 @@ can finish without calling it. The task script must read `JUDGE_MODEL` from its 
 Every command explains itself with `se <command> --help`, in English or Chinese (see Language
 under Configuration). Groups are singular (`se benchmark`, `se agent`); plain
 listings are plural (`se models`, `se environments`, `se runtimes`, `se credits`). In
-`se eval run`, `--driver` is the program that runs (dsh, claude, codex, opencode, custom) and
+`se eval run`, `--harness` is the program that runs (dsh, claude, codex, opencode, custom) and
 `--agent` is what it runs: an agent saved in the workspace, or a local directory written as a path
 (`./my-agent`). Any agent option makes it an agent run. Upgrading from 0.2? See the
 [changelog](CHANGELOG.md) for each old command and its new name.
@@ -283,7 +283,7 @@ is reachable:
 
 ```bash
 se bridge start --model qwen:8b --base-url http://127.0.0.1:11434/v1
-se eval run my-benchmark@v1 --split train --model bridge/qwen:8b --agent my-agent@v1
+se eval run my-benchmark@v1 --split train --model-source own --model qwen:8b --agent my-agent@v1
 se evolve start --name local-try --benchmark my-benchmark \
   --agent my-agent@v1 --model bridge/qwen:8b --effort fast
 se bridge stop --model qwen:8b

@@ -17,11 +17,15 @@ from typing import Any
 from superevolve_sdk import ApiError, Client, download_dataset, models
 
 from .. import side_panel
-from ..comparison import BLANK, directory, identity, save, snapshot
+from ..comparison import BLANK, directory, identity, save, snapshot, versions
+from ..comparison_answered import answered, newest
 from ..comparison_check import look, settle, to_check
 from ..comparison_outputs import attach_files, count, derive
+from ..comparison_skill import sent
+from ..comparison_store import AT_ONCE as TASKS_AT_ONCE
 from ..comparison_store import bring_together
-from ..comparison_tasks import link_task, validate_task
+from ..comparison_tasks import link_task, task_views, validate_task
+from ..comparison_workflow import workflow
 from ..context import Context
 from ..errors import REFUSED, CliError, invalid_input
 from ..i18n import _
@@ -148,12 +152,15 @@ def hand_over(task: Path | None, judges: dict[str, dict[str, bytes]], into: Path
     return sorted(path.name for path in into.iterdir()) if into.is_dir() else []
 
 
-def make(run: models.EvalRun) -> dict[str, str]:
+def make(run: models.EvalRun, skill: str | None = None) -> dict[str, str]:
     """What produced the answers of a run, a part at a time, for the head of its column."""
     if run.type_ in ("oracle", "nop"):  # Neither has components or a model, and the head says so.
         return {"prompt": _("None"), "model": _("None"), "harness": _("Reference solution") if run.type_ == "oracle" else _("No work done")}
-    return {"prompt": run.harness if isinstance(run.harness, str) and run.harness.strip() else _("Default components"),
-            **({"model": model_name(run.model)} if isinstance(run.model, str) and run.model.strip() else {}), "harness": driver_name(run.agent)}
+    model = model_name(run.model) if isinstance(run.model, str) and run.model.strip() else ""
+    if model and run.model_source == "bridge":
+        model = _("{model} (own)").format(model=model)
+    return {"prompt": skill or run.harness if isinstance(run.harness, str) and run.harness.strip() else _("Default components"),
+            **({"model": model} if model else {}), "harness": driver_name(run.agent)}
 
 
 def names(runs: list[models.EvalRun]) -> list[str]:
@@ -268,7 +275,7 @@ async def fill(client: Client, root: Path, ids: list[str], seen: Seen, task: str
     rows = [{"original": one["title"] or one["opening"] or case, **({"group": one["type"]} if one["type"] else {}), "before": BLANK, "after": BLANK} for case, one in shown.items()]
     # A run is known by its tasks too: the same one beside another run may show fewer or more of them.
     mark = hashlib.sha256(json.dumps(["kept beside", cases]).encode()).hexdigest()[:8]
-    columns = [{"id": f"{run.eval_run_id}-{mark}", "name": name, "about": about(run), **({"make": made} if (made := make(run)) else {})} for run, name in zip(runs, labels or names(runs), strict=True)]
+    columns = [{"id": f"{run.eval_run_id}-{mark}", "name": name, "about": about(run), **({"make": made} if (made := make(run, sent(root, run.harness))) else {})} for run, name in zip(runs, labels or names(runs), strict=True)]
     if len(ids) == 1:
         columns.append({"id": f"next-{ids[0]}-{mark}", "name": _("Next run"), "about": _("Yet to run")})
     page, total = snapshot({"title": title or runs[0].benchmark, "columns": [_("Assignment"), *(one["name"] for one in columns)], "rows": rows,
@@ -295,6 +302,60 @@ async def fill(client: Client, root: Path, ids: list[str], seen: Seen, task: str
     return Filled(page, view, task, total, ended, any(one["standard"] is not None for one in shown.values()), left_out, unread)
 
 
+def _table_of(root: Path, run: models.EvalRun) -> str | None:
+    """The table this run answered the questions of: the one that became its benchmark."""
+    history = versions(root)
+    for task in {view["task_id"] for view in history if view.get("task_id")}:
+        named = (workflow(root, task, task_views(history, task)) or {}).get("benchmark")
+        if isinstance(named, str) and "@" in named and named.partition("@")[0] == run.benchmark:
+            return task
+    return None
+
+
+async def add_column(context: Context, client: Client, root: Path, task: str, run: models.EvalRun, scratch: Path) -> tuple[str, str, int] | None:
+    """The answers and scores of a run beside what the table expects. None when the questions are not the table's."""
+    saved = task_views(versions(root), task)
+    source = next((one for one in saved if one["id"] == (workflow(root, task, saved) or {}).get("source")), saved[0])
+    trials = {one.trial_id: one for one in await trials_of(client, run.eval_run_id) if over(run, one)}
+    cases = sorted({one.task for one in trials.values()})
+    if not cases:
+        return None
+    reader = Reader(client, [run], Seen(scratch))
+    rows, given, cells = await reader.rows(cases), [], []
+    for case in cases:
+        one = rows[case]
+        trial = trials.get(one["runs"][0]["trial_id"])
+        files, _more = await reader.files(one["runs"][0], case) if trial else ([], 0)
+        shown = cell(trial, files, one["runs"][0])
+        if shown.get("reply", "").strip() or shown.get("files"):
+            given.append({"case": case, "reply": shown.get("reply", "")})
+        criteria = [_("Must not be so: {item}").format(item=item["text"]) if item["negated"] else item["text"] for item in one["criteria"] or []]
+        cells.append({"case": case, "after": shown, **({"criteria": criteria} if criteria else {})})
+    if not given:
+        return None
+    made = {"prompt": _("Default components"), "model": _("None"), **make(run, sent(root, run.harness))}
+    # A reply is said with its files, which are put in below.
+    try:
+        page, total, beside = answered(root, task, saved, {"run": {"id": run.eval_run_id, **made}, "answers": [{**one, "reply": one["reply"] or BLANK} for one in given]})
+    except CliError:
+        return None
+    save(root, page, task=task)
+    link_task(root, page, task, source["title"])
+    view = identity(page)
+    attach_files(root, view, {"rows": derive(root, view, cells), "runs": beside["runs"]}, scratch)
+    newest(root, task, task_views(versions(root), task), view)
+    return page, view, total
+
+
+def _shown(context: Context, root: Path, task: str, ids: list[str], added: tuple[str, str, int], place: dict[str, str]) -> Result:
+    page, view, total = added
+    result = Result(data={"rows": total, "local": True, "task_id": task, "view_id": view, "eval_run_ids": ids, "files": count(root, view, total), **to_check(root, view), **settle(root, view)}, brief=str(total))
+    if place and bring_together(root, task, place) is False:
+        result.data["workspace_reached"] = False
+    side_panel.hand_over(context, result, page, place=place)
+    return result
+
+
 async def fill_table(context: Context, ids: list[str], task: str | None, title: str | None, labels: list[str] | None, place: dict[str, str]) -> Result:
     if len(ids) > 2 or len(set(ids)) != len(ids):
         raise invalid_input(_("Give one run, or two different ones"))
@@ -305,6 +366,13 @@ async def fill_table(context: Context, ids: list[str], task: str | None, title: 
     root = directory(context.home)
     with tempfile.TemporaryDirectory(prefix="se-runs-") as scratch:
         async with context.client() as client:
+            if len(ids) == 1 and task is None and title is None:
+                run = await readable(client, ids[0])
+                if run.settled and run.type_ == "agent" and (known := _table_of(root, run)):
+                    if place:
+                        await asyncio.to_thread(bring_together, root, known, place, most=TASKS_AT_ONCE)
+                    if added := await add_column(context, client, root, known, run, Path(scratch)):
+                        return _shown(context, root, known, ids, added, place)
             done = await fill(client, root, ids, Seen(Path(scratch)), task, title, labels, context.out.progress)
     view = done.view
     counted = count(root, view, done.rows)
