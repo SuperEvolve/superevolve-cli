@@ -291,7 +291,8 @@ class Evolved(Platform):
         at = {"scenario_id": SCENARIO, "model": "ark/a", "benchmark": "bench", "primary_score": 0.5}
         what = {(): {**OF_ONE, "id": SCENARIO, "name": "Fraud"},
                 ("lineage",): {"head_snapshot_id": "s2", "active_snapshot_id": "s1", "candidates": [], "snapshots": [{**at, "id": f"s{n}", "commit_number": n, "candidate_id": f"c{n}"} for n in (1, 2)]},
-                ("eval-jobs",): {"eval_jobs": [{**job, "id": "j1", "candidate_id": "c1", "external_job_id": "evr_a"},
+                ("eval-jobs",): {"eval_jobs": [{**job, "id": "j0", "candidate_id": "c1", "external_job_id": "evr_few", "created_at": "2026-12-29T00:00:00Z"},
+                                               {**job, "id": "j1", "candidate_id": "c1", "external_job_id": "evr_a"},
                                                {**job, "id": "j2", "candidate_id": "c2", "external_job_id": "evr_b"},
                                                {**job, "id": "j3", "candidate_id": "dropped", "external_job_id": "evr_x"},
                                                {**job, "id": "j4", "candidate_id": "c2", "external_job_id": "evr_h", "split": "test"}]}}
@@ -300,10 +301,12 @@ class Evolved(Platform):
 
 def test_each_version_an_evolution_kept_is_a_column(tmp_path, opened):
     api = Evolved()
+    api.runs["evr_few"] = eval_run("evr_few", state="finished", settled=True, finished=1, total=1, run_type="agent", model="m-1")
     ran = se(["--json", "eval", "table", SCENARIO], home=tmp_path, api=api)
     assert ran.code == 0, ran.err
     page = json.loads(read(tmp_path / ".config" / "superevolve" / "comparisons", ran.json()["view_id"]))
     assert [run["id"].partition("-")[0] for run in page["runs"]] == ["evr_a", "evr_b"] and len(opened) == 1
+    assert page["columns"][1:] == ["Fraud version 1", "Fraud version 2"]
     assert not [one for one in api.sent if "evr_h" in one.url.path or "evr_x" in one.url.path]
     assert se(["eval", "table", SCENARIO, "--title", "x"], home=tmp_path, api=api).code == 2
 

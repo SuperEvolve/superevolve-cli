@@ -21,18 +21,17 @@ from .evolve import HELD_OUT
 from .table_runs import Seen, _shown, _table_of, add_column, fill, readable
 
 
-async def kept(client: Client, scenario: str) -> tuple[str, list[tuple[int, str]]]:
-    """What the scenario is called, and each scored version with the evaluation it was kept by, oldest first."""
+async def kept(client: Client, scenario: str) -> tuple[str, list[tuple[int, list[str]]]]:
+    """What the scenario is called, and each scored version with its evaluations, oldest first."""
     path = {"scenario_id": scenario}
     named, lineage, jobs = await asyncio.gather(
         client.get("/v1/scenarios/{scenario_id}", engine="molt", path=path, model=models.Scenario),
         client.get("/v1/scenarios/{scenario_id}/lineage", engine="molt", path=path, model=models.ScenarioLineage),
         client.get("/v1/scenarios/{scenario_id}/eval-jobs", engine="molt", path=path, model=models.ListScenarioEvalJobsResponse200))
-    runs: dict[str, str] = {}
-    # A version may be evaluated again later; the first time is what it was kept by.
+    runs: dict[str, list[str]] = {}
     for job in sorted(jobs.eval_jobs, key=lambda one: str(one.created_at)):
         if isinstance(job.candidate_id, str) and job.state == "succeeded" and job.split != HELD_OUT and not job.task_ids:
-            runs.setdefault(job.candidate_id, job.external_job_id)
+            runs.setdefault(job.candidate_id, []).append(job.external_job_id)
     found = [(one.commit_number, runs[one.candidate_id]) for one in lineage.snapshots
              if isinstance(one.commit_number, int) and isinstance(one.candidate_id, str) and one.candidate_id in runs]
     return named.name, sorted(found)
@@ -42,16 +41,19 @@ async def fill_versions(context: Context, scenario: str, place: dict[str, str]) 
     root = directory(context.home)
     with tempfile.TemporaryDirectory(prefix="se-versions-") as scratch:
         async with context.client() as client:
-            name, found = await kept(client, scenario)
-            if not found:
+            name, scored = await kept(client, scenario)
+            if not scored:
                 raise CliError("nothing_kept", _("Scenario {scenario} has no scored version yet").format(scenario=scenario), REFUSED)
-            runs = {run.eval_run_id: run for run in await asyncio.gather(*(readable(client, one) for _number, one in found))}
+            runs = {run.eval_run_id: run for run in await asyncio.gather(*(readable(client, one) for _number, some in scored for one in some))}
+            # A version is tried on a few questions before all of them: the evaluation of the most is the one to show.
+            found = [(number, max(some, key=lambda one: runs[one].trials.total)) for number, some in scored]
             newest = runs[found[-1][1]]
             # Versions scored on an earlier version of the benchmark answered other questions.
             ids = [one for _number, one in found if (runs[one].benchmark, runs[one].version) == (newest.benchmark, newest.version)]
-            for number, one in found:
+            called = {one: _("{name} version {number}").format(name=name, number=number) for number, one in found}
+            for one, said in called.items():
                 if isinstance(candidate := runs[one].harness, str):
-                    remember(root, candidate, _("{name} version {number}").format(name=name, number=number))
+                    remember(root, candidate, said)
             task, added = _table_of(root, newest), None
             if task is not None:
                 if place:
@@ -64,7 +66,7 @@ async def fill_versions(context: Context, scenario: str, place: dict[str, str]) 
                 # No table asks these questions: the versions make one of their own, each beside the first.
                 seen = Seen(Path(scratch))
                 for pair in [[ids[0], one] for one in ids[1:]] or [ids]:
-                    done = await fill(client, root, pair, seen, None, None, None, context.out.progress, judged=False)
+                    done = await fill(client, root, pair, seen, None, None, [called[one] for one in pair], context.out.progress, judged=False)
                     task, added = done.task, (done.page, done.view, done.rows)
     return _shown(context, root, task, ids, added, place)
 
