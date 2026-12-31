@@ -338,15 +338,18 @@ print([sys.argv[1], asked, pathlib.Path(".agents/skills/good/SKILL.md").is_file(
 
 def test_a_question_comes_with_its_files_and_one_that_needs_its_own_environment_is_said_first(run, tmp_path):
     bench = tmp_path / "work"
-    for name, more in (("0", {"environment/data.csv": "a,b", "environment/se-environment.json": "{}"}), ("1", {"tests/test.sh": "run it"})):
+    for name, more in (("0", {"environment/data.csv": "a,b", "environment/se-environment.json": "{}"}), ("1", {"tests/test.sh": "run it"}), ("2", {"environment/Dockerfile": "FROM x"})):
         for path, text in {"task.toml": "", "instruction.md": "Read /app/data.csv", **more}.items():
             (bench / name / path).parent.mkdir(parents=True, exist_ok=True)
             (bench / name / path).write_text(text)
-    run.table(["Read /app/data.csv", "two"])
+    run.table(["Read /app/data.csv", "two", "three"])
     (run.root / "drafts").mkdir()
     (run.root / "drafts/work.json").write_text(json.dumps({"directory": str(bench), "view": "x"}))
     refused = run("--harness", "codex", "-m", "m", SE_CODEX_PROGRAM="gone")
-    assert (refused["code"], refused["tasks"]) == ("needs_environment", ["1"])
+    assert (refused["code"], refused["tasks"]) == ("needs_environment", ["2"])
+    # A script of its own judges the second: it is answered all the same, and said to be without a score.
+    scripted = run("--harness", "codex", "-m", "m", "--tasks", "1")
+    assert (scripted["answered"], scripted["scores_reason"]) == (1, "no_criteria")
     done = run("--harness", "codex", "-m", "m", "--tasks", "0")
     told = json.loads(run.column(done)[0])
     assert told["seen"] == ["data.csv"] and "current directory stands for /app" in told["asked"]

@@ -5,6 +5,14 @@ rename or remove commands, flags, error codes, exit codes and `--json` fields; e
 listed under **Breaking** with its old and new form. A patch release (0.3.0 → 0.3.1) only fixes and
 adds, and never breaks a command line that worked.
 
+## 0.6.2
+
+### Fixed
+
+- `se eval run TABLE` on your own computer answers questions that are judged by a script of their own
+  (`tests/test.sh`) instead of refusing all of them with `needs_environment`. Their answers are in the table and
+  `scores_reason` is `no_criteria` until the table has criteria. Questions that need their own image are still refused.
+
 ## 0.6.1
 
 ### Added

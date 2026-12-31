@@ -1983,8 +1983,8 @@ msgstr "这台电脑和你的工作区里都没有名为 {task} 的表。先用 
 
 #: commands/local_run.py
 #, python-brace-format
-msgid "These questions are run in an environment of their own to be judged, which this harness and model source cannot do: {tasks}. Use --model-source platform with claude, codex, opencode or dsh, or name other questions with --tasks"
-msgstr "这些题要在专门的环境里运行才能判分，现在选的智能体和模型来源做不到：{tasks}。改用 --model-source platform 加 claude、codex、opencode 或 dsh，或者用 --tasks 指定别的题"
+msgid "These questions are run in an environment of their own, which this harness and model source cannot do: {tasks}. Use --model-source platform with claude, codex, opencode or dsh, or name other questions with --tasks"
+msgstr "这些题要在专门的环境里才能做，现在选的智能体和模型来源做不到：{tasks}。改用 --model-source platform 加 claude、codex、opencode 或 dsh，或者用 --tasks 指定别的题"
 
 #: comparison_draft.py
 #, python-brace-format
