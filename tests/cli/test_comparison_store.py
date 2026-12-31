@@ -18,13 +18,15 @@ from superevolve.comparison import (
     versions,
     with_artifacts,
 )
+from superevolve.comparison_answers import Answers
 from superevolve.comparison_check import look
 from superevolve.comparison_expected import with_expected
 from superevolve.comparison_outputs import attach_files
 from superevolve.comparison_ratings import _key, rate, rated, ratings, short
 from superevolve.comparison_record import change, record
 from superevolve.comparison_store import bring_together, digest, parts, send_opinions
-from superevolve.comparison_tasks import link_task
+from superevolve.comparison_tasks import link_task, task_views
+from superevolve.comparison_workflow import save_workflow
 
 PLACE = {"eval": "https://eval.test", "key": "se_key", "workspace": ""}
 
@@ -303,3 +305,49 @@ def test_a_command_leaves_a_large_table_to_the_page_and_sends_the_ratings(tmp_pa
     assert bring_together(root, "naming", PLACE, httpx.MockTransport(service), most=10)
     assert json.loads((root / "synced" / "naming.json").read_text()) == before
     assert ask(root, service) and [method for method, _names in service.calls] == ["GET", "PATCH"]
+
+
+def test_a_bad_mark_taken_back_stays_back_when_the_table_is_opened_again(tmp_path):
+    """Through the page's own route, then on this computer, on another that had it as bad, and for one kept the older way."""
+    service, first, second, late = Workspace(), directory(tmp_path / "a"), directory(tmp_path / "b"), directory(tmp_path / "c")
+    page = table(first)
+    view = identity(page)
+    save_workflow(first, "naming", {"source": view, "roles": ["answer", "current"], "preferences": [], "questions": [], "results": [], "candidates": [], "acceptance": []},
+                  task_views(versions(first), "naming"))
+    key = Answers(first, "naming").keys[0]
+
+    def standing(root):
+        one = Answers(root, "naming").shown()[key]
+        return one.get("state"), next(answer.get("rating") for answer in one["history"] if answer["id"] == one["current"])
+
+    def click(root, value, place=PLACE):
+        answer = Answers(root, "naming").current(key)[0]
+        with panel.Panel({"secret": "local", "comparison": page, "archive": str(root), **place}, httpx.MockTransport(service)) as server:
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            try:
+                with httpx.Client(base_url=f"http://{server.host}", trust_env=False) as client:
+                    client.get(panel.PAGE, params={"key": "local"})
+                    said = client.post(panel.ANSWERS, json={"task": "naming", "question": key, "answer": answer, "action": "rate", "value": value}, headers={"origin": f"http://{server.host}"})
+                    assert said.status_code == 200
+            finally:
+                server.shutdown()
+
+    click(first, "bad")
+    # Before ratings were kept by reply, the mark had it too.
+    state = json.loads((first / "answers" / "naming.json").read_text())
+    [mark] = state["marks"].values()
+    mark["rating"] = "bad"
+    (first / "answers" / "naming.json").write_text(json.dumps(state))
+    assert ask(first, service) and ask(second, service) and ask(late, service)
+    assert standing(first) == standing(second) == standing(late) == ("missing", "bad")
+    click(first, None)
+    assert ask(first, service) and standing(first) == (None, None)
+    assert ask(second, service) and standing(second) == (None, None)
+    # Taken back with nobody to tell: it holds here, goes the next time, and the older bad one does not come back.
+    click(second, "bad"), ask(second, service), ask(first, service)
+    assert standing(first) == ("missing", "bad")
+    click(first, None, {})
+    assert standing(first) == (None, None)
+    assert ask(late, service) and standing(late) == ("missing", "bad")
+    for root in (first, late, second, first):
+        assert ask(root, service) and standing(root) == (None, None)
