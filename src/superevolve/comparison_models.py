@@ -12,7 +12,9 @@ from urllib.parse import urlsplit, urlunsplit
 
 import httpx
 
-PATH = "/v1/chat/completions"
+CHAT = "/v1/chat/completions"
+# What the agents speak: Claude Code the first two, Codex the last. The platform takes each of them for every model.
+PATHS = {"/v1/messages", "/v1/messages/count_tokens", CHAT, "/v1/responses"}
 
 
 def address_of(api: str) -> str:
@@ -41,18 +43,20 @@ def lent(address: str, key: str, model: str, transport: httpx.BaseTransport | No
             self.wfile.write(body)
 
         def do_POST(self) -> None:
-            if not secrets.compare_digest(self.headers.get("authorization", "").encode(), f"Bearer {token}".encode()):
+            given = self.headers.get("x-api-key") or self.headers.get("authorization", "").removeprefix("Bearer ")
+            if not secrets.compare_digest(given.encode(), token.encode()):
                 return self.refuse(401, "not this run's token")
-            if self.path != PATH:
-                return self.refuse(404, f"only POST {PATH}")
+            path = urlsplit(self.path).path
+            if path not in PATHS:
+                return self.refuse(404, "only POST " + ", ".join(sorted(PATHS)))
             try:
                 body = json.loads(self.rfile.read(int(self.headers.get("content-length") or 0)))
                 body["model"] = model
             except (ValueError, TypeError):
                 return self.refuse(400, "not a JSON object")
-            started = False
+            started, told = False, {name: value for name in ("anthropic-version", "anthropic-beta") if (value := self.headers.get(name))}
             try:
-                with client.stream("POST", address + PATH, json=body, headers={"authorization": f"Bearer {key}", "accept-encoding": "identity"}) as answer:
+                with client.stream("POST", address + path, json=body, headers={**told, "authorization": f"Bearer {key}", "accept-encoding": "identity"}) as answer:
                     self.send_response(answer.status_code)
                     self.send_header("content-type", answer.headers.get("content-type", "application/json"))
                     self.end_headers()  # HTTP/1.0: the answer ends where the connection does.
@@ -70,7 +74,7 @@ def lent(address: str, key: str, model: str, transport: httpx.BaseTransport | No
     server.daemon_threads = True
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
-        yield f"http://127.0.0.1:{server.server_port}{PATH}", token
+        yield f"http://127.0.0.1:{server.server_port}", token
     finally:
         server.shutdown()
         server.server_close()

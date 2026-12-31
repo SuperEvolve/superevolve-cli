@@ -10,6 +10,7 @@ import contextlib
 import json
 import os
 import re
+import shlex
 import shutil
 import signal
 import sys
@@ -21,7 +22,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from .comparison_models import lent
+from .comparison_models import CHAT, lent
 from .errors import CliError, invalid_input
 from .i18n import _
 from .local_agents import AGENTS, Agent, _skills, frontmatter, read_skill
@@ -54,7 +55,8 @@ class Launcher:
     read: Callable[[str, Path], Said]
     tells_model: bool
     writes: tuple[str, ...] | None = None  # For an agent without a sandbox of its own, which gets one here: where it keeps its state, in the home directory.
-    borrows: bool = False  # It answers with a model of the platform, not of its own account.
+    lent: Callable[[str, str, str, Path], dict[str, str | None]] | None = None  # The variables that have it call a model of the platform, None for one to take away.
+    borrows: bool = False  # It answers with a model of the platform only.
     settings: tuple[tuple[str, str], ...] = ()  # Variables that set it up for a session nobody watches.
 
 
@@ -99,6 +101,12 @@ def _codex_command(program: str, model: str | None, last: Path, old: bool, confi
     if confined:
         kept = ["-s", "danger-full-access"]  # Of what the sandbox around se lets through.
     return [program, "exec", "--json", "--ephemeral", "--skip-git-repo-check", *kept, "-o", str(last), *(["-m", model] if model else []), "-"]
+
+
+def _provider(environ: Mapping[str, str]) -> list[str]:
+    """What has Codex call a model of the platform. It takes options after the prompt's place too."""
+    named = f'model_providers.{LENT}={{name="SuperEvolve",base_url={json.dumps(environ["RUN_MODEL_URL"])},env_key="RUN_MODEL_TOKEN",wire_api="responses"}}'
+    return ["-c", f'model_provider="{LENT}"', "-c", named]
 
 
 def _old_sandbox(home: Path, environ: Mapping[str, str]) -> bool:
@@ -166,6 +174,28 @@ def _opencode_read(printed: str, last: Path) -> Said:
 WORKBUDDY = "/Applications/WorkBuddy.app/Contents/Resources/app.asar.unpacked/cli/dist/codebuddy-lite-wb.mjs"
 
 
+def _claude_lent(url: str, token: str, model: str, place: Path) -> dict[str, str | None]:
+    return {"ANTHROPIC_BASE_URL": url, "ANTHROPIC_AUTH_TOKEN": token, "ANTHROPIC_API_KEY": None, "CLAUDE_CODE_OAUTH_TOKEN": None,
+            **dict.fromkeys(("CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY"))}
+
+
+def _codex_lent(url: str, token: str, model: str, place: Path) -> dict[str, str | None]:
+    return {"RUN_MODEL_URL": url + "/v1", "RUN_MODEL_TOKEN": token}
+
+
+def _opencode_lent(url: str, token: str, model: str, place: Path) -> dict[str, str | None]:
+    config = json.loads(dict(LAUNCHERS["opencode"].settings)["OPENCODE_CONFIG_CONTENT"])
+    provider = {"npm": "@ai-sdk/openai-compatible", "name": "SuperEvolve", "options": {"baseURL": url + "/v1", "apiKey": token}, "models": {model: {"name": model}}}
+    return {"OPENCODE_CONFIG_CONTENT": json.dumps({**config, "provider": {LENT: provider}})}
+
+
+def _workbuddy_lent(url: str, token: str, model: str, place: Path) -> dict[str, str | None]:
+    """A directory of its own for its settings: the app opens its sign-in to what it starts itself only."""
+    offered = {"id": model, "name": model, "vendor": "SuperEvolve", "url": url + CHAT, "apiKey": token, "maxInputTokens": 200_000, "maxOutputTokens": 32_000, "supportsToolCall": True}
+    (place / "models.json").write_text(json.dumps({"models": [offered], "availableModels": [model]}), encoding="utf-8")
+    return {"WORKBUDDY_CONFIG_DIR": str(place), "CODEBUDDY_CONFIG_DIR": str(place)}
+
+
 def _opened(printed: str) -> bool:
     """Whether a session that was told in words to use its skill read it: OpenCode and WorkBuddy have a tool for that, and a model may pass over it."""
     asked = set()
@@ -187,19 +217,54 @@ def _agent(kind: str) -> Agent:
 
 
 LAUNCHERS: dict[str, Launcher] = {
-    "claude-code": Launcher(_agent("claude-code"), ("claude",), ".claude/skills", lambda name: f"/{name} ", _claude_command, _claude_read, True),
+    "claude-code": Launcher(_agent("claude-code"), ("claude",), ".claude/skills", lambda name: f"/{name} ", _claude_command, _claude_read, True, lent=_claude_lent),
     "codex": Launcher(_agent("codex"), ("codex", "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"), ".agents/skills",
-                      lambda name: f"${name} ", _codex_command, _codex_read, False),
+                      lambda name: f"${name} ", _codex_command, _codex_read, False, lent=_codex_lent),
     # The command line inside the app (5.13.2). The app opens its sign-in to what it starts itself only, so this one answers
     # with a model of the platform, in a directory of its own for its settings, and reads no skill but the one it is given.
-    "workbuddy": Launcher(replace(_agent("workbuddy"), user_dirs=()), (WORKBUDDY,), ".codebuddy/skills", lambda name: f"Use the {name} skill.\n\n", _workbuddy_command, _claude_read, False, (), borrows=True),
+    "workbuddy": Launcher(replace(_agent("workbuddy"), user_dirs=()), (WORKBUDDY,), ".codebuddy/skills", lambda name: f"Use the {name} skill.\n\n", _workbuddy_command, _claude_read, False, (), lent=_workbuddy_lent, borrows=True),
     # opencode.ai/docs/skills and /docs/permissions, 1.19.6. It is not among the agents `se agent connect` reports.
     "opencode": Launcher(Agent("opencode", "OpenCode", (), ("opencode",), (), (".config/opencode/skills", ".agents/skills", ".claude/skills"), (".opencode/skills", ".agents/skills", ".claude/skills")),
                          ("opencode",), ".agents/skills", lambda name: f"Use the {name} skill.\n\n", _opencode_command, _opencode_read, False,
                          (".local/share/opencode", ".local/state/opencode", ".cache/opencode", ".config/opencode"),
+                         lent=_opencode_lent,
                          settings=(("OPENCODE_CONFIG_CONTENT", '{"permission":{"*":"allow","external_directory":"allow","question":"deny"}}'),)),
 }
+CUSTOM = "custom"
+TOLD = ("opencode", "workbuddy")  # They are told of their skill in words, may pass over it, and say whether they read it.
+
+
+def _custom_lent(url: str, token: str, model: str, place: Path) -> dict[str, str | None]:
+    """The variables most programs take the address and key of a model from."""
+    return {"OPENAI_BASE_URL": url + "/v1", "OPENAI_API_KEY": token, "ANTHROPIC_BASE_URL": url, "ANTHROPIC_API_KEY": token, "ANTHROPIC_AUTH_TOKEN": token}
+
+
+def custom(command: str, cwd: Path, states: list[str], home: Path) -> Launcher:
+    """Any program that reads a question from its standard input and prints the answer. It is started in a directory of
+    its own, so a file of here that the command names is given by its whole path."""
+    try:
+        words = shlex.split(command)
+    except ValueError as error:
+        raise invalid_input(_("--command cannot be read: {error}").format(error=error)) from error
+    if not words:
+        raise invalid_input(_("--command is empty"))
+    here = [(cwd / Path(one).expanduser()) for one in words]
+    files = [path.is_file() for path in here]
+    words = [str(path.resolve()) if there else one for one, path, there in zip(words, here, files, strict=True)]
+    label = next((path.name for path, there in reversed(list(zip(here, files, strict=True))) if there), Path(words[0]).name)
+    kept = []
+    for one in states:
+        place = (home / Path(one).expanduser()).resolve()
+        if place == home.resolve() or not place.is_relative_to(home.resolve()) or (home / SAVED).parent.resolve().is_relative_to(place) or place.is_relative_to((home / SAVED).parent.resolve()):
+            raise invalid_input(_("--state-dir is a directory inside your home directory, and not one that holds the saved tables: {place}").format(place=one))
+        kept.append(str(place.relative_to(home.resolve())))
+    return Launcher(Agent(CUSTOM, label, (), (), (), (), ()), (words[0],), ".agents/skills", lambda name: f"Use the {name} skill: read .agents/skills/{name}/SKILL.md first.\n\n",
+                    lambda program, model, last, old, confined: [program, *(one.replace("{model}", model or "") for one in words[1:])],
+                    lambda printed, last: Said(reply=printed), False, tuple(kept), lent=_custom_lent)
+
+
 SEATBELT = "/usr/bin/sandbox-exec"
+LENT = "superevolve"  # What Codex and OpenCode call the platform among their providers.
 
 
 async def _confined(work: Path, home: Path, environ: Mapping[str, str]) -> bool:
@@ -268,16 +333,16 @@ async def _version(program: str, where: Path, environ: Mapping[str, str]) -> tup
     return ()
 
 
-async def program_of(kind: str, where: Path, environ: Mapping[str, str]) -> str:
+async def program_of(launcher: Launcher, where: Path, environ: Mapping[str, str]) -> str:
     """The program to start: the one its variable names, else the newest there is. An app updates its own and leaves an older one on PATH."""
-    variable = f"SE_{kind.upper().replace('-', '_')}_PROGRAM"
+    variable = f"SE_{launcher.reads.kind.upper().replace('-', '_')}_PROGRAM"
     if named := environ.get(variable):
         if found := shutil.which(named, path=environ.get("PATH")):
             return found
         raise invalid_input(_("{variable} names no program: {program}").format(variable=variable, program=named))
-    found = [path for one in LAUNCHERS[kind].programs if (path := one if one.endswith(".mjs") and Path(one).is_file() else shutil.which(one, path=environ.get("PATH")))]
+    found = [path for one in launcher.programs if (path := one if one.endswith(".mjs") and Path(one).is_file() else shutil.which(one, path=environ.get("PATH")))]
     if not found:
-        raise CliError("agent_missing", _("The command line of {agent} is not on this computer. Install it and sign in, then run this again.").format(agent=LAUNCHERS[kind].reads.label), 2)
+        raise CliError("agent_missing", _("The command line of {agent} is not on this computer. Install it and sign in, then run this again.").format(agent=launcher.reads.label), 2)
     if len(found) == 1:
         return found[0]
     ages = [await _version(path, where, environ) for path in found]
@@ -291,10 +356,10 @@ def _text(folder: Path) -> bytes:
         return b""
 
 
-def skill_of(kind: str, given: str, cwd: Path, home: Path, environ: Mapping[str, str]) -> tuple[str, str, Path | None]:
+def skill_of(launcher: Launcher, given: str, cwd: Path, home: Path, environ: Mapping[str, str]) -> tuple[str, str, Path | None]:
     """A skill by its directory or its name: what to call it, what to show of it, and the directory to give a session,
     None when the agent reads it by itself already."""
-    agents = [LAUNCHERS[kind].reads, *(one for one in AGENTS if one is not LAUNCHERS[kind].reads)]
+    agents = [launcher.reads, *(one for one in AGENTS if one is not launcher.reads)]
     own = _skills(agents[0], home, None, environ)
     folder = (cwd / Path(given).expanduser()).resolve()
     if (folder / "SKILL.md").is_file():
@@ -312,7 +377,7 @@ def skill_of(kind: str, given: str, cwd: Path, home: Path, environ: Mapping[str,
         raise invalid_input(_("A skill's name has only letters, digits, dots and hyphens: {name}").format(name=name))
     if name in own:
         if _text(own[name][0]) != _text(folder):
-            raise invalid_input(_("{agent} has another skill named {name} installed, and would read that one. Rename one of them.").format(agent=LAUNCHERS[kind].reads.label, name=name))
+            raise invalid_input(_("{agent} has another skill named {name} installed, and would read that one. Rename one of them.").format(agent=launcher.reads.label, name=name))
         return name, _shown(name, folder), None
     return name, _shown(name, folder), folder
 
@@ -344,33 +409,36 @@ def _pair(reply: str) -> dict[str, str]:
     return {"reply": reply.strip()}
 
 
-async def answer(kind: str, questions: list[dict[str, str]], work: Path, *, home: Path, cwd: Path, environ: Mapping[str, str], skill: str | None, model: str | None,
-                 paired: bool, tell: Callable[[str], None], patience: float = PATIENCE, models: tuple[str, str] | None = None) -> tuple[dict[str, Any], list[dict[str, str]]]:
+async def answer(launcher: Launcher, questions: list[dict[str, str]], work: Path, *, home: Path, cwd: Path, environ: Mapping[str, str], skill: str | None, model: str | None,
+                 paired: bool, tell: Callable[[str], None], patience: float = PATIENCE, models: tuple[str, str] | None = None,
+                 at_once: int = AT_ONCE) -> tuple[dict[str, Any], list[dict[str, str]]]:
     """The answers as `se eval table` takes them, and why each question without one has none. `models`: where the platform
-    takes model calls and the key for them, for an agent that borrows one."""
-    if model and models and LAUNCHERS[kind].borrows:
-        with lent(*models, model) as (url, token):
-            place = work / ".workbuddy-home"
-            place.mkdir()
-            offered = {"id": model, "name": model, "vendor": "SuperEvolve", "url": url, "apiKey": token, "maxInputTokens": 200_000, "maxOutputTokens": 32_000, "supportsToolCall": True}
-            (place / "models.json").write_text(json.dumps({"models": [offered], "availableModels": [model]}), encoding="utf-8")
-            without = ",".join(filter(None, [environ.get("NO_PROXY") or environ.get("no_proxy"), "127.0.0.1"]))
-            own = {"WORKBUDDY_CONFIG_DIR": str(place), "CODEBUDDY_CONFIG_DIR": str(place), "NO_PROXY": without, "no_proxy": without}
-            return await _answer(kind, questions, work, home=home, cwd=cwd, environ=environ, skill=skill, model=model, paired=paired, tell=tell, patience=patience, own=own)
-    return await _answer(kind, questions, work, home=home, cwd=cwd, environ=environ, skill=skill, model=model, paired=paired, tell=tell, patience=patience, own={})
+    takes model calls and the key for them, for a model of its own."""
+    given = {"home": home, "cwd": cwd, "environ": environ, "skill": skill, "model": model, "paired": paired, "tell": tell, "patience": patience, "at_once": at_once}
+    if not models or not launcher.lent:
+        return await _answer(launcher, questions, work, **given, own={})
+    if not model:
+        raise invalid_input(_("Name a model of the platform with --model: se models lists them"))
+    with lent(*models, model) as (url, token):
+        place = work / ".lent"
+        place.mkdir()
+        without = ",".join(filter(None, [environ.get("NO_PROXY") or environ.get("no_proxy"), "127.0.0.1"]))
+        return await _answer(launcher, questions, work, **given, own={**launcher.lent(url, token, model, place), "NO_PROXY": without, "no_proxy": without})
 
 
-async def _answer(kind: str, questions: list[dict[str, str]], work: Path, *, home: Path, cwd: Path, environ: Mapping[str, str], skill: str | None, model: str | None,
-                  paired: bool, tell: Callable[[str], None], patience: float, own: dict[str, str]) -> tuple[dict[str, Any], list[dict[str, str]]]:
-    launcher, clean = LAUNCHERS[kind], child_environment(environ)
+async def _answer(launcher: Launcher, questions: list[dict[str, str]], work: Path, *, home: Path, cwd: Path, environ: Mapping[str, str], skill: str | None, model: str | None,
+                  paired: bool, tell: Callable[[str], None], patience: float, at_once: int, own: dict[str, str | None]) -> tuple[dict[str, Any], list[dict[str, str]]]:
+    kind, clean = launcher.reads.kind, child_environment(environ)
     if not model and not launcher.tells_model:
-        raise invalid_input(_("{agent} does not say which model it uses: give one with --model").format(agent=LAUNCHERS[kind].reads.label))
-    program = await program_of(kind, work, environ)
-    name, shown, folder = skill_of(kind, skill, cwd, home, environ) if skill else ("", "", None)
+        raise invalid_input(_("{agent} does not say which model it uses: give one with --model").format(agent=launcher.reads.label))
+    program = await program_of(launcher, work, environ)
+    name, shown, folder = skill_of(launcher, skill, cwd, home, environ) if skill else ("", "", None)
     old = _old_sandbox(home, environ)
     if kind == "codex":
         clean |= _codex_home(home, environ, work)
-    clean |= dict(launcher.settings) | own
+    clean |= dict(launcher.settings)
+    clean = {key: value for key, value in {**clean, **own}.items() if value is not None}
+    asks = f"{LENT}/{model}" if own and kind == "opencode" else model
     if program.endswith(".mjs"):
         nodes = sorted(home.glob(".workbuddy/binaries/node/platforms/*/versions/*/bin"))
         clean["PATH"] = os.pathsep.join([*map(str, nodes[-1:]), clean.get("PATH", "")])
@@ -378,7 +446,7 @@ async def _answer(kind: str, questions: list[dict[str, str]], work: Path, *, hom
     if confined and kind == "opencode":
         clean |= _opencode_home(home, environ, work)
     box = [] if confined else await _boxed(launcher, launcher.reads.label, work, home, clean)
-    turn, finished, nested = asyncio.Semaphore(AT_ONCE), 0, False
+    turn, finished, nested = asyncio.Semaphore(at_once), 0, False
 
     async def one(number: int, question: dict[str, str]) -> Said:
         nonlocal finished, nested
@@ -388,13 +456,13 @@ async def _answer(kind: str, questions: list[dict[str, str]], work: Path, *, hom
             shutil.copytree(folder, where / launcher.skills / name)
         async with turn:
             try:
-                code, out, err = await _run([*box, *launcher.command(program, model, last, old, confined)], where, clean, f"{launcher.call(name)}{question['task']}" if name else question["task"], patience)
+                code, out, err = await _run([*box, *launcher.command(program, asks, last, old, confined), *(_provider(clean) if own and kind == "codex" else [])], where, clean, f"{launcher.call(name)}{question['task']}" if name else question["task"], patience)
                 said = launcher.read(out, last)
                 if code and not said.error:
                     said.error = _("it ended with {code}").format(code=code)
                 if said.error and not _lines(out) and err.strip():
                     said.error = err.strip().splitlines()[-1]
-                if name and not said.error and launcher.call("").startswith("Use the") and not _opened(out):
+                if name and not said.error and kind in TOLD and not _opened(out):
                     said = Said(error=_("it did not read the skill {name}").format(name=name))
                 if "sandbox_apply: Operation not permitted" in out:  # Not what the skill or the model can do: no command ran.
                     nested = True
@@ -420,7 +488,7 @@ async def _answer(kind: str, questions: list[dict[str, str]], work: Path, *, hom
     told = [(question["case"], task.result()) for question, task in zip(questions, tasks, strict=True)]
     failed = [{"case": case, "reason": said.error[:500]} for case, said in told if said.error]
     if len(failed) == len(told):
-        message = _("{agent} answered no question: {reason}").format(agent=LAUNCHERS[kind].reads.label, reason=failed[0]["reason"])
+        message = _("{agent} answered no question: {reason}").format(agent=launcher.reads.label, reason=failed[0]["reason"])
         if "uthentication required" in failed[0]["reason"] or "ot logged in" in failed[0]["reason"]:
             message = _("Sign in to {agent} on this computer first, then run this again.").format(agent=launcher.reads.label)
         if nested or "not permitted" in failed[0]["reason"]:
@@ -429,6 +497,6 @@ async def _answer(kind: str, questions: list[dict[str, str]], work: Path, *, hom
     used = sorted({said.model for _case, said in told if said.model and not said.error})
     if len(used) > 1:
         raise CliError("agent_failed", _("The questions were answered by different models: {models}").format(models=", ".join(used)), 5)
+    run = {"id": f"{kind}-{datetime.now(UTC):%Y%m%dT%H%M%S%f}", "model": used[0] if used else model or "", "harness": launcher.reads.label, "prompt": (_("{skill} (use not confirmed)").format(skill=shown) if kind == CUSTOM else shown) or _("no skill")}
     answers = [{"case": case, **(_pair(said.reply) if paired else {"reply": said.reply.strip()}), **({"files": said.files} if said.files else {})} for case, said in told if not said.error]
-    run = {"id": f"{kind}-{datetime.now(UTC):%Y%m%dT%H%M%S%f}", "model": used[0] if used else model or "", "harness": LAUNCHERS[kind].reads.label, "prompt": shown or _("no skill")}
     return {"run": run, "answers": answers}, failed

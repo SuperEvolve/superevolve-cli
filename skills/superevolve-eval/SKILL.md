@@ -50,7 +50,12 @@ SuperEvolve 的闭环是：出题 → 评测 → 进化 → 验收。`train` 上
 
 **用户说「测一下我的某某技能现在的表现」。** 不要自己在当前对话里答题，由 `se` 另起这台电脑上的智能体，每题一个全新会话：
   1. 找到对应的表和题。没有表时先按用户的真实任务出题，请用户确认标准答案。
-  2. 告诉用户要跑几题、用哪个智能体和模型，用的是他自己的账号额度。同意后运行 `se eval table 任务ID --run codex --skill 技能名 -m 模型 --json`，`--run` 支持 `codex`、`claude-code`、`opencode` 和 `workbuddy`。`workbuddy` 用桌面版自带的命令行，模型用平台的（`se models` 里的 ID），不用在 WorkBuddy 里登录，但从 SuperEvolve 积分扣费；先告诉用户，测到的是这个技能在 WorkBuddy 里配这个模型的表现，不等于他平时用的模型。除 `claude-code` 外都必须写 `-m`。`--skill` 写技能名或 `SKILL.md` 所在目录，省略就是不额外指定技能。先用 `--case 题号` 试一题，可重复指定。
+  2. 智能体、模型、技能和运行位置分开选。运行 `se eval run 任务ID --local --driver codex --skill 技能名 -m 模型 --json`：
+     - `--driver` 选智能体：`claude`、`codex`、`opencode`、`workbuddy` 或 `custom`。
+     - `-m` 选模型：直接写名字，用智能体自己账号里的模型，花用户自己的额度；写 `platform/模型ID`（ID 见 `se models`），用平台的模型，从 SuperEvolve 积分扣费。`workbuddy` 只能用平台模型，不用在它里面登录。除 `claude` 外都必须写。
+     - `--skill` 写技能名或 `SKILL.md` 所在目录，省略就是不额外指定技能。
+     - `custom` 接用户自己的智能体：加 `--command "启动命令"`，题目从标准输入传入，答案打印到标准输出，`{model}` 会换成模型名。选平台模型时，地址和口令放在 `OPENAI_BASE_URL`、`OPENAI_API_KEY` 和对应的 `ANTHROPIC_*` 变量里。它要在主目录存状态时，用 `--state-dir 目录` 放行。`se` 无法确认它读没读技能，表头会注明。
+     开始前先加 `--dry-run` 看要跑几题，告诉用户题数、智能体、模型和花谁的额度，同意后再跑。先用 `--tasks 题号` 试一题。换了平台模型时说明：测到的是技能配这个模型的表现，不等于用户平时用的模型。
   3. 完成后写成新的一列，表头的技能、模型和智能体由 `se` 记录。`failed` 列出没答成的题和原因，如实转告，不替它补答。随后按标准评分用 `se eval score 任务ID --json`。
      你自己在沙箱里时也能运行，答题的智能体受你这层沙箱限制，要求沙箱允许联网，并能写 `~/.config/superevolve`。提示命令没有运行时，请用户放行到沙箱外。用户平时经自己的脚本启动智能体时，用 `SE_CODEX_PROGRAM` 或 `SE_CLAUDE_CODE_PROGRAM` 指定那个脚本。技能依赖桌面版独有的连接器、记忆或电脑操作时，先说明命令行测不到这些，不当成技能的真实表现。
 

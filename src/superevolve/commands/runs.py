@@ -51,17 +51,24 @@ def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentP
     run.add_argument("-s", "--split", help=_("the split: train, dev, test, ...; required when the benchmark has more than one split"))
     run.add_argument("-t", "--type", choices=("nop", "oracle", "agent"), default=None, help=_(
         "the run type; agent when --driver, -m, --agent, --entrypoint or --ak is given, required otherwise"))
-    run.add_argument("--driver", choices=DRIVERS, help=_(
+    run.add_argument("--driver", choices=(*DRIVERS, "workbuddy"), help=_(
         "the driver that runs the agent. When left out: with --agent, the driver that agent is for (an uploaded directory is recognized by its files), "
-        "otherwise dsh. {drivers}").format(drivers=driver_help()))
-    run.add_argument("-m", "--model", help=_("the model under test; write bridge/<model id> to use a bridge from this computer"))
+        "otherwise dsh. {drivers}. With --local: claude, codex, opencode, workbuddy or custom, as installed on this computer").format(drivers=driver_help()))
+    run.add_argument("-m", "--model", help=_("the model under test; write bridge/<model id> to use a bridge from this computer. "
+                                             "With --local it is a model of the agent's own account; write platform/<model id> for one of the platform, charged to your credits (workbuddy takes these only)"))
+    run.add_argument("--local", action="store_true", help=_(
+        "run on this computer: BENCHMARK is the id of a saved table (se eval table), each question gets a session of its own, and the answers become a column of the table"))
+    run.add_argument("--skill", metavar="SKILL", help=_("with --local: the skill under test, by its name or the directory of its SKILL.md"))
+    run.add_argument("--command", dest="starts", metavar="COMMAND", help=_(
+        "with --local --driver custom: what starts your agent. It gets a question on standard input and prints the answer; {model} stands for the model"))
+    run.add_argument("--state-dir", action="append", metavar="DIR", help=_("with --command: a directory in your home the agent may write to besides its session's own; repeatable"))
     # How harness_of reads it (local_harness).
     run.add_argument("--agent", metavar="AGENT", help=_(
         "the agent to run: a path (./NAME, ../NAME, ~/NAME, a/b or /abs; a directory is packed) is uploaded as a candidate first; "
         "anything else is an agent in the workspace (NAME or NAME@vN) or a candidate id, which the service resolves. "
         "A bare NAME is never read as a path: write ./NAME for the directory NAME here"))
     run.add_argument("--entrypoint", help=_("for the custom driver: the path of the ACP script inside the package"))
-    run.add_argument("-n", "--concurrency", type=positive, help=_("how many tasks run at once; defaults to 3 with a platform model, 1 with your own model"))
+    run.add_argument("-n", "--concurrency", type=positive, help=_("how many tasks run at once; defaults to 3 with a platform model, 1 with your own model, 4 with --local"))
     run.add_argument("-k", "--attempts", type=positive, default=1, help=_("how many times each task runs; defaults to 1"))
     run.add_argument("--tasks", nargs="+", metavar="TASK", help=_("run only these tasks; * ? [...] patterns work; all must be in the chosen split"))
     run.add_argument("-l", "--limit", type=positive, help=_("take only the first N tasks of the split, in its fixed order"))
@@ -315,6 +322,10 @@ async def dry_run(context: Context, args: argparse.Namespace, body: dict[str, An
 
 
 async def run_command(context: Context, args: argparse.Namespace) -> Result:
+    from .local_run import only_local, run_local
+    if args.local:
+        return await run_local(context, args)
+    only_local(args)
     body = request_of(args)
     if args.model and args.model.startswith("bridge/"):
         context.out.progress(_("Your own model is used only by OpenCode in the cloud. Sandboxes and platform grading are charged by actual use."))
