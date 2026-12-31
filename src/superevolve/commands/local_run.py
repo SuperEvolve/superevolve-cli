@@ -147,9 +147,9 @@ def combination(harness: str, model: str | None, skill: str | None, own: bool) -
 
 async def run_local(context: Context, args: argparse.Namespace) -> Result:
     """Reads the questions, has the agent answer them, adds its answers as a column and has them scored."""
-    if context.environ.get("SE_SESSION_ID"):
-        raise CliError("own_computer", _("This runs on the person's own computer, and this conversation is in the cloud: ask them to run the same command there"), REFUSED)
     patience, root, own = _checked(args), directory(context.home), args.model_source == "own"
+    if context.environ.get("SE_SESSION_ID"):  # After the check: the command handed to the person has to run.
+        raise CliError("own_computer", _("This runs on the person's own computer, and this conversation is in the cloud: ask them to run the same command there"), REFUSED)
     task, _at, wanted = args.benchmark.partition("@")
     saved = task_views(versions(root), task) if TASK.fullmatch(task) else []
     plain = {"source": [], "task": task, "title": None, "labels": None, "skill": None, "change": None, "scope": None, "questions": False, "redraft": False}
