@@ -25,8 +25,10 @@ from superevolve.comparison_outputs import attach_files
 from superevolve.comparison_ratings import _key, rate, rated, ratings, short
 from superevolve.comparison_record import change, record
 from superevolve.comparison_store import bring_together, digest, parts, send_opinions
+from superevolve.comparison_sync import account, headers, remote
 from superevolve.comparison_tasks import link_task, task_views
 from superevolve.comparison_workflow import save_workflow
+from superevolve.config import Settings
 
 PLACE = {"eval": "https://eval.test", "key": "se_key", "workspace": ""}
 
@@ -351,3 +353,19 @@ def test_a_bad_mark_taken_back_stays_back_when_the_table_is_opened_again(tmp_pat
     assert ask(late, service) and standing(late) == ("missing", "bad")
     for root in (first, late, second, first):
         assert ask(root, service) and standing(root) == (None, None)
+
+
+def test_a_table_made_in_a_hosted_conversation_names_it(tmp_path):
+    settings = Settings(tmp_path / "config.json", {}, api="https://eval.test", key="se_key")
+    here, hosted = remote(settings, {}), remote(settings, {"SE_SESSION_ID": "sess_1"})
+    assert "x-session-id" not in headers(here) and headers(hosted)["x-session-id"] == "sess_1"
+    assert account(here) == account(hosted)  # Another conversation is not another account.
+    service, root = Workspace(), directory(tmp_path)
+    table(root)
+
+    def strict(request):
+        return service(request) if request.headers.get("x-session-id") else httpx.Response(403, json={"error": {"code": "forbidden", "message": "a member sandbox must name its hosted session"}})
+    told = {}
+    assert bring_together(root, "naming", here, httpx.MockTransport(strict), told=told) is False
+    assert told == {"workspace_problem": "403 forbidden"}  # The agent can say why, not only that.
+    assert bring_together(root, "naming", hosted, httpx.MockTransport(strict)) is True

@@ -132,7 +132,8 @@ def settle(root: Path, view: str) -> dict:
     for at, (run, side) in enumerate(zip(data["runs"], SIDES, strict=True)):
         waiting = all(not_run(cells.get(f"{number}.{side}", {"files": [0]})) for number in range(1, len(data["rows"]) + 1))
         made = planned.get(at) or named.get(run["id"], {}).get("make", {})
-        if not waiting and not all(made.get(key) for key in MAKE):
+        # An answer written with its question was made by nobody's agent.
+        if not waiting and not run["id"].startswith("draft-") and not all(made.get(key) for key in MAKE):
             found["make"].append(run["id"])
     said = [case for case in found["check"] if "check" in {**why.get("*", {}), **why.get(case, {})}]
     found["check"] = [case for case in found["check"] if case not in said]

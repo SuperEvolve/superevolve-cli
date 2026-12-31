@@ -133,7 +133,15 @@ def hand_over(context: Context, result: Result, page: str, *, place: Mapping[str
 
 
 def open_comparison(context: Context, result: Result, page: str, *, skill: str | None = None, place: Mapping[str, str] | None = None) -> None:
-    """An explicitly requested local view also works in a terminal without a side panel."""
+    """An explicitly requested local view also works in a terminal without a side panel. In a conversation in the cloud no page
+    of this computer opens for anybody: the table is in the workspace, and the console shows it beside the conversation."""
+    if session := context.environ.get("SE_SESSION_ID"):
+        if (task := result.data.get("task_id")) and context.settings.console and result.data.get("workspace_reached") is not False:
+            workspace = context.environ.get("SE_WORKSPACE_ID")
+            url = f"{context.settings.console.rstrip('/')}/console/flame/{quote(session, safe='')}?" + urlencode({"panel": "table", "table": task, **({"workspace_id": workspace} if workspace else {})})
+            result.data["url"] = url
+            result.lines.append(url)
+        return
     url = panel.comparison_link(context.home, page, context.environ, skill=skill, **({"place": place} if place else {}))
     if not url:
         raise CliError("panel_unavailable", _("Could not start the local comparison page"), 2)

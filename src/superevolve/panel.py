@@ -77,7 +77,7 @@ class Panel(ThreadingHTTPServer):
         self.eval: str = config.get("eval", "")
         self.key: str = config.get("key", "")
         self.seen = time.monotonic()
-        self.place = {k: config[k] for k in ("eval", "key", "workspace")} if config.get("key") else {}
+        self.place = {k: config[k] for k in ("eval", "key", "workspace", "session") if k in config} if config.get("key") else {}
         self.runs: list[str] = config.get("runs", [])  # Evaluations whose table is filled here, from their first trial to the last.
         self.selected: str | None = None
         self.draft = Path(config["draft"]) if config.get("draft") else None  # A benchmark being written: its table follows the directory.
@@ -374,7 +374,7 @@ def follow(server: Panel) -> None:
 
     async def go(into: Path) -> None:
         seen = Seen(into)
-        async with Client(base_url=server.eval, services={"eval": server.eval}, api_key=server.key, workspace_id=server.place["workspace"] or None, client=CLIENT) as client:
+        async with Client(base_url=server.eval, services={"eval": server.eval}, api_key=server.key, workspace_id=server.place["workspace"] or None, session_id=server.place.get("session"), client=CLIENT) as client:
             while True:
                 try:
                     done = await fill(client, Path(str(server.archive)), server.runs, seen)

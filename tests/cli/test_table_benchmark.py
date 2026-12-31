@@ -67,6 +67,10 @@ def test_a_draft_is_rated_and_keeps_its_ratings_when_it_is_read_again(tmp_path, 
     assert [one["rating"] for one in stands] == ["good", None, None] and stands[1]["answer"]["text"] == "He wept."
 
 
+def test_an_answer_written_with_its_question_lacks_no_maker(tmp_path, bench):
+    assert "make" not in preview(tmp_path, bench).get("must_fix", {})
+
+
 def test_a_name_is_one_task(tmp_path, bench):
     preview(tmp_path, bench, "--name", "scenes")
     assert preview(tmp_path, bench)["task_id"] == "scenes"

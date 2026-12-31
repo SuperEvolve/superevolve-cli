@@ -203,18 +203,18 @@ async def table(context: Context, args: argparse.Namespace) -> Result:
         raise invalid_input(_("Use --redraft with a file and --task"))
     if (args.scope and not (args.task and file)) or (args.task and file is None and args.skill):
         raise invalid_input(_("Use --scope with a file and --task. Reopen by task or by skill separately."))
-    reached = None
+    reached, told = None, {}
     if args.task is not None:
         validate_task(args.task)
         if place := signed_in(context):
-            reached = await asyncio.to_thread(bring_together, root, args.task, place, most=AT_ONCE) is not False
+            reached = await asyncio.to_thread(bring_together, root, args.task, place, most=AT_ONCE, told=told) is not False
             if reached:
                 with httpx.Client(timeout=SOON) as client:
                     await asyncio.to_thread(sync, root, args.task, place, client)
     saved = task_views(versions(root), args.task) if args.task is not None else []
     if args.questions:
         found = asked_alone(root, args.task, saved)
-        return Result(data={"task_id": args.task, "questions": found, **({"workspace_reached": False} if reached is False else {})},
+        return Result(data={"task_id": args.task, "questions": found, **({"workspace_reached": False, **told} if reached is False else {})},
                       lines=[f"{one['case']}\n{one['task']}\n" for one in found], brief=str(len(found)))
     if not after and (args.labels or args.title and not (file and args.task)):
         raise invalid_input(_("--title and --labels require two answer sets"))
@@ -310,10 +310,10 @@ async def table(context: Context, args: argparse.Namespace) -> Result:
     if (task := result.data.get("task_id")) and (opinions := rated(root, task)):
         result.data["ratings"] = opinions
     if reached is False:
-        result.data["workspace_reached"] = False
+        result.data.update(workspace_reached=False, **told)
     if (file is not None and "task_id" in result.data and reached is not False and (place := signed_in(context))
-            and await asyncio.to_thread(bring_together, root, result.data["task_id"], place, most=None if own else AT_ONCE) is False):
-        result.data["workspace_reached"] = False
+            and await asyncio.to_thread(bring_together, root, result.data["task_id"], place, most=None if own else AT_ONCE, told=told) is False):
+        result.data.update(workspace_reached=False, **told)
     # Only a table of a task is kept in the workspace: the page of any other is not given the account.
     try:
         side_panel.hand_over(context, result, page, place=signed_in(context) if "task_id" in result.data else None)

@@ -46,7 +46,7 @@ SuperEvolve 的闭环是：出题 → 评测 → 进化 → 验收。`train` 上
   1. `se eval table 任务ID --questions --json` 只返回题号 `case` 和完整题面 `task`，不含期望答案、评分标准和得分。作答前不要用别的命令看这张表。
   2. 每题单独作答，写成 `{"run":{"id":"这次运行的编号","model":"模型","harness":"智能体","prompt":"组件包，没装就写不装技能"},"answers":[{"case":"题号","reply":"回答","description":"一句说明，可省略","files":["产物路径，可省略"]}]}`。四样运行信息都要如实写，重答一遍用新编号。没答的题不写，表里显示待运行，不要编。
   3. `se eval table answers.json --task 任务ID --json` 写成新的一列实际回答，左列期望答案沿用表里的。已登录时同时存到工作区，原来的列和评价都保留。
-     返回 `view_id` 就是写成功了；`"page": "unavailable"` 只表示沙箱里打不开本机页面。`workspace_reached: false` 表示没传到工作区，多半是沙箱没放行网络，放行后运行 `se eval table 任务ID --json` 补传。
+     返回 `view_id` 就是写成功了；`"page": "unavailable"` 只表示沙箱里打不开本机页面。`workspace_reached: false` 表示没传到工作区，原因在 `workspace_problem`。在用户电脑上多半是沙箱没放行网络，放行后运行 `se eval table 任务ID --json` 补传。
   4. 从外面启动 Codex 时，要放行网络和存档目录：`codex exec -m 模型 -s workspace-write -c sandbox_workspace_write.network_access=true --add-dir ~/.config/superevolve`，提示词里用 `$技能名` 点名要用的技能。
 
 **用户说「测一下我的某某技能现在的表现」。** 不要自己在当前对话里答题，用 `se eval run` 另起智能体，每题一个全新会话：
@@ -59,7 +59,9 @@ SuperEvolve 的闭环是：出题 → 评测 → 进化 → 验收。`train` 上
      - `custom` 接用户自己的智能体：`--command "启动命令"`，题目从标准输入传入，答案打印到标准输出，`{model}` 会换成模型名。选平台模型时，地址和口令在 `OPENAI_BASE_URL`、`OPENAI_API_KEY` 和对应的 `ANTHROPIC_*` 变量里。要在主目录存状态时用 `--state-dir 目录` 放行。
      在哪里跑由 `se` 决定，不用向用户解释。先加 `--dry-run`，把题数、组合和花谁的钱告诉用户，同意后再跑。提示不要关机时照实转告。先用 `--tasks 题号` 试一题。
   3. 跑完自动成为这张表的一列，有评分标准就按同一套标准评好分，不用另外导入。`failed` 和 `table_error` 如实转告，不替它补答。返回 `needs_environment` 表示这些题要在专门环境里判分，改用平台模型，或请用户选别的题。
-     返回 `not_saved_yet` 时先运行 `se benchmark push 任务ID --version 0.1.0`。返回 `own_computer` 时，请用户在自己电脑上运行同一条命令。
+     返回 `not_saved_yet` 时先运行 `se benchmark push 任务ID --version 0.1.0`。
+     **在云端对话里用用户电脑上的 Codex 或 Claude Code**（`--model-source own`）：同一条命令，`se` 会请用户已连接的电脑来跑，用他自己的账号额度，答完写回这张表。第一次要用户在对话里点「允许」，命令会等着，先告诉用户去点。返回 `permission_needed` 表示还没点，点了再运行同一条命令；`permission_refused` 是用户不允许，不要再请求；`computer_offline` 请用户先连接或打开那台电脑；`skill_not_there` 用 `se agent skills --json` 核对技能名；`local_agent_outdated` 请用户在那台电脑上运行 `se update`；`computer_run_failed` 照原因转告。返回 `own_computer` 表示这种智能体还不能从云端请求，请用户在自己电脑上运行同一条命令。
+     返回里的 `url` 是 superevolve.ai 侧边栏里的这张表，发给用户。
      在沙箱里提示命令没有运行时，请用户放行到沙箱外。用户平时经自己的脚本启动智能体时，用 `SE_CODEX_PROGRAM` 或 `SE_CLAUDE_CODE_PROGRAM` 指定。技能依赖桌面版独有的连接器、记忆或电脑操作时，先说明测不到这些。
 
 **本地并排展示。** 已有两批回复，或用户要求直接看完整三列时，在用户本机用 `se eval table FILE --json`，按下节的 `open` 打开侧栏。也可用 `se eval table - --json` 从标准输入读取。无需登录、上传、创建题稿或重跑。不要把真实输出写成参考答案，也不另做 HTML。

@@ -12,7 +12,9 @@ def remote(settings: Settings, environ: Mapping[str, str]) -> dict[str, str]:
     service = settings.services.get("eval") or settings.api
     if settings.key is None or service is None:
         return {}
-    return {"eval": service, "key": settings.key, "workspace": environ.get("SE_WORKSPACE_ID") or ""}
+    # A member sandbox is refused unless it names the conversation it works in.
+    session = environ.get("SE_SESSION_ID")
+    return {"eval": service, "key": settings.key, "workspace": environ.get("SE_WORKSPACE_ID") or "", **({"session": session} if session else {})}
 
 
 def account(place: Mapping[str, str]) -> str:
@@ -21,4 +23,5 @@ def account(place: Mapping[str, str]) -> str:
 
 def headers(place: Mapping[str, str]) -> dict[str, str]:
     from . import CLIENT
-    return {"authorization": f"Bearer {place['key']}", "x-se-client": CLIENT, **({"x-workspace-id": place["workspace"]} if place["workspace"] else {})}
+    return {"authorization": f"Bearer {place['key']}", "x-se-client": CLIENT, **({"x-workspace-id": place["workspace"]} if place["workspace"] else {}),
+            **({"x-session-id": place["session"]} if place.get("session") else {})}
