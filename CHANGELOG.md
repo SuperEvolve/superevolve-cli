@@ -12,6 +12,7 @@ adds, and never breaks a command line that worked.
 - `se eval run TABLE` on your own computer answers questions that are judged by a script of their own
   (`tests/test.sh`) instead of refusing all of them with `needs_environment`. Their answers are in the table and
   `scores_reason` is `no_criteria` until the table has criteria. Questions that need their own image are still refused.
+- `se eval score` of a table without criteria names the command that writes them.
 
 ## 0.6.1
 

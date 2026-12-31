@@ -4542,6 +4542,11 @@ msgstr "供应商密钥和平台凭据必须分开"
 msgid "the pulled version record does not match the benchmark asked for"
 msgstr "拉取的版本记录与所选题集不一致"
 
+#: commands/table.py
+#, python-brace-format
+msgid "the questions have no criteria yet. Run se benchmark criteria {task} first, then this command again. Do not score them another way"
+msgstr "这些题还没有评分标准。先运行 se benchmark criteria {task}，再运行这条命令。不要用别的办法打分"
+
 #: commands/datasets.py
 msgid "the random seed for splitting (with --auto-split; the service picks one by default)"
 msgstr "切分的随机种子（和 --auto-split 一起用；默认由服务端定）"

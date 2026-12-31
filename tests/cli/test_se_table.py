@@ -669,6 +669,15 @@ def test_supereval_scores_the_answers_of_one_side(tmp_path, monkeypatch):
     for more in (["one"], []):  # Not signed in, or no table named.
         assert cli.main(["eval", "score", *more, "--json"], home=tmp_path, cwd=tmp_path, environ={"LC_ALL": "en"}, stdout=io.StringIO(), stderr=io.StringIO()) != 0
 
+    def bare(request):
+        return httpx.Response(200, json={"criteria": [], "scores": []}) if request.method == "GET" else httpx.Response(400, json={"error": {"code": "invalid_request", "message": "write them first"}})
+    plain, said = httpx.Client, io.StringIO()
+    monkeypatch.setattr("superevolve.comparison_rubrics.httpx.AsyncClient", lambda **more: client(**{**more, "transport": httpx.MockTransport(bare)}))
+    monkeypatch.setattr("superevolve.commands.table.httpx.Client", lambda **more: plain(**{**more, "transport": httpx.MockTransport(bare)}))
+    monkeypatch.setattr("superevolve.side_panel.open_comparison", lambda *_a, **_k: None)
+    assert cli.main(["eval", "score", "one", "--json"], home=tmp_path, cwd=tmp_path, environ={"LC_ALL": "en", "SE_API": "https://x.test", "SE_KEY": "ACCOUNT-KEY", "SE_EVAL_API": "https://eval.test"}, stdout=io.StringIO(), stderr=said) == 2
+    assert "se benchmark criteria one" in said.getvalue()
+
 
 def test_each_question_keeps_its_good_answer_and_has_a_bad_one_replaced(tmp_path, monkeypatch):
     from superevolve.comparison import directory, identity, save, versions
