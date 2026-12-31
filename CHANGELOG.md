@@ -18,7 +18,7 @@ adds, and never breaks a command line that worked.
   see it, and of two ratings of one reply the later stands. The page takes what changed elsewhere when it opens.
 - `se eval table TASK --questions` gives an agent the questions of a table without any answer, and a file of
   `run` and `answers` puts what it answered into the table as a column of its own, beside the expected answers.
-- `se eval table TASK --run codex` (or `claude-code`) has an agent of this computer answer a table's questions,
+- `se eval table TASK --run codex` (or `claude-code`, `opencode`, `workbuddy`) has an agent of this computer answer a table's questions,
   each in a session of its own that is given nothing else, and adds the answers and the files it left as a
   column headed by the skill, the model and the agent that ran. `--skill` takes a name or a directory,
   `--case` runs some of the questions, and `SE_CODEX_PROGRAM` or `SE_CLAUDE_CODE_PROGRAM` names the program to

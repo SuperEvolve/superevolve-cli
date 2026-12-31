@@ -1582,6 +1582,11 @@ msgstr "这次运行在训练集上一共发出了 {trials} / {limit} 题次的�
 msgid "Side panel page ({tool}): {arguments}"
 msgstr "侧边栏结果页（{tool}）：{arguments}"
 
+#: comparison_local.py
+#, python-brace-format
+msgid "Sign in to {agent} on this computer first, then run this again."
+msgstr "请先在这台电脑上登录 {agent}，再重新运行。"
+
 #: commands/datasets.py commands/files.py
 msgid "Size"
 msgstr "大小"
@@ -2859,6 +2864,11 @@ msgstr "答题时读了本机保存的表，里面有标准答案，这题作废
 #, python-brace-format
 msgid "it took longer than {minutes} minutes"
 msgstr "超过 {minutes} 分钟没有答完"
+
+#: comparison_local.py
+#, python-brace-format
+msgid "its commands were not permitted to run: {agent} was started inside the sandbox of another agent"
+msgstr "命令没能运行：{agent} 是在别的智能体的沙箱里启动的，这题作废"
 
 #: commands/author.py
 #, python-brace-format
@@ -4813,6 +4823,11 @@ msgstr "{agent} 不会说明自己用的是哪个模型，请用 --model 指定"
 #, python-brace-format
 msgid "{agent} has another skill named {name} installed, and would read that one. Rename one of them."
 msgstr "{agent} 已装了另一个同名技能 {name}，会读到那一个。请给其中一个改名。"
+
+#: comparison_local.py
+#, python-brace-format
+msgid "{agent} has no sandbox of its own, and se can give it one on macOS only, outside the sandbox of another agent."
+msgstr "{agent} 自己没有沙箱，se 只能在 macOS 上、且不在别的智能体沙箱里时给它加一层。"
 
 #: commands/tools.py text.py
 #, python-brace-format

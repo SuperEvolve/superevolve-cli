@@ -26,6 +26,12 @@ reply = json.dumps({{"asked": asked, "seen": seen, "keys": [k for k in os.enviro
 if "plot" in asked:
     pathlib.Path("out").mkdir(); pathlib.Path("out/plot.csv").write_text("x")
 codex = args[0] == "exec"
+if args[0] == "run":
+    part = {{"messageID": "2", "text": os.environ["PWD"] + " " + os.getcwd()}}
+    print(json.dumps({{"type": "text", "part": {{"messageID": "1", "text": "Working on it"}}}}))
+    print(json.dumps({{"type": "text", "part": part}})); sys.exit()
+if "nested" in asked:
+    print(json.dumps({{"type": "item", "output": "sandbox-exec: sandbox_apply: Operation not permitted"}}))
 bad = "break" in asked
 if "peek" in asked:
     print(json.dumps({{"type": "item", "output": asked.split()[-1]}}))
@@ -134,7 +140,7 @@ def test_the_program_is_the_named_one_or_the_newest(run, monkeypatch):
     from superevolve import comparison_local
     newer = run.program("codex-app", "1.10")
     launcher = comparison_local.LAUNCHERS["codex"]
-    monkeypatch.setitem(comparison_local.LAUNCHERS, "codex", comparison_local.Launcher(("codex", str(newer)), *[getattr(launcher, name) for name in ("skills", "call", "command", "read", "tells_model")]))
+    monkeypatch.setitem(comparison_local.LAUNCHERS, "codex", comparison_local.Launcher(launcher.reads, ("codex", str(newer)), *[getattr(launcher, name) for name in ("skills", "call", "command", "read", "tells_model")]))
     assert json.loads(run.column(run("--run", "codex", "-m", "m"))[0])["version"] == "1.10"
     assert json.loads(run.column(run("--run", "codex", "-m", "m", SE_CODEX_PROGRAM="codex"))[0])["version"] == "1.0"
     assert "names no program" in run("--run", "codex", "-m", "m", SE_CODEX_PROGRAM="gone")["message"]
@@ -158,3 +164,62 @@ def test_codex_is_kept_from_the_saved_answers_by_the_sandbox_its_config_uses(run
     (run.home / ".codex/config.toml").write_text('sandbox_mode = "danger-full-access"\n')
     args = json.loads(run.column(run("--run", "codex", "-m", "m"))[0])["args"]
     assert args[args.index("-s") + 1] == "workspace-write" and "default_permissions" not in " ".join(args)
+
+
+def test_a_session_whose_commands_could_not_run_does_not_count(run):
+    run.table(["nested"])
+    said = run("--run", "codex", "-m", "m")["message"]
+    assert "inside the sandbox of another agent" in said and "outside the sandbox" in said
+
+
+def test_codex_gets_a_home_it_can_write_where_its_own_is_closed(run, tmp_path):
+    from superevolve.comparison_local import _codex_home
+    real = run.home / ".codex"
+    real.mkdir()
+    (real / "auth.json").write_text("{}")
+    assert _codex_home(run.home, {}, tmp_path) == {}
+    real.chmod(0o500)
+    try:
+        own = _codex_home(run.home, {}, tmp_path)["CODEX_HOME"]
+    finally:
+        real.chmod(0o700)
+    assert os.readlink(own + "/auth.json") == str(real / "auth.json")
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="the sandbox se gives an agent is macOS's")
+def test_opencode_works_in_the_sessions_own_directory_and_only_its_last_message_is_the_answer(run):
+    run.table(["one"])
+    run.program("opencode")
+    place, really = run.column(run("--run", "opencode", "-m", "a/b"))[0].split()
+    assert place == really and place.endswith("/1")
+
+
+def test_an_agent_without_a_sandbox_is_not_started_where_se_has_none_to_give(run, monkeypatch):
+    run.table(["one"])
+    run.program("opencode")
+    monkeypatch.setattr("superevolve.comparison_local.SEATBELT", "/usr/bin/false")
+    assert "no sandbox of its own" in run("--run", "opencode", "-m", "a/b")["message"]
+
+
+def test_the_app_of_workbuddy_brings_its_command_line_and_its_directory(run, tmp_path, monkeypatch):
+    from dataclasses import replace
+
+    from superevolve import comparison_local
+    script = tmp_path / "cli.mjs"
+    script.write_text("")
+    node = run.home / ".workbuddy/binaries/node/platforms/any/versions/22/bin"
+    node.mkdir(parents=True)
+    (node / "node").write_text(f"""#!{sys.executable}
+import json, os
+print(json.dumps({{"type": "system", "subtype": "init", "model": "auto"}}))
+print(json.dumps({{"type": "result", "subtype": "success", "result": os.environ["CODEBUDDY_CONFIG_DIR"]}}))
+""")
+    (node / "node").chmod(0o755)
+    monkeypatch.setitem(comparison_local.LAUNCHERS, "workbuddy", replace(comparison_local.LAUNCHERS["workbuddy"], programs=(str(script),)))
+    run.table(["one"])
+    done = run("--run", "workbuddy", CODEBUDDY_SESSION_ID="outer")
+    assert run.column(done) == [str(run.home / ".workbuddy")] and done["run"]["harness"] == "WorkBuddy"
+    (node / "node").write_text(f"""#!{sys.executable}
+print('{{"type": "result", "subtype": "error_during_execution", "is_error": true, "errors": ["Authentication required. Please use /login"]}}')
+""")
+    assert run("--run", "workbuddy")["message"].startswith("Sign in to WorkBuddy")
