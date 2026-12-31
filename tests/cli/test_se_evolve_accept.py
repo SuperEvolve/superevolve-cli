@@ -112,7 +112,7 @@ def test_training_only_project_uses_the_selected_agent_and_gateway_pool(tmp_path
     seed = tmp_path / "starter"
     seed.mkdir()
     (seed / "agent.py").write_text("import sys")
-    args = ["evolve", "start", "--benchmark", "bench", "--name", "agent", "--effort", "fast", "--driver", "custom",
+    args = ["evolve", "start", "--benchmark", "bench", "--name", "agent", "--effort", "fast", "--harness", "custom",
             "--entrypoint", "agent.py", "--agent-dir", "starter", "--model", "ark/b", "--allowed-models", "ark/a,ark/b",
             "--objectives", "accuracy,metrics.latency", "--json"]
     ran = se(args, home=tmp_path, api=requests)
@@ -556,7 +556,7 @@ def test_bridge_is_a_candidate_model_only_and_never_becomes_the_default(tmp_path
     created = SCENARIO | {"model": model, "allowed_models": [model], "agent": "opencode"}
     api.routes["POST /molt/v1/scenarios"] = httpx.Response(201, json={"scenario": created})
     ran = se(["evolve", "start", "--name", "support", "--benchmark", "bench", "--agent", "support@v3",
-              "--effort", "fast", "--model", model, "--json"], home=tmp_path, api=api)
+              "--effort", "fast", "--model-source", "own", "--model", "qwen:8b", "--json"], home=tmp_path, api=api)
     assert ran.code == 0, ran.err
     scenario, = api.bodies("POST", "/molt/v1/scenarios")
     run, = api.bodies("POST", "/molt/v1/evolve-runs")

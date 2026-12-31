@@ -14,7 +14,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from superevolve_sdk import ApiError, Client, download_dataset, models
+from superevolve_sdk import (
+    ApiConnectionError,
+    ApiError,
+    Client,
+    download_dataset,
+    models,
+)
 
 from .. import side_panel
 from ..comparison import BLANK, directory, identity, save, snapshot, versions
@@ -34,6 +40,7 @@ from ..output import Result
 from .datasets import _unpack
 from .files import read_file, trials_of
 
+TRIES = 3
 AT_ONCE = 8
 ROWS = 10  # As many rows as are asked for at once; the service takes twenty.
 FILES = 10  # As many files as a cell takes: a run may leave its whole working directory.
@@ -67,12 +74,17 @@ def over(run: models.EvalRun, trial: models.EvalTrial) -> bool:
 
 async def packages(client: Client, run: models.EvalRun, into: Path) -> dict[str, Path]:
     """The tasks as they were in the version evaluated. A benchmark of the platform's does not give its tasks out."""
-    try:
-        await download_dataset(client, run.benchmark, into / "dataset.tar.gz", version=run.version)
-    except ApiError as error:
-        if error.code in ("unauthorized", "forbidden_workspace"):
-            raise
-        return {}
+    for left in range(TRIES - 1, -1, -1):
+        try:
+            await download_dataset(client, run.benchmark, into / "dataset.tar.gz", version=run.version)
+            break
+        except ApiConnectionError:  # A large one may be cut off on its way.
+            if not left:
+                raise
+        except ApiError as error:
+            if error.code in ("unauthorized", "forbidden_workspace"):
+                raise
+            return {}
     _unpack(into / "dataset.tar.gz", into / "tasks", run.benchmark)
     return {path.parent.name: path.parent for path in (into / "tasks").glob("*/task.toml")}
 

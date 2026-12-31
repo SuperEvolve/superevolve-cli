@@ -1,19 +1,24 @@
 """se eval table RUN fills a table with the rows the evaluation service reads of a run: no more, and nothing of its own.
 How a task, its answer and a verdict are read is the service's, and tested there."""
 
+import asyncio
 import io
 import json
 import tarfile
 from pathlib import Path
+from types import SimpleNamespace
 
 import httpx
 import pytest
 from se_fake import FakeApi, error, eval_run, se, trial
+from test_se_evolve_accept import SCENARIO as OF_ONE
 
 from superevolve import panel
+from superevolve.commands import table_runs
 from superevolve.commands.table_runs import model_name, points
 from superevolve.comparison import read, with_artifacts
 from superevolve.comparison_ratings import rate
+from superevolve_sdk import ApiConnectionError
 
 
 def package(tasks):
@@ -270,3 +275,48 @@ def test_a_finished_run_becomes_a_column_beside_the_expected_answers(tmp_path, o
     assert [found[one]["before"] for one in ("invoice", "sum", "late")] == ["expected invoice", "expected sum", "expected late"]
     assert found["sum"]["after"] == "42" and found["sum"]["after_output"]["score"] == 100 and found["late"]["after"] == "—"
     assert (data["makes"][1]["prompt"], data["makes"][1]["model"]) == ("naming 10", "M 1")
+
+
+SCENARIO = "scen-0a1b2c3d4e"
+
+
+class Evolved(Platform):
+    """Two runs an evolution kept a version by, one it dropped, and one on the questions held out."""
+
+    def handle(self, request):
+        parts = request.url.path.strip("/").split("/")
+        if parts[:4] != ["molt", "v1", "scenarios", SCENARIO]:
+            return super().handle(request)
+        job = {"scenario_id": SCENARIO, "state": "succeeded", "split": "dev", "created_at": "2026-12-30T00:00:00Z", "task_ids": None}
+        at = {"scenario_id": SCENARIO, "model": "ark/a", "benchmark": "bench", "primary_score": 0.5}
+        what = {(): {**OF_ONE, "id": SCENARIO, "name": "Fraud"},
+                ("lineage",): {"head_snapshot_id": "s2", "active_snapshot_id": "s1", "candidates": [], "snapshots": [{**at, "id": f"s{n}", "commit_number": n, "candidate_id": f"c{n}"} for n in (1, 2)]},
+                ("eval-jobs",): {"eval_jobs": [{**job, "id": "j1", "candidate_id": "c1", "external_job_id": "evr_a"},
+                                               {**job, "id": "j2", "candidate_id": "c2", "external_job_id": "evr_b"},
+                                               {**job, "id": "j3", "candidate_id": "dropped", "external_job_id": "evr_x"},
+                                               {**job, "id": "j4", "candidate_id": "c2", "external_job_id": "evr_h", "split": "test"}]}}
+        return httpx.Response(200, json=what[tuple(parts[4:])])
+
+
+def test_each_version_an_evolution_kept_is_a_column(tmp_path, opened):
+    api = Evolved()
+    ran = se(["--json", "eval", "table", SCENARIO], home=tmp_path, api=api)
+    assert ran.code == 0, ran.err
+    page = json.loads(read(tmp_path / ".config" / "superevolve" / "comparisons", ran.json()["view_id"]))
+    assert [run["id"].partition("-")[0] for run in page["runs"]] == ["evr_a", "evr_b"] and len(opened) == 1
+    assert not [one for one in api.sent if "evr_h" in one.url.path or "evr_x" in one.url.path]
+    assert se(["eval", "table", SCENARIO, "--title", "x"], home=tmp_path, api=api).code == 2
+
+
+def test_a_package_cut_off_on_its_way_is_asked_for_again(tmp_path, monkeypatch):
+    asked = []
+
+    async def cut(client, name, out, version=None):
+        asked.append(name)
+        if len(asked) < 3:
+            raise ApiConnectionError("cut off")
+        out.write_bytes(package(TASKS))
+
+    monkeypatch.setattr(table_runs, "download_dataset", cut)
+    run = SimpleNamespace(benchmark="bench", version=1)
+    assert set(asyncio.run(table_runs.packages(None, run, tmp_path))) == {"invoice", "sum"} and len(asked) == 3

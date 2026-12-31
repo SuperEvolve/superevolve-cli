@@ -278,9 +278,13 @@ def test_the_name_of_a_test_is_not_words():
     assert worded(["Correctness"]) and worded(["平均手续费等于 0.120132"])
 
 
+def ran(run, **make):
+    return {"id": run, "make": {"prompt": "none", "model": "M", "harness": "H", **make}}
+
+
 def test_a_table_without_words_is_filled_and_read_back_by_row(tmp_path, monkeypatch):
     monkeypatch.setattr(panel, "comparison_link", lambda *_, **__: "http://127.0.0.1:1/")
-    (tmp_path / "t.json").write_text(json.dumps({"title": "Slides", "columns": ["Task", "A", "B"], "case_ids": ["one"], "runs": [{"id": "a"}, {"id": "b"}],
+    (tmp_path / "t.json").write_text(json.dumps({"title": "Slides", "columns": ["Task", "A", "B"], "case_ids": ["one"], "runs": [ran("a"), ran("b")],
                                                  "rows": [{"original": "Make slides", "before": "", "after": "Done"}]}))
     (tmp_path / "f.json").write_text(json.dumps({"rows": [{"case": "one", "criteria": ["Clear"], "before": {"files": [], "score": 50, "scores": marks(50), "note": "Not kept"}}]}))
     api = FakeApi()
@@ -299,7 +303,7 @@ def test_a_draft_is_corrected_and_what_was_rated_is_not(tmp_path, monkeypatch):
     api, root = FakeApi(), tmp_path / ".config" / "superevolve" / "comparisons"
 
     def put(cases, *more, words="Done", runs=("a", "b")):
-        (tmp_path / "t.json").write_text(json.dumps({"title": "Desk", "columns": ["Task", "A", "B"], "case_ids": cases, "runs": [{"id": one} for one in runs],
+        (tmp_path / "t.json").write_text(json.dumps({"title": "Desk", "columns": ["Task", "A", "B"], "case_ids": cases, "runs": [ran(one) for one in runs],
                                                      "rows": [{"original": case, "before": words, "after": words} for case in cases]}))
         return se(["--json", "eval", "table", "t.json", "--task", "desk", *more], home=tmp_path, api=api)
 
@@ -325,17 +329,24 @@ def test_an_evaluation_is_handed_over_once_its_questions_and_head_are_there(tmp_
         (tmp_path / "f.json").write_text(json.dumps(what))
         return se(["--json", "eval", "table", "f.json", "--task", "desk"], home=tmp_path, api=api).json()
 
-    (tmp_path / "t.json").write_text(json.dumps({"title": "Desk", "columns": ["Task", "A", "B"], "case_ids": ["one", "two"], "runs": [{"id": "a"}, {"id": "b"}],
+    (tmp_path / "t.json").write_text(json.dumps({"title": "Desk", "columns": ["Task", "A", "B"], "case_ids": ["one", "two"], "runs": [{"id": "a"}, ran("b", model="")],
                                                  "rows": [{"original": "Add the bill up", "before": "4", "after": "5"}, {"original": "two", "before": "7", "after": "7"}]}))
+    refused = se(["--json", "eval", "table", "t.json", "--task", "desk"], home=tmp_path, api=api)
+    assert refused.code == 2 and "a: prompt, model, harness; b: model" in refused.err and not versions(tmp_path / ".config/superevolve/comparisons")
+    given = json.loads((tmp_path / "t.json").read_text())
+    (tmp_path / "t.json").write_text(json.dumps({**given, "runs": [ran("a"), ran("b")]}))
     new = se(["--json", "eval", "table", "t.json", "--task", "desk"], home=tmp_path, api=api).json()
     assert new["ready"] is False and not {"url", "open"} & set(new) and not opened
-    assert {what: one["count"] for what, one in new["must_fix"].items()} == {"task": 1, "make": 2}
+    assert {what: one["count"] for what, one in new["must_fix"].items()} == {"task": 1}
     assert {what: one["count"] for what, one in new["optional"].items()} == {"standard": 2, "criteria": 2, "score": 4}
     made = [{"id": one, "name": one, "about": "x", "make": {"prompt": "none", "model": "M", "harness": "H"}} for one in ("a", "b")]
     (tmp_path / "two.md").write_text("Count the chairs")
     wrong = {"case": "one", "criteria": ["Right"], "before": {"score": 100, "scores": marks(0)}}
     half = put({"runs": [made[0], {**made[1], "make": {"model": "M"}}], "rows": [wrong, {"case": "two", "task": "two.md"}]})
     assert half["must_fix"] == {"make": {"count": 1, "first": ["b"]}, "check": {"count": 1, "first": ["one"]}} and not opened
+    bare = put({"runs": made, "rows": [{"case": "two", "after": {"files": [], "score": 80}}]})
+    assert bare["must_fix"]["answer"] == {"count": 1, "first": ["two.after"]} and not opened  # Points, and nothing they were given for.
+    put({"rows": [{"case": "two", "after": {"files": [], "score": 80, "reply": "Seven"}}]})
     done = put({"runs": made, "rows": [{"case": "one", "because": {"check": "The judge rounds up"}}]})
     assert done["ready"] is True and done["explained"] == 1 and {"url", "open"} & set(done) and len(opened) == 1
     assert done["optional"]["standard"] == {"count": 2, "first": ["one", "two"]}  # Told, and in nobody's way.

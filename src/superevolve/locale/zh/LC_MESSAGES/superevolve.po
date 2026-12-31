@@ -185,7 +185,8 @@ msgstr "* {note}"
 #: commands/accept_install.py commands/agent_connect.py commands/author.py
 #: commands/check.py commands/datasets.py commands/doctor.py commands/evolve.py
 #: commands/files.py commands/local_run.py commands/runs.py commands/skills.py
-#: commands/table_runs.py comparison_draft.py text.py trajectories.py
+#: commands/table_runs.py comparison_check.py comparison_draft.py text.py
+#: trajectories.py
 msgid ", "
 msgstr "、"
 
@@ -366,7 +367,7 @@ msgstr "--site 会自己取得地址和密钥：去掉 --key、--api、--service
 msgid "--site {value}: give the website's address alone, such as https://www.superevolve.ai"
 msgstr "--site {value}：只写网站地址，例如 https://www.superevolve.ai"
 
-#: commands/runs.py
+#: commands/evolve.py commands/runs.py
 msgid "--skill sets the agent up with that skill alone: it does not go with --agent or --harness custom"
 msgstr "--skill 只给智能体装这一个技能，不能和 --agent 或 --harness custom 一起用"
 
@@ -1007,7 +1008,7 @@ msgstr "开机登录后不会自动重连：密钥来自 {source}，不是 se lo
 msgid "It starts again when you sign in to this computer."
 msgstr "开机登录这台电脑后会自动重连。"
 
-#: commands/runs.py
+#: commands/evolve_table.py commands/runs.py
 #, python-brace-format
 msgid "Its table could not be filled: {reason}. To try again: se eval table {run}"
 msgstr "结果没能写进表：{reason}。重试：se eval table {run}"
@@ -1262,6 +1263,11 @@ msgstr "没有提交任务（--dry-run）"
 msgid "Nothing was handed in"
 msgstr "没有交回答案"
 
+#: comparison_check.py
+#, python-brace-format
+msgid "Nothing was saved. Each of the runs has to say what produced it, as \"make\": {{\"prompt\": component pack, \"model\": model, \"harness\": agent}}. Missing: {missing}"
+msgstr "没有保存。runs 里的每一项都要写明是由什么跑出来的：\"make\": {{\"prompt\": 组件包, \"model\": 模型, \"harness\": 智能体}}。缺少：{missing}"
+
 #: commands/table_push.py
 msgid "Nothing was uploaded: these tasks do not hold together"
 msgstr "没有上传：下面这些题的文件有问题"
@@ -1285,8 +1291,8 @@ msgid "Objectives"
 msgstr "指标"
 
 #: commands/table.py
-msgid "One table per task, whatever fills it. SOURCE is one or two evaluation runs, the id of a saved task, or a local JSON file: a table, or what to add to the one of --task. Two files or directories are two sets of answers to pair. Without a source, the latest table opens."
-msgstr "每个任务一张表，不论内容从哪里来。SOURCE 可以是一到两次评测记录、已保存的任务 ID，或本机的 JSON 文件（一张完整的表，或给 --task 那张表补的内容）。给两个文件或目录时，把两组回答逐题配对。不给来源时，打开最近的一张表。"
+msgid "One table per task, whatever fills it. SOURCE is one or two evaluation runs, an evolution scenario (each version it kept is a column), the id of a saved task, or a local JSON file: a table, or what to add to the one of --task. Two files or directories are two sets of answers to pair. Without a source, the latest table opens."
+msgstr "一个任务一张表，内容从哪来都一样。SOURCE 可以是一到两次评测、一个进化项目（留下的每个版本是一列）、已保存的任务编号，或本机 JSON 文件：整张表，或要补进 --task 那张表的内容。给两个文件或目录时，当作两组回答配对。不写来源就打开最近的一张。"
 
 #: commands/bridge.py
 msgid "Online in the workspace (-m)"
@@ -1431,8 +1437,8 @@ msgid "Question {id} covers more than one row, or shares one. Give every row its
 msgstr "题目 {id} 对应了多行，或和别的题共用一行。请一行一题，每题单独发送"
 
 #: commands/table.py
-msgid "RUN [RUN], TASK, FILE, - for stdin, or BEFORE AFTER"
-msgstr "RUN [RUN]、TASK、FILE、-（标准输入），或 BEFORE AFTER"
+msgid "RUN [RUN], SCENARIO, TASK, FILE, - for stdin, or BEFORE AFTER"
+msgstr "评测编号 [评测编号]、进化项目编号、任务编号、文件、- 表示标准输入，或 前一组 后一组"
 
 #: commands/table_cell.py
 msgid "Rating this answer bad has SuperEval write another one, charged to your account. Add --regenerate to go ahead."
@@ -1620,6 +1626,11 @@ msgstr "进化项目 {name}（{id}）现在在用 {snapshot}"
 #, python-brace-format
 msgid "Scenario {scenario} did not confirm judge {judge}. No evolution run was started."
 msgstr "项目 {scenario} 的回执未确认使用指定的判分模型 {judge}，未启动进化。"
+
+#: commands/evolve_table.py
+#, python-brace-format
+msgid "Scenario {scenario} has no scored version yet"
+msgstr "项目 {scenario} 还没有打过分的版本"
 
 #: commands/evolve.py
 msgid "Scope"
@@ -1896,6 +1907,10 @@ msgstr "原评测给出的分数"
 #: commands/table_cell.py
 msgid "The standard answer of this row is not rated bad. Use --rate bad --regenerate."
 msgstr "这一行的标准答案没有标坏。请用 --rate bad --regenerate。"
+
+#: commands/table.py
+msgid "The table of an evolution takes no other option"
+msgstr "打开进化项目的表格时不能带其他选项"
 
 #: commands/table.py
 msgid "The table of evaluation runs takes --task, --title and --labels only"
@@ -2230,6 +2245,14 @@ msgstr "驱动参数。deadline_sec 为单题时限（秒）。tools=true 让智
 #: commands/files.py
 msgid "a file's path, such as agent/trajectory.json"
 msgstr "文件路径，如 agent/trajectory.json"
+
+#: commands/evolve.py
+msgid "a model of your own answers through se bridge: name it with -m"
+msgstr "自己的模型通过 se bridge 作答，请用 -m 写明模型名"
+
+#: commands/evolve.py
+msgid "a model of your own is given by its name alone, with --model-source own"
+msgstr "自己的模型只写模型名，并加上 --model-source own"
 
 #: commands/plaza.py
 msgid "a note for this import"
@@ -2864,8 +2887,8 @@ msgid "git {command} failed: {error}"
 msgstr "git {command} 失败: {error}"
 
 #: commands/evolve.py
-msgid "give --benchmark and --name (or --scenario for an existing scenario)"
-msgstr "要写 --benchmark 和 --name（或已有项目的 --scenario）"
+msgid "give --benchmark (or --scenario for an existing scenario)"
+msgstr "请写 --benchmark（已有项目用 --scenario）"
 
 #: commands/dataset_git.py
 msgid "give a Git repository, e.g. https://github.com/owner/repo or owner/repo"
@@ -4272,11 +4295,6 @@ msgstr "目标目录（默认当前目录下的同名目录）"
 msgid "the draft list does not match the request"
 msgstr "草稿清单与请求不符"
 
-#: commands/evolve.py
-#, python-brace-format
-msgid "the driver of a new scenario; by default it is read from the agent itself (dsh when only a prompt is given). {drivers}"
-msgstr "新场景用的驱动；默认从智能体本身读取（只给提示词时为 dsh）。{drivers}"
-
 #: commands/author.py
 msgid "the driver of the agent these tasks will evaluate; give it with --target-model"
 msgstr "这些题要评测的智能体所用的驱动；与 --target-model 一起给"
@@ -4549,8 +4567,8 @@ msgid "the sandbox runtimes benchmarks and tasks can use"
 msgstr "评测集和任务能用的沙箱运行时"
 
 #: commands/evolve.py
-msgid "the scenario's name; when a scenario of this name on this benchmark exists, the run starts on it"
-msgstr "进化项目的名字；同名同评测集的项目已有就在它上面开始"
+msgid "the scenario's name, by default that of the skill or agent; when a scenario of this name on this benchmark exists, the run starts on it"
+msgstr "项目名，默认用技能或智能体的名字；这套评测集上已有同名项目时，直接在它上面继续"
 
 #: commands/datasets.py
 #, python-brace-format
@@ -4613,6 +4631,10 @@ msgstr "登录在浏览器里被拒绝；重新运行 se login 从头开始"
 #: commands/auth.py
 msgid "the site did not say where its services answer"
 msgstr "网站没有给出各项服务的地址"
+
+#: commands/evolve.py
+msgid "the skill to evolve, by its name on this computer or the directory of its SKILL.md"
+msgstr "要进化的技能，写这台电脑上的技能名，或 SKILL.md 所在目录"
 
 #: commands/runs.py
 msgid "the skill under test, by its name on this computer or the directory of its SKILL.md"
@@ -4877,8 +4899,8 @@ msgid "use model_credits for each task's model credits"
 msgstr "单题模型积分请使用 model_credits"
 
 #: commands/evolve.py
-msgid "use only one of --agent, --prompt-file and --agent-dir"
-msgstr "--agent、--prompt-file 和 --agent-dir 只能用一个"
+msgid "use only one of --skill, --agent, --prompt-file and --agent-dir"
+msgstr "--skill、--agent、--prompt-file 和 --agent-dir 只能用一个"
 
 #: commands/evolve.py
 msgid "validating changes"
@@ -4947,6 +4969,11 @@ msgstr "本次版本变更说明"
 msgid "what is wrong with an answer rated bad"
 msgstr "标坏的答案哪里不对"
 
+#: commands/evolve.py
+#, python-brace-format
+msgid "what the agent of a new scenario runs in; by default it is read from the agent itself (dsh when only a skill or a prompt is given). {drivers}"
+msgstr "新项目的智能体在哪个程序里运行；默认按智能体本身识别（只给技能或提示词时是 dsh）。{drivers}"
+
 #: commands/runs.py
 #, python-brace-format
 msgid "what the agent runs in. When left out: with --agent, what that agent is for (an uploaded directory is recognized by its files), otherwise dsh. {drivers}"
@@ -4972,6 +4999,10 @@ msgstr "se 是否在后台自动更新（默认开启）；只改这个设置，
 #: commands/author.py
 msgid "whole draft"
 msgstr "整套"
+
+#: commands/evolve.py
+msgid "whose model answers: platform (the default) is charged to your credits; own is the model of a running se bridge, with --harness opencode"
+msgstr "用谁的模型作答：platform（默认）扣你的积分；own 用正在运行的 se bridge 里的模型，配合 --harness opencode"
 
 #: commands/runs.py
 msgid "whose model it is: platform (the default) is charged to your credits; own is the account the harness is signed in with on this computer, and never falls back to the platform. workbuddy and dsh take platform only. With own and --agent, the model of a running se bridge answers"
@@ -5412,6 +5443,11 @@ msgstr "{name} 没有记录上游 Git 仓库：请先用 se agent import 导入"
 #, python-brace-format
 msgid "{name} sets a model address or credentials: remove them, and set the model up on this computer with se bridge"
 msgstr "请移除 {name} 中的模型地址或凭据，通过 se bridge 在本机配置"
+
+#: commands/evolve_table.py
+#, python-brace-format
+msgid "{name} version {number}"
+msgstr "{name} 第 {number} 版"
 
 #: commands/datasets.py
 #, python-brace-format

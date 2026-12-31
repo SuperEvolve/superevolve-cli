@@ -246,7 +246,7 @@ ASKED = ("name", "task", "type")
 STANDARD = "standard"  # The answer the benchmark itself comes with. It belongs to the question, not to a run.
 MAKE = ("prompt", "model", "harness")  # What produced a column: what was added to the agent, its model, the agent itself.
 BECAUSE = "because"  # Why what does not hold together is right as it is: said once for the table, or for one question.
-REQUIRED = ("task", "make", "check")  # Every table has the whole question and the same head, and nothing in it that contradicts itself.
+REQUIRED = ("task", "make", "answer", "check")  # The whole question, the same head, what was answered wherever there are points, and nothing that contradicts itself.
 OPTIONAL = (STANDARD, "criteria", "score", "scores")  # What not every benchmark comes with: left empty when the source has none.
 CRITERIA = "criteria"  # And what its judge checks: the items of a test script, or a rubric.
 

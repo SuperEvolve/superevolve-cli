@@ -27,6 +27,7 @@ from .comparison_outputs import (
 from .comparison_record import record
 from .comparison_tasks import task_info
 from .comparison_workflow import workflow
+from .errors import invalid_input
 from .i18n import _
 
 NAMED = 10  # As many as are named; the counts are of all of them.
@@ -122,6 +123,9 @@ def settle(root: Path, view: str) -> dict:
             one = cells.get(f"{number}.{side}", {})
             if one.get("score") is None and not one.get("scores") and not (one and not_run(one)):
                 found["score"].append(f"{case}.{side}")
+            # Points above none were given for something. What the platform ran it tells itself, and there is no more to be had.
+            if (one.get("score") or 0) > 0 and one.get("files") == [] and not one.get("reply") and not data["runs"][SIDES.index(side)]["id"].startswith("evr_"):
+                found["answer"].append(f"{case}.{side}")
     found["check"] = list(dict.fromkeys(one["case"] for one in odd))
     named = _runs(root, view)
     planned = {one["side"]: one["make"] for one in plan.get("results", []) if one.get("view") == view and "make" in one}  # The page shows these first.
@@ -136,6 +140,29 @@ def settle(root: Path, view: str) -> dict:
     return {"ready": not left, **({"must_fix": left} if left else {}), **({"optional": empty} if empty else {}), **({"explained": len(said)} if said else {})}
 
 
+def told_runs(root: Path, saved: list[dict], value: dict) -> list[dict]:
+    """What produced each column of a table about to be saved, taken out of it. One that does not say is refused before
+    anything is saved: its head could not name the component pack, the model and the agent."""
+    runs, told, lacking = value.get("runs"), [], []
+    if not isinstance(runs, list) or any(not isinstance(one, dict) or not isinstance(one.get("id"), str) for one in runs):
+        return []  # Said by what reads the table.
+    known = {one["id"]: view["id"] for view in saved for one in view.get("runs") or []}
+    columns = value.get("columns") if isinstance(value.get("columns"), list) else []
+    for at, run in enumerate(runs):
+        make, about = run.pop("make", None), run.pop("about", None)
+        made = make if isinstance(make, dict) else {}
+        before = _runs(root, known[run["id"]]).get(run["id"], {}).get("make", {}) if run["id"] in known else {}
+        if missing := [key for key in MAKE if not made.get(key) and not before.get(key)]:
+            lacking.append(f"{run['id']}: {', '.join(missing)}")
+        elif made:
+            full = {**before, **made}
+            name = columns[at + 1] if len(columns) > at + 1 and isinstance(columns[at + 1], str) and columns[at + 1].strip() else str(full["model"])
+            told.append({"id": run["id"], "name": name, "about": about or _(", ").join(str(full[key]) for key in ("harness", "model", "prompt")), "make": full})
+    if lacking:
+        raise invalid_input(_("Nothing was saved. Each of the runs has to say what produced it, as \"make\": {{\"prompt\": component pack, \"model\": model, \"harness\": agent}}. Missing: {missing}").format(missing="; ".join(lacking)))
+    return told
+
+
 def _planned(root: Path, view: str) -> dict:
     """The plan of the table's task, which may hold the questions in full and what produced a column."""
     from .comparison import versions
@@ -144,4 +171,4 @@ def _planned(root: Path, view: str) -> dict:
     return workflow(root, task, task_views(versions(root), task)) or {}
 
 
-__all__ = ["bound", "look", "settle", "to_check", "worded"]
+__all__ = ["bound", "look", "settle", "to_check", "told_runs", "worded"]

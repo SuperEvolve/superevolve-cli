@@ -26,6 +26,9 @@ adds, and never breaks a command line that worked.
   the platform's models only. `--harness custom --command "..."` takes any program that reads a question from
   standard input and prints the answer. A question's files are put in its session, and one that needs an
   environment of its own to be judged is refused before anything starts.
+- `se evolve start` takes the same four parts, `--skill` among them, and `--name` may be left out. Each version an
+  evolution keeps is a column of its table; `se eval table SCENARIO` opens it. Held-out questions stay out of it.
+- A cell with points and no answer is told under `must_fix` as `answer`, and the table is not handed over.
 - A finished run becomes a column of its table, headed by the skill, the model and the agent, and scored on the
   same criteria as the others; the table opens with it. `se eval score` scores every column.
   `SE_CODEX_PROGRAM` or `SE_CLAUDE_CODE_PROGRAM` names the program to start.
@@ -38,6 +41,9 @@ adds, and never breaks a command line that worked.
 
 ### Breaking
 
+- `se evolve start --driver` is now `--harness`, and `--model bridge/<model>` is `--model-source own --model <model>`.
+- A new table of a task is refused, and nothing is saved, unless each of its `runs` says what produced it:
+  `"make": {"prompt": ..., "model": ..., "harness": ...}`. Before, it was saved and only told as missing.
 - `se eval run --driver` is now `--harness`, and `-m bridge/<model>` is `--model-source own -m <model>` with
   `--agent`. A run that is waited for also fills its table.
 - A table of a task is sent to your workspace when you are signed in. Before, only one with a rated cell was.

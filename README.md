@@ -285,7 +285,7 @@ is reachable:
 se bridge start --model qwen:8b --base-url http://127.0.0.1:11434/v1
 se eval run my-benchmark@v1 --split train --model-source own --model qwen:8b --agent my-agent@v1
 se evolve start --name local-try --benchmark my-benchmark \
-  --agent my-agent@v1 --model bridge/qwen:8b --effort fast
+  --agent my-agent@v1 --model-source own --model qwen:8b --effort fast
 se bridge stop --model qwen:8b
 ```
 

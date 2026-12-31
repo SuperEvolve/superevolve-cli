@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import re
 import shlex
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -27,7 +28,7 @@ from . import positive
 from .accept import key_refused
 from .accept import register as register_acceptance
 from .delegate import post_once
-from .runs import DRIVERS, check_judge, driver_help, local_harness
+from .runs import DRIVERS, _stored, check_judge, driver_help, local_harness
 
 # The splits an evolution needs, and the one it must hold out (StartEvolutionRunRequest).
 EVOLVE_SPLITS = ("train", "dev", "test")
@@ -66,14 +67,17 @@ def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentP
     start.add_argument("--request-id", help=_("the id to reuse when retrying the same request, even from another device"))
     start.add_argument("--agent", help=_("an agent saved in the workspace: NAME (its latest version) or NAME@vN, e.g. support@v2 (se agent list)"))
     start.add_argument("--benchmark", help=_("the benchmark: one with train/dev/test, or one with train only"))
-    start.add_argument("--driver", choices=DRIVERS, help=_("the driver of a new scenario; by default it is read from the agent itself (dsh when only a prompt is given). {drivers}").format(drivers=driver_help()))
-    start.add_argument("--model", help=_("the starting model, or for an existing scenario, which of its allowed models this run starts from"))
+    start.add_argument("--harness", choices=DRIVERS, help=_("what the agent of a new scenario runs in; by default it is read from the agent itself (dsh when only a skill or a prompt is given). {drivers}").format(drivers=driver_help()))
+    start.add_argument("--model-source", choices=("platform", "own"), default="platform", help=_(
+        "whose model answers: platform (the default) is charged to your credits; own is the model of a running se bridge, with --harness opencode"))
+    start.add_argument("--skill", metavar="SKILL", help=_("the skill to evolve, by its name on this computer or the directory of its SKILL.md"))
+    start.add_argument("-m", "--model", help=_("the starting model, or for an existing scenario, which of its allowed models this run starts from"))
     start.add_argument("--judge-model", metavar="PROVIDER/MODEL", help=_("platform model from se models, fixed for the new scenario including acceptance"))
     start.add_argument("--runtime", help=_("the runtime; defaults to the benchmark's or the platform catalog's"))
     start.add_argument("--allowed-models", help=_("model ids to optimize across, comma-separated; must include the starting model"))
     start.add_argument("--agent-dir", help=_("start from the UTF-8 agent files and scripts in this directory"))
     start.add_argument("--entrypoint", help=_("the path of a custom ACP adapter, relative to the starting directory"))
-    start.add_argument("--name", help=_("the scenario's name; when a scenario of this name on this benchmark exists, the run starts on it"))
+    start.add_argument("--name", help=_("the scenario's name, by default that of the skill or agent; when a scenario of this name on this benchmark exists, the run starts on it"))
     start.add_argument("--prompt-file", help=_("the agent's starting prompt for a new scenario (prompts/main.md)"))
     start.add_argument("--objectives", help=_(
         "objectives in priority order, e.g. score,duration_sec. Use metrics.<key> only for custom metric.py output. "
@@ -150,6 +154,16 @@ def _seed_files(directory: Path) -> dict[str, str]:
     if not files:
         raise invalid_input(_("the starting directory has no agent files or scripts"))
     return files
+
+
+def _skill_files(context: Context, args: argparse.Namespace) -> dict[str, str]:
+    from ..comparison_skill import package
+    harness = args.harness or ("opencode" if args.model_source == "own" else "dsh")
+    if harness == "custom":
+        raise usage(_("--skill sets the agent up with that skill alone: it does not go with --agent or --harness custom"))
+    with tempfile.TemporaryDirectory(prefix="se-skill-") as scratch:
+        package(harness, args.skill, Path(scratch), cwd=context.cwd, home=context.home, environ=context.environ)
+        return _seed_files(Path(scratch))
 
 
 def _read_failed(error: OSError) -> None:
@@ -257,7 +271,8 @@ def _continue_command(args: argparse.Namespace, scenario_id: str) -> str:
     """The `se evolve start` that starts this evolution on the scenario that exists: --scenario in
     place of what created it, with the options a start on a scenario takes."""
     words = ["se", "evolve", "start", "--scenario", scenario_id, "--effort", args.effort]
-    for flag, value in (("--model", args.model), ("--max-proposals", args.max_proposals), ("--max-trials", args.max_trials),
+    own = bool(args.model and args.model.startswith("bridge/"))
+    for flag, value in (("--model-source", "own" if own else None), ("--model", args.model.removeprefix("bridge/") if own else args.model), ("--max-proposals", args.max_proposals), ("--max-trials", args.max_trials),
                         ("--objective", args.objective), ("--request-id", args.request_id), ("--workspace", args.workspace), ("--api", args.api)):
         if value is not None:
             words += [flag, str(value)]
@@ -270,24 +285,26 @@ async def _scenario(context: Context, client: Any, args: argparse.Namespace) -> 
     else one created now. Options only a creation takes, or other objectives, on one that exists
     are refused with the --scenario command that starts on it."""
     objectives = _parse_objectives(args.objectives)
-    creation_options = (args.judge_model, args.driver, args.runtime, args.entrypoint, args.allowed_models, args.agent_dir, args.prompt_file, args.agent)
-    if sum(value is not None for value in (args.agent, args.agent_dir, args.prompt_file)) > 1:
-        raise usage(_("use only one of --agent, --prompt-file and --agent-dir"))
+    creation_options = (args.judge_model, args.harness, args.skill, args.runtime, args.entrypoint, args.allowed_models, args.agent_dir, args.prompt_file, args.agent)
+    if sum(value is not None for value in (args.skill, args.agent, args.agent_dir, args.prompt_file)) > 1:
+        raise usage(_("use only one of --skill, --agent, --prompt-file and --agent-dir"))
     if args.agent is not None and local_harness(args.agent):
         raise usage(_("--agent {value} is a path: here --agent names an agent saved in the workspace; start from a directory with --agent-dir {value}").format(value=args.agent))
     if args.scenario is not None:
         if args.benchmark is not None or args.name is not None or any(v is not None for v in creation_options) or objectives is not None:
             raise usage(_("--scenario cannot be used with --benchmark, --name, --judge-model, --prompt-file or --objectives"))
         return await client.get("/v1/scenarios/{scenario_id}", engine="molt", path={"scenario_id": args.scenario}, model=models.Scenario), False
-    if args.benchmark is None or args.name is None:
-        raise usage(_("give --benchmark and --name (or --scenario for an existing scenario)"))
+    if args.benchmark is None:
+        raise usage(_("give --benchmark (or --scenario for an existing scenario)"))
+    _stored(context, argparse.Namespace(benchmark=args.benchmark))  # A table never saved as a benchmark says what to do first.
+    args.name = args.name or (Path(args.skill.rstrip("/")).name if args.skill else args.agent.partition("@")[0] if args.agent else args.benchmark)
     prompt = None
     if args.prompt_file is not None:
         path = context.path(args.prompt_file)
         if not path.is_file():
             raise invalid_input(_("{path} is not a file").format(path=args.prompt_file))
         prompt = path.read_text(encoding="utf-8")
-    files = _seed_files(context.path(args.agent_dir)) if args.agent_dir is not None else None
+    files = _skill_files(context, args) if args.skill else _seed_files(context.path(args.agent_dir)) if args.agent_dir is not None else None
     listed = await client.get("/v1/scenarios", engine="molt", model=models.ListScenariosResponse200)
     same = [scenario for scenario in listed.scenarios if scenario.name == args.name and scenario.benchmark == args.benchmark]
     if len(same) > 1:
@@ -318,9 +335,9 @@ async def _scenario(context: Context, client: Any, args: argparse.Namespace) -> 
         from .bridge import check_config
         for filename, contents in files.items():
             check_config(filename, contents.encode)
-    if bridged and (args.driver not in (None, "opencode") or args.allowed_models not in (None, args.model)):
+    if bridged and (args.harness not in (None, "opencode") or args.allowed_models not in (None, args.model)):
         raise usage(_("an evolution with your own model uses the OpenCode driver and that model only"))
-    agent = args.driver or ("opencode" if bridged else None if args.agent is not None or files is not None else "dsh")
+    agent = args.harness or ("opencode" if bridged else "dsh" if args.skill else None if args.agent is not None or files is not None else "dsh")
     if args.entrypoint is not None and agent not in (None, "custom"):
         raise usage(_("only the custom driver takes --entrypoint"))
     if agent == "custom" and args.entrypoint is None:
@@ -360,6 +377,11 @@ async def _scenario(context: Context, client: Any, args: argparse.Namespace) -> 
 
 async def start_command(context: Context, args: argparse.Namespace) -> Result:
     if args.model and args.model.startswith("bridge/"):
+        raise usage(_("a model of your own is given by its name alone, with --model-source own"))
+    if args.model_source == "own":
+        if not args.model:
+            raise usage(_("a model of your own answers through se bridge: name it with -m"))
+        args.model = "bridge/" + args.model
         context.out.progress(_("Keep the bridge connected. Answers from your own model use no platform credits; sandboxes, platform grading and the evolution analysis are billed by usage."))
     async with context.client() as client:
         scenario, created = await _scenario(context, client, args)
@@ -393,8 +415,17 @@ async def start_command(context: Context, args: argparse.Namespace) -> Result:
         lines.append(_("Your own model {model} answers the tasks and cannot be used for a formal acceptance; a platform model does the evolution analysis.").format(model=scenario.model))
     if args.wait:
         lines.extend(run_lines(run))
-    return Result(data={"scenario": scenario.to_dict(), "scenario_created": created, "evolve_run": run.to_dict()}, lines=lines, brief=run.id,
-                  exit_code=_ended_badly(run) if args.wait else 0)
+    result = Result(data={"scenario": scenario.to_dict(), "scenario_created": created, "evolve_run": run.to_dict()}, lines=lines, brief=run.id,
+                    exit_code=_ended_badly(run) if args.wait else 0)
+    if args.wait:
+        await _table(context, run, result)
+    return result
+
+
+async def _table(context: Context, run: models.EvolutionRun, result: Result) -> None:
+    from .evolve_table import show_versions
+    if run.status not in GOING_ON:
+        await show_versions(context, run.scenario_id, result)
 
 
 async def _read_run(client: Client, run_id: str) -> models.EvolutionRun:
@@ -430,8 +461,10 @@ async def status_command(context: Context, args: argparse.Namespace) -> Result:
         run = await _read_run(client, args.run_id)
         if args.watch:
             run = await _watch(context, client, run)
-    return Result(data={"evolve_run": run.to_dict()}, lines=[*run_lines(run), *text.judge_lines(run.judge_model), _("  Scenario {scenario}, started {when}").format(scenario=run.scenario_id, when=text.when(run.created_at))],
-                  brief=run.status, exit_code=_ended_badly(run) if args.watch else 0)
+    result = Result(data={"evolve_run": run.to_dict()}, lines=[*run_lines(run), *text.judge_lines(run.judge_model), _("  Scenario {scenario}, started {when}").format(scenario=run.scenario_id, when=text.when(run.created_at))],
+                    brief=run.status, exit_code=_ended_badly(run) if args.watch else 0)
+    await _table(context, run, result)
+    return result
 
 
 async def cancel_command(context: Context, args: argparse.Namespace) -> Result:

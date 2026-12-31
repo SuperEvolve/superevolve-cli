@@ -30,7 +30,7 @@ from ..comparison import (
 from ..comparison_answered import answered, is_answers, newest
 from ..comparison_answered import asked as asked_alone
 from ..comparison_answers import SOON, confirmed, sync
-from ..comparison_check import settle, to_check
+from ..comparison_check import settle, to_check, told_runs
 from ..comparison_outputs import attach_files
 from ..comparison_outputs import count as count_files
 from ..comparison_ratings import rated
@@ -56,14 +56,15 @@ from .table_cell import RATES, SIDES, edit
 from .table_runs import fill_table
 
 RUN = re.compile(r"evr_[0-9A-Za-z]+")
+SCENARIO = re.compile(r"scen-[0-9a-f]+")
 
 
 def register_table(actions: argparse._SubParsersAction, common: argparse.ArgumentParser) -> None:
     """What se eval has of the table: opening or filling it, and scoring its answers."""
     area = actions.add_parser("table", parents=[common], help=_("open the table of a task: what was asked, the standard answer, the actual answers, criteria and scores"), description=_(
-        "One table per task, whatever fills it. SOURCE is one or two evaluation runs, the id of a saved task, or a local JSON file: a table, or what to add to the one of --task. "
+        "One table per task, whatever fills it. SOURCE is one or two evaluation runs, an evolution scenario (each version it kept is a column), the id of a saved task, or a local JSON file: a table, or what to add to the one of --task. "
         "Two files or directories are two sets of answers to pair. Without a source, the latest table opens."))
-    area.add_argument("source", nargs="*", metavar="SOURCE", help=_("RUN [RUN], TASK, FILE, - for stdin, or BEFORE AFTER"))
+    area.add_argument("source", nargs="*", metavar="SOURCE", help=_("RUN [RUN], SCENARIO, TASK, FILE, - for stdin, or BEFORE AFTER"))
     area.add_argument("--task", help=_("the id to save the table under, or whose table to add to"))
     area.add_argument("--title", help=_("the title of a new table"))
     area.add_argument("--labels", nargs=2, metavar=("LEFT", "RIGHT"), help=_("names for the two answer columns"))
@@ -171,6 +172,11 @@ async def table(context: Context, args: argparse.Namespace) -> Result:
             raise invalid_input(_("The table of evaluation runs takes --task, --title and --labels only"))
         single_title(args.title, *(args.labels or []))
         return await fill_table(context, given, args.task, args.title, args.labels, signed_in(context))
+    if len(given) == 1 and not here[0] and SCENARIO.fullmatch(given[0]):
+        from .evolve_table import fill_versions
+        if args.task or args.title or args.labels or args.skill or args.change or args.scope or args.redraft:
+            raise invalid_input(_("The table of an evolution takes no other option"))
+        return await fill_versions(context, given[0], signed_in(context))
     if len(given) == 1 and not here[0]:
         if args.task or not TASK.fullmatch(given[0]):
             raise invalid_input(_("No such file, evaluation run or saved task: {source}").format(source=given[0]))
@@ -253,6 +259,7 @@ async def table(context: Context, args: argparse.Namespace) -> Result:
             if isinstance(value, dict) and not own:
                 columns = value.get("columns")
                 single_title(args.title, value.get("title"), *(columns if isinstance(columns, list) else []))
+            made = told_runs(root, saved, value) if args.task and (args.scope or "main") == "main" and isinstance(value, dict) and not own else []
             page, count = snapshot(value)
             detail = artifacts(value)
             skills = args.skill or value.get("skills")
@@ -268,6 +275,8 @@ async def table(context: Context, args: argparse.Namespace) -> Result:
             save(root, page, task=args.task, scope=scope)
             if args.task:
                 link_task(root, page, args.task, task_title, scope)
+            if made:
+                attach_files(root, identity(page), {"runs": made}, context.cwd)
             if beside:
                 attach_files(root, identity(page), beside, context.cwd if file == "-" else context.path(file).parent)
                 newest(root, args.task, task_views(versions(root), args.task), identity(page))
