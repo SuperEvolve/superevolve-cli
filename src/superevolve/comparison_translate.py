@@ -1,4 +1,4 @@
-"""A text of a table put into Chinese by SuperEval, and kept here so that it is paid for once."""
+"""A text of a table put into the language its reader chose by SuperEval, and kept here so that it is paid for once."""
 
 from __future__ import annotations
 
@@ -15,13 +15,15 @@ from .comparison_sync import headers
 
 ROUTE = "/v1/translations"
 SECONDS = 300
+CHINESE = "zh-Hans"
+LANGUAGES = (CHINESE, "zh-Hant", "en", "ja", "ko", "es", "fr", "de", "pt", "ru", "ar")
 _asking: dict[str, threading.Lock] = {}
 _guard = threading.Lock()
 
 
-def translate(root: Path, text: str, place: Mapping[str, str]) -> dict:
+def translate(root: Path, text: str, place: Mapping[str, str], to: str = CHINESE) -> dict:
     """{"text": ...}, or {"code": ...} when there is none."""
-    name = hashlib.sha256(text.encode()).hexdigest()
+    name = hashlib.sha256((text if to == CHINESE else f"{to}\n{text}").encode()).hexdigest()
     path = root / "translations" / (name + ".json")
     with _guard:
         lock = _asking.setdefault(name, threading.Lock())
@@ -35,7 +37,7 @@ def translate(root: Path, text: str, place: Mapping[str, str]) -> dict:
         if not place:
             return {"code": "unauthorized"}
         try:
-            answer = httpx.post(place["eval"] + ROUTE, json={"text": text}, headers=headers(place), timeout=SECONDS)
+            answer = httpx.post(place["eval"] + ROUTE, json={"text": text, **({} if to == CHINESE else {"to": to})}, headers=headers(place), timeout=SECONDS)
             said = answer.json()
         except (httpx.HTTPError, ValueError):
             return {"code": "unavailable"}

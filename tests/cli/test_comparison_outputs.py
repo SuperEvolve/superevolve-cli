@@ -170,6 +170,10 @@ def test_a_text_is_translated_once_and_a_failure_is_not_kept(tmp_path, monkeypat
     assert [comparison_translate.translate(tmp_path, "Find $x$", place) for _ in range(5)] == [
         {"code": "not_offered"}, {"code": "insufficient_credits"}, {"code": "unavailable"}, {"text": "求 $x$"}, {"text": "求 $x$"}]
     assert asked == [("https://eval.test/v1/translations", {"text": "Find $x$"})] * 4
+    # Each language is kept apart.
+    replies.append(httpx.Response(200, json={"text": "x を求めよ", "model": "m"}))
+    assert [comparison_translate.translate(tmp_path, "Find $x$", place, "ja") for _ in range(2)] == [{"text": "x を求めよ"}] * 2
+    assert asked[4:] == [("https://eval.test/v1/translations", {"text": "Find $x$", "to": "ja"})]
 
 
 def array(kind, shape, data, fortran=False):

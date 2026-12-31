@@ -285,9 +285,9 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             return self._answer(400)
         if self.path == TRANSLATE:
-            from .comparison_translate import translate
-            text = asked.get("text") if isinstance(asked, dict) else None
-            return self._json(translate(server.archive, text, server.place)) if isinstance(text, str) and text.strip() else self._answer(400)
+            from .comparison_translate import CHINESE, LANGUAGES, translate
+            text, to = (asked.get("text"), asked.get("to", CHINESE)) if isinstance(asked, dict) else (None, None)
+            return self._json(translate(server.archive, text, server.place, to)) if isinstance(text, str) and text.strip() and to in LANGUAGES else self._answer(400)
         if self.path in (RUBRICS, SCORES):
             return self._write(asked if isinstance(asked, dict) else {})
         if self.path == ANSWERS:
