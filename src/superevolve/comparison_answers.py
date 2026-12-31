@@ -90,7 +90,7 @@ class Answers:
     """Every answer to each question of one task, as its saved tables, its ratings and the written ones have them."""
 
     def __init__(self, root: Path, task: str) -> None:
-        from .comparison import read, versions
+        from .comparison import BLANK, read, versions
         from .comparison_tasks import task_views
         from .comparison_workflow import workflow
         self.root, self.task, self.keys = root, task, []
@@ -112,7 +112,7 @@ class Answers:
                     continue
                 self.originals.setdefault(key, row["original"])
                 for side in ("before", "after"):
-                    if row[side].strip() and not row.get(side + "_missing"):
+                    if row[side].strip() and named[side] != BLANK and not row.get(side + "_missing"):  # Yet to be answered is no answer.
                         one = self._add(key, content(row, side), row["original"], view["saved"] / 1_000_000, named[side])
                         one["cells"].append({"id": view["id"], "row": number, "side": side})
                         if view is source and side == "before":

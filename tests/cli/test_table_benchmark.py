@@ -14,6 +14,8 @@ from test_se_draft import write_task
 from superevolve.comparison import directory
 from superevolve.comparison_answers import Answers, mark
 from superevolve.comparison_benchmark import build, has_table
+from superevolve.comparison_rubrics import asked
+from superevolve.comparison_scores import answers
 from superevolve.draft import read_draft
 from superevolve.static_check import check_benchmark_static
 
@@ -59,8 +61,8 @@ def test_a_draft_is_rated_and_keeps_its_ratings_when_it_is_read_again(tmp_path, 
     (bench / "t2/solution/solve.sh").write_text(SAY % "He wept.")
     again = preview(tmp_path, bench)
     assert again["view_id"] != first["view_id"] and [one["rating"] for one in again["ratings"]] == ["good"]
-    answers = Answers(directory(tmp_path), "webnovel")
-    stands = [answers.found[key][answers.current(key)[0]] for key in answers.keys]
+    known = Answers(directory(tmp_path), "webnovel")
+    stands = [known.found[key][known.current(key)[0]] for key in known.keys]
     assert [one["rating"] for one in stands] == ["good", None, None] and stands[1]["answer"]["text"] == "He wept."
 
 
@@ -97,9 +99,9 @@ def test_a_task_graded_by_running_needs_no_answer(tmp_path, bench):
     made = build(directory(tmp_path), "webnovel", {}, tmp_path / "out")
     assert made.tasks == made.own_grading == made.sample == ["t1", "t2"] and [one["case"] for one in made.left_out] == ["t3"]
     assert not (tmp_path / "out/t1/solution/solve.sh").exists()
-    root, answers = directory(tmp_path), Answers(directory(tmp_path), "webnovel")
-    key = answers.keys[1]
-    assert mark(root, "webnovel", key, answers.current(key)[0], value="bad")
+    root, known = directory(tmp_path), Answers(directory(tmp_path), "webnovel")
+    key = known.keys[1]
+    assert mark(root, "webnovel", key, known.current(key)[0], value="bad")
     assert build(directory(tmp_path), "webnovel", {}, tmp_path / "again").tasks == ["t1"]
 
 
@@ -160,3 +162,12 @@ def test_what_a_file_says_is_there_to_write_criteria_from(tmp_path, bench):
     page = preview(tmp_path, bench)
     row = run(tmp_path, "benchmark", "review", "webnovel", "3")
     assert "a,b\n1,2" in json.dumps(row, ensure_ascii=False).replace("\\n", "\n") and page["files"]["with_files"] == 1
+
+
+def test_a_question_nobody_ran_yet_has_one_answer(tmp_path, bench):
+    preview(tmp_path, bench)
+    root = directory(tmp_path)
+    assert [len(one) for one in Answers(root, "webnovel").found.values()] == [1, 1, 1]  # The expected one, not the empty cell beside it.
+    assert next([one["text"] for one in each["answers"]] for each in asked(root, "webnovel").values()) == ["She did not cry."]
+    view = Answers(root, "webnovel").plan["source"]
+    assert answers(root, "webnovel", view, "after") == {}

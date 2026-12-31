@@ -30,6 +30,7 @@ def rubrics(place: Mapping[str, str], task: str, client: httpx.Client) -> dict[s
 
 def questions(plan: dict, rows: list[dict], rated: Mapping[str, str]) -> list[dict]:
     """What the service reads for each row: as it was asked, both answers and how the person rated them."""
+    from .comparison import BLANK
     asked = plan.get("originals") or [[t] for t in plan.get("tasks") or [r["original"] for r in rows]]
     items = []
     for number, (parts, row) in enumerate(zip(asked, rows, strict=True), 1):
@@ -38,7 +39,7 @@ def questions(plan: dict, rows: list[dict], rated: Mapping[str, str]) -> list[di
         answers = []
         for side in ("before", "after"):
             meta, rating = row.get(side + "_meta") or {}, rated.get(f"{number}.{side}")
-            if row[side].strip():
+            if row[side].strip() not in ("", BLANK):
                 answers.append({"text": row[side], **{k: meta[k] for k in ("description", "tags") if meta.get(k)}, **({"rating": rating} if rating else {})})
         items.append({"question": "\n\n".join(parts), "answers": answers,
                       **({"goal": plan["goal"]} if plan.get("goal") else {}), **({"preferences": wishes} if wishes else {})})

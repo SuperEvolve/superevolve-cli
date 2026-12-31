@@ -17,7 +17,7 @@ from .comparison_sync import headers
 
 def answers(root: Path, task: str, comparison: object, side: object) -> dict[str, dict] | None:
     """What SuperEval judges, by question and answer id; nothing when the task has no such table to read."""
-    from .comparison import read, versions
+    from .comparison import BLANK, read, versions
     from .comparison_tasks import task_views
     view = next((v for v in task_views(versions(root), task) if v["id"] == comparison), None) if side in ("before", "after") else None
     questions = asked(root, task) if view and view.get("case_keys") else None
@@ -30,7 +30,7 @@ def answers(root: Path, task: str, comparison: object, side: object) -> dict[str
     own = stands if stands and stands.plan and stands.plan["source"] == view["id"] else None
     found = {}
     for key, row, named in zip(view["case_keys"], json.loads(page)["rows"], replies(root, view["id"]), strict=True):
-        if key in questions and row[side].strip():
+        if key in questions and row[side].strip() and named[side] != BLANK:
             answer = content(row, str(side))
             at = identity(answer, named[side])
             if own and (current := own.current(key)[0]):
