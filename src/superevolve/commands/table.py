@@ -27,6 +27,8 @@ from ..comparison import (
     snapshot,
     versions,
 )
+from ..comparison_answered import answered, is_answers
+from ..comparison_answered import asked as asked_alone
 from ..comparison_answers import SOON, confirmed, sync
 from ..comparison_check import settle, to_check
 from ..comparison_outputs import attach_files
@@ -68,6 +70,7 @@ def register_table(actions: argparse._SubParsersAction, common: argparse.Argumen
     area.add_argument("--skill", action="append", help=_("link the table to a skill, or open that skill's history without a source"))
     area.add_argument("--change", help=_("what changed between the two sets of answers"))
     area.add_argument("--scope", choices=SCOPES, help=_("mark validation cases for the same table or keep grading audits in history"))
+    area.add_argument("--questions", action="store_true", help=_("only print the questions of a saved table, without any answer: for an agent that is to answer them"))
     area.add_argument("--redraft", action="store_true", help=_("correct or extend a table of the same runs: the earlier draft is set aside"))
     area.set_defaults(handler=table)
     score = actions.add_parser("score", parents=[common], help=_("have SuperEval score both answer columns of a task's table on its criteria; charged to your account"))
@@ -176,7 +179,12 @@ async def table(context: Context, args: argparse.Namespace) -> Result:
             value = json.loads(context.stdin.read() if file == "-" else context.path(file).read_text(encoding="utf-8-sig"))
         except (OSError, ValueError) as error:
             raise invalid_input(_("Cannot open or save local comparison: {error}").format(error=error)) from error
-        part = adds_to(value)
+        part = None if is_answers(value) else adds_to(value)
+    own = is_answers(value)
+    if own and (not args.task or args.skill or args.change or args.title or args.labels or args.scope):
+        raise invalid_input(_("Answers go into a saved table: say which with --task"))
+    if args.questions and (file or not args.task or args.skill or args.change or args.title or args.labels or args.scope or args.redraft):
+        raise invalid_input(_("--questions goes with the id of a saved table only"))
     if part:
         if not args.task:
             raise invalid_input(_("This file adds to a saved table: say which with --task"))
@@ -195,6 +203,10 @@ async def table(context: Context, args: argparse.Namespace) -> Result:
                 with httpx.Client(timeout=SOON) as client:
                     await asyncio.to_thread(sync, root, args.task, place, client)
     saved = task_views(versions(root), args.task) if args.task is not None else []
+    if args.questions:
+        found = asked_alone(root, args.task, saved)
+        return Result(data={"task_id": args.task, "questions": found, **({"workspace_reached": False} if reached is False else {})},
+                      lines=[f"{one['case']}\n{one['task']}\n" for one in found], brief=str(len(found)))
     if not after and (args.labels or args.title and not (file and args.task)):
         raise invalid_input(_("--title and --labels require two answer sets"))
     if file is None and args.skill:
@@ -206,8 +218,11 @@ async def table(context: Context, args: argparse.Namespace) -> Result:
         return result
     if file is None and args.change:
         raise invalid_input(_("A change needs a comparison and a skill"))
-    plan = None
+    plan, beside = None, None
     try:
+        if own:
+            page, count, beside = answered(root, args.task, saved, value)
+            value = json.loads(page)
         if file is None or part:
             if args.task and not saved:
                 raise invalid_input(_("No saved comparisons for this task"))
@@ -232,7 +247,7 @@ async def table(context: Context, args: argparse.Namespace) -> Result:
         else:
             if after:
                 value = pair_answers(context.path(file), context.path(after), args.title, args.labels)
-            if isinstance(value, dict):
+            if isinstance(value, dict) and not own:
                 columns = value.get("columns")
                 single_title(args.title, value.get("title"), *(columns if isinstance(columns, list) else []))
             page, count = snapshot(value)
@@ -250,6 +265,8 @@ async def table(context: Context, args: argparse.Namespace) -> Result:
             save(root, page, task=args.task, scope=scope)
             if args.task:
                 link_task(root, page, args.task, task_title, scope)
+            if beside:
+                attach_files(root, identity(page), beside, context.cwd if file == "-" else context.path(file).parent)
             if detail:
                 attach(root, page, detail)
             if info:
@@ -282,8 +299,13 @@ async def table(context: Context, args: argparse.Namespace) -> Result:
     if reached is False:
         result.data["workspace_reached"] = False
     if (file is not None and "task_id" in result.data and reached is not False and (place := signed_in(context))
-            and await asyncio.to_thread(bring_together, root, result.data["task_id"], place, most=AT_ONCE) is False):
+            and await asyncio.to_thread(bring_together, root, result.data["task_id"], place, most=None if own else AT_ONCE) is False):
         result.data["workspace_reached"] = False
     # Only a table of a task is kept in the workspace: the page of any other is not given the account.
-    side_panel.hand_over(context, result, page, place=signed_in(context) if "task_id" in result.data else None)
+    try:
+        side_panel.hand_over(context, result, page, place=signed_in(context) if "task_id" in result.data else None)
+    except CliError as error:
+        if not own or error.code != "panel_unavailable":
+            raise
+        result.data["page"] = "unavailable"  # An agent's sandbox may not serve a page. What it answered is kept all the same.
     return result

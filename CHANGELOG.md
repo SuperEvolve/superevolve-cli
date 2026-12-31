@@ -16,6 +16,8 @@ adds, and never breaks a command line that worked.
   computer they are on. Signed out, everything stays local, as before.
 - A rating is kept by the reply and sent alone, whatever the size of its table: the console and every computer
   see it, and of two ratings of one reply the later stands. The page takes what changed elsewhere when it opens.
+- `se eval table TASK --questions` gives an agent the questions of a table without any answer, and a file of
+  `run` and `answers` puts what it answered into the table as a column of its own, beside the expected answers.
 - A large table opens at once and is sent by the page's own process afterwards; a rating does not wait for it.
 
 ### Breaking

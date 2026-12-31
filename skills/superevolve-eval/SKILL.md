@@ -41,6 +41,13 @@ SuperEvolve 的闭环是：出题 → 评测 → 进化 → 验收。`train` 上
 
 **按技能查历史。** 两批原答用 `se eval table BEFORE AFTER --title TITLE --skill NAME --change CHANGE --json`，直接打开同题对比。两侧各是一个 JSON 文件或目录，每份含 `question`、`reply` 和 `complete`，按文件名和题面配对。已有三列文件也可带 `--skill NAME --change CHANGE`。只关联证据能确认的技能，可重复指定。改动说明写清对照条件与实际改变，提示词预览和实际调用分开。查已有历史用 `se eval table --skill NAME --json`，不重跑。
 
+**智能体自己答题，把答案写进表里。** 用户让你（或别的智能体）来答这张表的题时：
+  1. `se eval table 任务ID --questions --json` 只返回题号 `case` 和完整题面 `task`，不含期望答案、评分标准和得分。作答前不要用别的命令看这张表。
+  2. 每题单独作答，写成 `{"run":{"id":"这次运行的编号","model":"模型","harness":"智能体","prompt":"组件包，没装就写不装技能"},"answers":[{"case":"题号","reply":"回答","description":"一句说明，可省略","files":["产物路径，可省略"]}]}`。四样运行信息都要如实写，重答一遍用新编号。没答的题不写，表里显示待运行，不要编。
+  3. `se eval table answers.json --task 任务ID --json` 写成新的一列实际回答，左列期望答案沿用表里的。已登录时同时存到工作区，原来的列和评价都保留。
+     返回 `view_id` 就是写成功了；`"page": "unavailable"` 只表示沙箱里打不开本机页面。`workspace_reached: false` 表示没传到工作区，多半是沙箱没放行网络，放行后运行 `se eval table 任务ID --json` 补传。
+  4. 从外面启动 Codex 时，要放行网络和存档目录：`codex exec -m 模型 -s workspace-write -c sandbox_workspace_write.network_access=true --add-dir ~/.config/superevolve`，提示词里用 `$技能名` 点名要用的技能。
+
 **本地并排展示。** 已有两批回复，或用户要求直接看完整三列时，在用户本机用 `se eval table FILE --json`，按下节的 `open` 打开侧栏。也可用 `se eval table - --json` 从标准输入读取。无需登录、上传、创建题稿或重跑。不要把真实输出写成参考答案，也不另做 HTML。
 
 **一行就是一道题。** 每题单独发给智能体，单独作答，单独重跑，不把几道题拼成一条消息再拆成多行。每题用新的对话或独立的运行，互相看不到答案。需要和相近对象区分时，把相近对象已有的说明写进这道题，不写它的答案。以前成批跑出来的回答不能当作单题结果，改成单题后要重跑。

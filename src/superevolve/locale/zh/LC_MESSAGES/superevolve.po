@@ -302,6 +302,10 @@ msgstr "起始位置须为非负整数"
 msgid "--output requires --dry-run"
 msgstr "--output 仅用于 --dry-run"
 
+#: commands/table.py
+msgid "--questions goes with the id of a saved table only"
+msgstr "--questions 只能和已保存的任务 ID 一起用"
+
 #: commands/author.py
 msgid "--requirements is empty"
 msgstr "--requirements 不能为空"
@@ -401,6 +405,10 @@ msgstr "连接把这台电脑上的模型接入云端。se bridge list 向云端
 msgid "A change needs a comparison and a skill"
 msgstr "请为改动指定对比和技能"
 
+#: comparison_answered.py
+msgid "A description goes with a reply"
+msgstr "写了 description 就要写 reply"
+
 #: comparison.py comparison_tasks.py
 msgid "A different record is already attached to this comparison"
 msgstr "当前对比已有不同记录，请核对来源或另存为新版本"
@@ -408,6 +416,10 @@ msgstr "当前对比已有不同记录，请核对来源或另存为新版本"
 #: commands/table.py
 msgid "A file that adds to a saved table goes with --task only"
 msgstr "往已有的表里补内容时，只能搭配 --task"
+
+#: comparison_answered.py
+msgid "A question is answered twice"
+msgstr "同一道题写了两次回答"
 
 #: comparison_tasks.py
 msgid "A run ID already refers to different inputs, outputs or rules"
@@ -488,6 +500,14 @@ msgstr "全部通过，可以交给云端正式评测。"
 #: commands/evolve.py
 msgid "Anchor"
 msgstr "锚点"
+
+#: commands/table.py
+msgid "Answers go into a saved table: say which with --task"
+msgstr "回答要写进已保存的表，用 --task 指明是哪一张"
+
+#: comparison_answered.py
+msgid "Answers need a run with its id, prompt (what was added to the agent), model and harness (the agent)"
+msgstr "回答要带 run，写明 id、prompt（组件包）、model（模型）和 harness（智能体）"
 
 #: cli.py
 msgid "Arguments"
@@ -723,6 +743,11 @@ msgstr "驱动 {driver}，模型 {model}"
 msgid "Drivers"
 msgstr "驱动"
 
+#: comparison_answered.py
+#, python-brace-format
+msgid "Each answer needs the case of a question of this table, and a reply, files or both: {given}"
+msgstr "每条回答都要写这张表里的题号 case，并写 reply、files 或两者都写：{given}"
+
 #: comparison.py
 msgid "Each artifact needs a unique display name and Markdown content"
 msgstr "每份产物需要独立的短名称和 Markdown 正文"
@@ -782,6 +807,10 @@ msgstr "请提供一个 JSON 对象，rows 数组至少包含一行"
 #: comparison.py
 msgid "Expected a non-empty list of artifacts"
 msgstr "请提供非空的产物列表"
+
+#: comparison_answered.py
+msgid "Expected answers to be a non-empty list"
+msgstr "answers 要是非空数组"
 
 #: comparison.py
 msgid "Expected guidance to be non-empty text"
@@ -1070,7 +1099,8 @@ msgstr "没有题号为 {case} 的行"
 msgid "No runs yet"
 msgstr "还没有提交过任务"
 
-#: commands/table.py commands/table_cell.py comparison_outputs.py
+#: commands/table.py commands/table_cell.py comparison_answered.py
+#: comparison_outputs.py
 msgid "No saved comparisons for this task"
 msgstr "这个任务还没有保存的对比"
 
@@ -1774,6 +1804,10 @@ msgstr "这个作业还没有评论"
 #: commands/accept.py
 msgid "This scenario has no acceptances yet"
 msgstr "这个进化项目还没有验收"
+
+#: comparison_answered.py
+msgid "This table does not say which runs it shows, so a column cannot be added to it"
+msgstr "这张表没有记录各列来自哪次运行，不能添加新的一列"
 
 #: commands/table_cell.py
 msgid "This task has no table with a standard column. Save one with se eval table FILE --task ID."
@@ -3126,6 +3160,10 @@ msgstr "按领域/分类过滤"
 #: commands/trajectories.py
 msgid "only one of --choices and --words can read stdin"
 msgstr "--choices 和 --words 只能有一个从标准输入读"
+
+#: commands/table.py
+msgid "only print the questions of a saved table, without any answer: for an agent that is to answer them"
+msgstr "只输出这张表的题目，不含任何答案，供要作答的智能体读取"
 
 #: commands/author.py
 msgid "only pull tasks that passed all quality gates"
