@@ -33,6 +33,7 @@ from ..comparison_answered import asked as asked_alone
 from ..comparison_answers import SOON, confirmed, sync
 from ..comparison_check import settle, to_check
 from ..comparison_local import LAUNCHERS, answer
+from ..comparison_models import address_of
 from ..comparison_outputs import attach_files
 from ..comparison_outputs import count as count_files
 from ..comparison_ratings import rated
@@ -177,10 +178,15 @@ async def run_here(context: Context, args: argparse.Namespace) -> Result:
     saved = task_views(versions(root), task)
     # Nothing is spent on answers the table could not take.
     answered(root, task, saved, {"run": dict.fromkeys(("id", "prompt", "model", "harness"), "check"), "answers": [{"case": questions[0]["case"], "reply": "check"}]})
+    models = None
+    if LAUNCHERS[args.run].borrows:
+        context.client()  # Says how to sign in when there is no address or key.
+        settings = context.settings
+        models = (context.environ.get("SE_MODEL_URL") or address_of(settings.api or ""), settings.key or "")
     with tempfile.TemporaryDirectory(prefix="se-run-", ignore_cleanup_errors=True) as place:
         work = Path(place).resolve()
         value, failed = await answer(args.run, questions, work, home=context.home, cwd=context.cwd, environ=context.environ, skill=skills[0] if skills else None, model=args.model,
-                                     paired=described(root, task, saved), tell=context.out.progress)
+                                     paired=described(root, task, saved), tell=context.out.progress, models=models)
         (work / "answers.json").write_text(json.dumps(value, ensure_ascii=False), encoding="utf-8")
         result = await table(context, argparse.Namespace(**{**plain, "source": [str(work / "answers.json")]}))
     result.data.update(run=value["run"], answered=len(value["answers"]), **({"failed": failed} if failed else {}))

@@ -2840,6 +2840,11 @@ msgstr "共享技能名无效: {name}"
 
 #: comparison_local.py
 #, python-brace-format
+msgid "it did not read the skill {name}"
+msgstr "它没有读取技能 {name}，这题作废"
+
+#: comparison_local.py
+#, python-brace-format
 msgid "it ended with {code}"
 msgstr "异常结束，退出码 {code}"
 
@@ -4826,8 +4831,8 @@ msgstr "{agent} 已装了另一个同名技能 {name}，会读到那一个。请
 
 #: comparison_local.py
 #, python-brace-format
-msgid "{agent} has no sandbox of its own, and se can give it one on macOS only, outside the sandbox of another agent."
-msgstr "{agent} 自己没有沙箱，se 只能在 macOS 上、且不在别的智能体沙箱里时给它加一层。"
+msgid "{agent} has no sandbox of its own, and se can give it one on macOS only."
+msgstr "{agent} 自己没有沙箱，se 只能在 macOS 上给它加一层。"
 
 #: commands/tools.py text.py
 #, python-brace-format

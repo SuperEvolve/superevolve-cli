@@ -201,7 +201,8 @@ def test_an_agent_without_a_sandbox_is_not_started_where_se_has_none_to_give(run
     assert "no sandbox of its own" in run("--run", "opencode", "-m", "a/b")["message"]
 
 
-def test_the_app_of_workbuddy_brings_its_command_line_and_its_directory(run, tmp_path, monkeypatch):
+@pytest.mark.skipif(sys.platform != "darwin", reason="the sandbox se gives an agent is macOS's")
+def test_workbuddy_answers_with_a_model_of_the_platform_and_never_sees_the_key(run, tmp_path, monkeypatch):
     from dataclasses import replace
 
     from superevolve import comparison_local
@@ -210,16 +211,66 @@ def test_the_app_of_workbuddy_brings_its_command_line_and_its_directory(run, tmp
     node = run.home / ".workbuddy/binaries/node/platforms/any/versions/22/bin"
     node.mkdir(parents=True)
     (node / "node").write_text(f"""#!{sys.executable}
-import json, os
-print(json.dumps({{"type": "system", "subtype": "init", "model": "auto"}}))
-print(json.dumps({{"type": "result", "subtype": "success", "result": os.environ["CODEBUDDY_CONFIG_DIR"]}}))
+import json, os, pathlib, sys
+place = pathlib.Path(os.environ["CODEBUDDY_CONFIG_DIR"])
+offered = json.loads((place / "models.json").read_text())["models"][0]
+seen = json.dumps([offered, dict(os.environ)])
+read = "reads" in sys.stdin.read()
+print(json.dumps({{"type": "system", "subtype": "init", "model": "custom-local:" + offered["id"]}}))
+if read:
+    print(json.dumps({{"message": {{"content": [{{"type": "tool_use", "name": "Skill", "id": "1"}}]}}}}))
+    print(json.dumps({{"message": {{"content": [{{"type": "tool_result", "tool_use_id": "1", "content": "text"}}]}}}}))
+print(json.dumps({{"type": "result", "subtype": "success", "result": json.dumps({{"key": "ACCOUNT-KEY" in seen, "url": offered["url"]}})}}))
 """)
     (node / "node").chmod(0o755)
     monkeypatch.setitem(comparison_local.LAUNCHERS, "workbuddy", replace(comparison_local.LAUNCHERS["workbuddy"], programs=(str(script),)))
-    run.table(["one"])
-    done = run("--run", "workbuddy", CODEBUDDY_SESSION_ID="outer")
-    assert run.column(done) == [str(run.home / ".workbuddy")] and done["run"]["harness"] == "WorkBuddy"
-    (node / "node").write_text(f"""#!{sys.executable}
-print('{{"type": "result", "subtype": "error_during_execution", "is_error": true, "errors": ["Authentication required. Please use /login"]}}')
-""")
-    assert run("--run", "workbuddy")["message"].startswith("Sign in to WorkBuddy")
+    skill = tmp_path / "naming"
+    skill.mkdir()
+    (skill / "SKILL.md").write_text("---\nname: naming\ndescription: d\n---\n")
+    run.table(["reads", "skips"])
+    site = {"SE_API": "http://test-platform.invalid", "SE_KEY": "ACCOUNT-KEY"}
+    done = run("--run", "workbuddy", "-m", "ark/m", "--skill", str(skill), **site)
+    assert (done["run"]["harness"], done["run"]["model"], done["answered"]) == ("WorkBuddy", "ark/m", 1)
+    assert done["failed"] == [{"case": "1", "reason": "it did not read the skill naming"}]
+    told = json.loads(run.column(done)[0])
+    assert told["key"] is False and told["url"].startswith("http://127.0.0.1:")
+    assert "run se login" in run("--run", "workbuddy", "-m", "ark/m")["message"]
+
+
+def test_a_lent_model_is_the_named_one_for_the_runs_token_only():
+    import httpx
+
+    from superevolve.comparison_models import address_of, lent
+    assert address_of("https://test-platform.example.com/x") == "https://test-model.example.com"
+    seen = []
+
+    def platform(request):
+        seen.append((str(request.url), request.headers["authorization"], json.loads(request.content)))
+        return httpx.Response(402, json={"error": {"message": "no credits"}}) if len(seen) > 1 else httpx.Response(200, text="data: hi\n\n", headers={"content-type": "text/event-stream"})
+
+    with lent("https://test-model.example.com", "KEY", "ark/m", httpx.MockTransport(platform)) as (url, token), httpx.Client(trust_env=False) as client:
+        signed = {"authorization": f"Bearer {token}"}
+        assert client.post(url, json={"model": "dear", "messages": []}, headers=signed).text == "data: hi\n\n"
+        assert seen == [("https://test-model.example.com/v1/chat/completions", "Bearer KEY", {"model": "ark/m", "messages": []})]
+        assert client.post(url, json={}, headers=signed).status_code == 402
+        assert client.post(url, json={}).status_code == 401
+        assert client.post(url + "/other", json={}, headers=signed).status_code == 404
+        assert client.post(url, content=b"[]", headers=signed).status_code == 400
+        assert len(seen) == 2
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="only macOS starts no sandbox inside another")
+@pytest.mark.parametrize(("closed", "confined"), [(True, True), (False, False)])
+def test_the_sandbox_around_se_stands_in_for_the_agents_own_only_where_it_closes_the_home(run, monkeypatch, tmp_path, closed, confined):
+    import asyncio
+
+    from superevolve import comparison_local as local
+    monkeypatch.setattr(local, "SEATBELT", "/usr/bin/false")
+    run.home.chmod(0o500 if closed else 0o700)
+    try:
+        assert asyncio.run(local._confined(tmp_path, run.home, os.environ)) is confined
+    finally:
+        run.home.chmod(0o700)
+    for kind, off in (("codex", "danger-full-access"), ("claude-code", '{"sandbox": {"enabled": false}')):
+        command = " ".join(local.LAUNCHERS[kind].command("p", "m", tmp_path, False, confined))
+        assert (off in command) is confined

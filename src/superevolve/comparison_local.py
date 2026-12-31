@@ -21,6 +21,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from .comparison_models import lent
 from .errors import CliError, invalid_input
 from .i18n import _
 from .local_agents import AGENTS, Agent, _skills, frontmatter, read_skill
@@ -31,7 +32,7 @@ FILES = 50  # The most files taken from one answer.
 # What the session of the agent that called se leaves in the environment; a new session must not take itself for it.
 SESSION = ("CLAUDECODE", "CLAUDE_CODE_", "CLAUDE_PID", "CLAUDE_EFFORT", "CODEX_THREAD_ID", "CODEX_SANDBOX", "CODEBUDDY_", "WORKBUDDY_", "OPENCODE", "SE_")
 SAVED = ".config/superevolve/comparisons"  # Where the answers of every saved table are.
-KEPT = ("CLAUDE_CODE_USE_", "CLAUDE_CODE_OAUTH_TOKEN", "CODEBUDDY_API_KEY", "CODEBUDDY_AUTH_TOKEN", "CODEBUDDY_INTERNET_ENVIRONMENT", "OPENCODE_CONFIG")
+KEPT = ("CLAUDE_CODE_USE_", "CLAUDE_CODE_OAUTH_TOKEN", "OPENCODE_CONFIG")
 
 
 @dataclass
@@ -52,7 +53,8 @@ class Launcher:
     command: Callable[[str, str | None, Path, bool], list[str]]
     read: Callable[[str, Path], Said]
     tells_model: bool
-    writes: tuple[str, ...] = ()  # For an agent without a sandbox of its own, which gets one here: where it keeps its state, in the home directory.
+    writes: tuple[str, ...] | None = None  # For an agent without a sandbox of its own, which gets one here: where it keeps its state, in the home directory.
+    borrows: bool = False  # It answers with a model of the platform, not of its own account.
     settings: tuple[tuple[str, str], ...] = ()  # Variables that set it up for a session nobody watches.
 
 
@@ -65,33 +67,37 @@ def _lines(printed: str) -> list[dict]:
     return found
 
 
-def _claude_command(program: str, model: str | None, last: Path, old: bool) -> list[str]:
+def _claude_command(program: str, model: str | None, last: Path, old: bool, confined: bool) -> list[str]:
     # Commands run in Claude Code's own sandbox: nobody is there to approve them, and they may not read the saved answers.
-    settings = {"sandbox": {"enabled": True, "autoAllowBashIfSandboxed": True, "allowUnsandboxedCommands": False, "failIfUnavailable": True, "filesystem": {"denyRead": ["~/.config/superevolve"]}},
+    own = {"enabled": True, "autoAllowBashIfSandboxed": True, "allowUnsandboxedCommands": False, "failIfUnavailable": True, "filesystem": {"denyRead": ["~/.config/superevolve"]}}
+    settings = {"sandbox": {"enabled": False} if confined else own,
                 "permissions": {"deny": ["Read(~/.config/superevolve/**)"]}}
     return [program, "-p", "--output-format", "stream-json", "--verbose", "--no-session-persistence", "--permission-mode", "acceptEdits", "--settings", json.dumps(settings),
-            *(["--model", model] if model else [])]
+            *(["--allowedTools", "Bash"] if confined else []), *(["--model", model] if model else [])]
 
 
-def _workbuddy_command(program: str, model: str | None, last: Path, old: bool) -> list[str]:
-    """The app keeps its command line as a script, and a Node.js to run it with."""
-    return [*(["node"] if program.endswith(".mjs") else []), *_claude_command(program, model, last, old)]
+def _workbuddy_command(program: str, model: str | None, last: Path, old: bool, confined: bool) -> list[str]:
+    """The app keeps its command line as a script, and a Node.js to run it with. It takes the settings of a sandbox and
+    does not keep to them (5.13.2): se gives it one."""
+    return [*(["node"] if program.endswith(".mjs") else []), *_claude_command(program, model, last, old, True)]
 
 
 def _claude_read(printed: str, last: Path) -> Said:
     said = Said(error=_("it ended without an answer"))
     for one in _lines(printed):
         if one.get("type") == "system" and one.get("subtype") == "init":
-            said.model = str(one.get("model") or "")
+            said.model = str(one.get("model") or "").removeprefix("custom-local:")
         if one.get("type") == "result":
             text = str(one.get("result") or " ".join(str(told) for told in one.get("errors") or []))
             said.reply, said.error = ("", text or str(one.get("subtype"))) if one.get("is_error") or one.get("subtype") != "success" else (text, "")
     return said
 
 
-def _codex_command(program: str, model: str | None, last: Path, old: bool) -> list[str]:
+def _codex_command(program: str, model: str | None, last: Path, old: bool, confined: bool) -> list[str]:
     # A profile keeps commands from the saved answers. Codex passes over it where its config sets the older sandbox (developers.openai.com/codex/permissions).
     kept = ["-s", "workspace-write"] if old else ["-c", 'default_permissions="se-run"', "-c", 'permissions.se-run={extends=":workspace",filesystem={"~/.config/superevolve"="deny"}}']
+    if confined:
+        kept = ["-s", "danger-full-access"]  # Of what the sandbox around se lets through.
     return [program, "exec", "--json", "--ephemeral", "--skip-git-repo-check", *kept, "-o", str(last), *(["-m", model] if model else []), "-"]
 
 
@@ -140,7 +146,7 @@ def _codex_read(printed: str, last: Path) -> Said:
     return Said(error=error)
 
 
-def _opencode_command(program: str, model: str | None, last: Path, old: bool) -> list[str]:
+def _opencode_command(program: str, model: str | None, last: Path, old: bool, confined: bool) -> list[str]:
     return [program, "run", "--format", "json", *(["-m", model] if model else [])]
 
 
@@ -160,6 +166,22 @@ def _opencode_read(printed: str, last: Path) -> Said:
 WORKBUDDY = "/Applications/WorkBuddy.app/Contents/Resources/app.asar.unpacked/cli/dist/codebuddy-lite-wb.mjs"
 
 
+def _opened(printed: str) -> bool:
+    """Whether a session that was told in words to use its skill read it: OpenCode and WorkBuddy have a tool for that, and a model may pass over it."""
+    asked = set()
+    for one in _lines(printed):
+        part = one.get("part") or {}
+        if part.get("tool") == "skill" and (part.get("state") or {}).get("status") == "completed":
+            return True
+        content = (one.get("message") or {}).get("content")
+        for block in content if isinstance(content, list) else []:
+            if block.get("type") == "tool_use" and block.get("name") == "Skill":
+                asked.add(block.get("id"))
+            if block.get("type") == "tool_result" and block.get("tool_use_id") in asked and not block.get("is_error") and "Can not find skill" not in json.dumps(block):
+                return True
+    return False
+
+
 def _agent(kind: str) -> Agent:
     return next(one for one in AGENTS if one.kind == kind)
 
@@ -168,23 +190,43 @@ LAUNCHERS: dict[str, Launcher] = {
     "claude-code": Launcher(_agent("claude-code"), ("claude",), ".claude/skills", lambda name: f"/{name} ", _claude_command, _claude_read, True),
     "codex": Launcher(_agent("codex"), ("codex", "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"), ".agents/skills",
                       lambda name: f"${name} ", _codex_command, _codex_read, False),
-    # The command line inside the app (5.13.2), with the app's own directory: its sign-in, its settings and its skills.
-    "workbuddy": Launcher(replace(_agent("workbuddy"), user_dirs=(".workbuddy/skills",)), (WORKBUDDY,), ".workbuddy/skills", lambda name: f"/{name} ", _workbuddy_command, _claude_read, True,
-                          settings=(("WORKBUDDY_CONFIG_DIR", "~/.workbuddy"), ("CODEBUDDY_CONFIG_DIR", "~/.workbuddy"))),
+    # The command line inside the app (5.13.2). The app opens its sign-in to what it starts itself only, so this one answers
+    # with a model of the platform, in a directory of its own for its settings, and reads no skill but the one it is given.
+    "workbuddy": Launcher(replace(_agent("workbuddy"), user_dirs=()), (WORKBUDDY,), ".codebuddy/skills", lambda name: f"Use the {name} skill.\n\n", _workbuddy_command, _claude_read, False, (), borrows=True),
     # opencode.ai/docs/skills and /docs/permissions, 1.19.6. It is not among the agents `se agent connect` reports.
     "opencode": Launcher(Agent("opencode", "OpenCode", (), ("opencode",), (), (".config/opencode/skills", ".agents/skills", ".claude/skills"), (".opencode/skills", ".agents/skills", ".claude/skills")),
                          ("opencode",), ".agents/skills", lambda name: f"Use the {name} skill.\n\n", _opencode_command, _opencode_read, False,
                          (".local/share/opencode", ".local/state/opencode", ".cache/opencode", ".config/opencode"),
-                         (("OPENCODE_CONFIG_CONTENT", '{"permission":{"*":"allow","external_directory":"allow","question":"deny"}}'),)),
+                         settings=(("OPENCODE_CONFIG_CONTENT", '{"permission":{"*":"allow","external_directory":"allow","question":"deny"}}'),)),
 }
 SEATBELT = "/usr/bin/sandbox-exec"
 
 
+async def _confined(work: Path, home: Path, environ: Mapping[str, str]) -> bool:
+    """Whether se runs in the sandbox of another agent. macOS starts no sandbox inside another, and that one holds for
+    all that se starts: an agent's own is left off then. Only where it keeps the home directory from being written."""
+    if sys.platform != "darwin" or os.access(home, os.W_OK):
+        return False
+    code, _out, _err = await _run([SEATBELT, "-p", "(version 1)(allow default)", "/usr/bin/true"], work, environ, "", 20)
+    return code != 0
+
+
+def _opencode_home(home: Path, environ: Mapping[str, str], work: Path) -> dict[str, str]:
+    """Places for OpenCode's state where its own cannot be written, with its sign-in linked."""
+    places = {name: work / f".opencode-{name.lower()}" for name in ("DATA", "STATE", "CACHE")}
+    for place in places.values():
+        (place / "opencode").mkdir(parents=True)
+    signed = Path(environ.get("XDG_DATA_HOME") or home / ".local/share") / "opencode/auth.json"
+    if signed.is_file():
+        (places["DATA"] / "opencode/auth.json").symlink_to(signed)
+    return {f"XDG_{name}_HOME": str(place) for name, place in places.items()}
+
+
 async def _boxed(launcher: Launcher, name: str, work: Path, home: Path, environ: Mapping[str, str]) -> list[str]:
     """What to start an agent without a sandbox of its own with: it writes to its session and its state only, and cannot read the saved answers."""
-    if not launcher.writes:
+    if launcher.writes is None:
         return []
-    refused = CliError("agent_unsafe", _("{agent} has no sandbox of its own, and se can give it one on macOS only, outside the sandbox of another agent.").format(agent=name), 2)
+    refused = CliError("agent_unsafe", _("{agent} has no sandbox of its own, and se can give it one on macOS only.").format(agent=name), 2)
     if sys.platform != "darwin":
         raise refused
     places = [work, Path("/private/var/folders"), Path("/private/tmp"), Path("/dev"), *(home / one for one in launcher.writes)]
@@ -252,7 +294,7 @@ def _text(folder: Path) -> bytes:
 def skill_of(kind: str, given: str, cwd: Path, home: Path, environ: Mapping[str, str]) -> tuple[str, str, Path | None]:
     """A skill by its directory or its name: what to call it, what to show of it, and the directory to give a session,
     None when the agent reads it by itself already."""
-    agents = [LAUNCHERS[kind].reads, *(one for one in AGENTS if one.kind != kind)]
+    agents = [LAUNCHERS[kind].reads, *(one for one in AGENTS if one is not LAUNCHERS[kind].reads)]
     own = _skills(agents[0], home, None, environ)
     folder = (cwd / Path(given).expanduser()).resolve()
     if (folder / "SKILL.md").is_file():
@@ -303,8 +345,23 @@ def _pair(reply: str) -> dict[str, str]:
 
 
 async def answer(kind: str, questions: list[dict[str, str]], work: Path, *, home: Path, cwd: Path, environ: Mapping[str, str], skill: str | None, model: str | None,
-                 paired: bool, tell: Callable[[str], None], patience: float = PATIENCE) -> tuple[dict[str, Any], list[dict[str, str]]]:
-    """The answers as `se eval table` takes them, and why each question without one has none."""
+                 paired: bool, tell: Callable[[str], None], patience: float = PATIENCE, models: tuple[str, str] | None = None) -> tuple[dict[str, Any], list[dict[str, str]]]:
+    """The answers as `se eval table` takes them, and why each question without one has none. `models`: where the platform
+    takes model calls and the key for them, for an agent that borrows one."""
+    if model and models and LAUNCHERS[kind].borrows:
+        with lent(*models, model) as (url, token):
+            place = work / ".workbuddy-home"
+            place.mkdir()
+            offered = {"id": model, "name": model, "vendor": "SuperEvolve", "url": url, "apiKey": token, "maxInputTokens": 200_000, "maxOutputTokens": 32_000, "supportsToolCall": True}
+            (place / "models.json").write_text(json.dumps({"models": [offered], "availableModels": [model]}), encoding="utf-8")
+            without = ",".join(filter(None, [environ.get("NO_PROXY") or environ.get("no_proxy"), "127.0.0.1"]))
+            own = {"WORKBUDDY_CONFIG_DIR": str(place), "CODEBUDDY_CONFIG_DIR": str(place), "NO_PROXY": without, "no_proxy": without}
+            return await _answer(kind, questions, work, home=home, cwd=cwd, environ=environ, skill=skill, model=model, paired=paired, tell=tell, patience=patience, own=own)
+    return await _answer(kind, questions, work, home=home, cwd=cwd, environ=environ, skill=skill, model=model, paired=paired, tell=tell, patience=patience, own={})
+
+
+async def _answer(kind: str, questions: list[dict[str, str]], work: Path, *, home: Path, cwd: Path, environ: Mapping[str, str], skill: str | None, model: str | None,
+                  paired: bool, tell: Callable[[str], None], patience: float, own: dict[str, str]) -> tuple[dict[str, Any], list[dict[str, str]]]:
     launcher, clean = LAUNCHERS[kind], child_environment(environ)
     if not model and not launcher.tells_model:
         raise invalid_input(_("{agent} does not say which model it uses: give one with --model").format(agent=LAUNCHERS[kind].reads.label))
@@ -313,11 +370,14 @@ async def answer(kind: str, questions: list[dict[str, str]], work: Path, *, home
     old = _old_sandbox(home, environ)
     if kind == "codex":
         clean |= _codex_home(home, environ, work)
-    clean |= {key: value.replace("~", str(home), 1) if value.startswith("~") else value for key, value in launcher.settings}
+    clean |= dict(launcher.settings) | own
     if program.endswith(".mjs"):
         nodes = sorted(home.glob(".workbuddy/binaries/node/platforms/*/versions/*/bin"))
         clean["PATH"] = os.pathsep.join([*map(str, nodes[-1:]), clean.get("PATH", "")])
-    box = await _boxed(launcher, launcher.reads.label, work, home, clean)
+    confined = await _confined(work, home, clean)
+    if confined and kind == "opencode":
+        clean |= _opencode_home(home, environ, work)
+    box = [] if confined else await _boxed(launcher, launcher.reads.label, work, home, clean)
     turn, finished, nested = asyncio.Semaphore(AT_ONCE), 0, False
 
     async def one(number: int, question: dict[str, str]) -> Said:
@@ -328,12 +388,14 @@ async def answer(kind: str, questions: list[dict[str, str]], work: Path, *, home
             shutil.copytree(folder, where / launcher.skills / name)
         async with turn:
             try:
-                code, out, err = await _run([*box, *launcher.command(program, model, last, old)], where, clean, f"{launcher.call(name)}{question['task']}" if name else question["task"], patience)
+                code, out, err = await _run([*box, *launcher.command(program, model, last, old, confined)], where, clean, f"{launcher.call(name)}{question['task']}" if name else question["task"], patience)
                 said = launcher.read(out, last)
                 if code and not said.error:
                     said.error = _("it ended with {code}").format(code=code)
                 if said.error and not _lines(out) and err.strip():
                     said.error = err.strip().splitlines()[-1]
+                if name and not said.error and launcher.call("").startswith("Use the") and not _opened(out):
+                    said = Said(error=_("it did not read the skill {name}").format(name=name))
                 if "sandbox_apply: Operation not permitted" in out:  # Not what the skill or the model can do: no command ran.
                     nested = True
                     said = Said(error=_("its commands were not permitted to run: {agent} was started inside the sandbox of another agent").format(agent=launcher.reads.label))
