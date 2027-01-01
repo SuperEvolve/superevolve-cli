@@ -58,9 +58,9 @@ SuperEvolve 的闭环是：出题 → 评测 → 进化 → 验收。`train` 上
      - `--skill` 写技能名或 `SKILL.md` 所在目录，省略就是不装技能。需要时 `se` 会自动上传。
      - `custom` 接用户自己的智能体：`--command "启动命令"`，题目从标准输入传入，答案打印到标准输出，`{model}` 会换成模型名。选平台模型时，地址和口令在 `OPENAI_BASE_URL`、`OPENAI_API_KEY` 和对应的 `ANTHROPIC_*` 变量里。要在主目录存状态时用 `--state-dir 目录` 放行。
      在哪里跑由 `se` 决定，不用向用户解释。先加 `--dry-run`，把题数、组合和花谁的钱告诉用户，同意后再跑。提示不要关机时照实转告。先用 `--tasks 题号` 试一题。
-  3. 跑完自动成为这张表的一列，有评分标准就按同一套标准评好分，不用另外导入。`failed` 和 `table_error` 如实转告，不替它补答。返回 `needs_environment` 表示这些题要在专门环境里判分，改用平台模型，或请用户选别的题。
+  3. 跑完自动成为这张表的一列，有评分标准就按同一套标准评好分，不用另外导入。`failed` 和 `table_error` 如实转告，不替它补答。返回 `needs_environment` 表示这些题要在专门的环境里才能做，改用平台模型，或请用户选别的题。返回 `scores_reason: no_criteria` 表示答案已在表里、还没有评分标准（题目自带的判分脚本只在平台环境里运行）：接着运行 `se benchmark criteria 任务ID` 和 `se eval score 任务ID`。
      返回 `not_saved_yet` 时先运行 `se benchmark push 任务ID --version 0.1.0`。
-     **在云端对话里用用户电脑上的 Codex 或 Claude Code**（`--model-source own`）：同一条命令，`se` 会请用户已连接的电脑来跑，用他自己的账号额度，答完写回这张表。第一次要用户在对话里点「允许」，命令会等着，先告诉用户去点。返回 `permission_needed` 表示还没点，点了再运行同一条命令；`permission_refused` 是用户不允许，不要再请求；`computer_offline` 请用户先连接或打开那台电脑；`skill_not_there` 用 `se agent skills --json` 核对技能名；`local_agent_outdated` 请用户在那台电脑上运行 `se update`；`computer_run_failed` 照原因转告。返回 `own_computer` 表示这种智能体还不能从云端请求，请用户在自己电脑上运行同一条命令。
+     **在云端对话里用用户电脑上的 Codex 或 Claude Code**（`--model-source own`）：同一条命令，`se` 会请用户已连接的电脑来跑，用他自己的账号额度，答完写回这张表。第一次要用户在对话里点「允许」，命令会等着，先告诉用户去点。返回 `permission_needed` 表示还没点，点了再运行同一条命令；`permission_refused` 是用户不允许，不要再请求；`computer_offline` 请用户先连接或打开那台电脑；`skill_not_there` 用 `se agent skills --json` 核对技能名；`skill_name_taken` 表示新版技能和电脑上装的同名，在新版 `SKILL.md` 里换个名字再跑；`local_agent_outdated` 请用户在那台电脑上运行 `se update`；`computer_run_failed` 照原因转告。改过的新版技能写在对话目录里，`--skill` 写它的目录，会随请求送到那台电脑，只给这次评测用。命令在前台等到结束，一次等不完就再运行同一条，会接着等同一次；没有等到结果不说已经跑完。返回 `own_computer` 表示这种智能体还不能从云端请求，请用户在自己电脑上运行同一条命令。
      返回里的 `url` 是 superevolve.ai 侧边栏里的这张表，发给用户。
      在沙箱里提示命令没有运行时，请用户放行到沙箱外。用户平时经自己的脚本启动智能体时，用 `SE_CODEX_PROGRAM` 或 `SE_CLAUDE_CODE_PROGRAM` 指定。技能依赖桌面版独有的连接器、记忆或电脑操作时，先说明测不到这些。
 

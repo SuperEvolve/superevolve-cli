@@ -27,6 +27,16 @@ def test_what_is_asked_becomes_one_command_of_se_and_nothing_else(wrong):
         command({**ASKED, **wrong})
 
 
+def test_a_skill_that_comes_with_the_request_is_given_from_a_folder_of_its_own(tmp_path):
+    files = {"SKILL.md": "# v2", "names/list.md": "x"}
+    script = "import pathlib, sys; at = pathlib.Path(sys.argv[sys.argv.index('--skill') + 1]); sys.exit(f'{at.name} {(at / \"names/list.md\").read_text()}')"
+    assert computer(Service({**ASKED, "skill": "good-2", "skill_files": files}), tmp_path, script)[-1] == {"state": "failed", "note": "good-2 x"}
+    for wrong in ("../x", "/etc/x", ".hidden/x", "a//b", "C:/x", "a\\b"):
+        with pytest.raises(ValueError):
+            asked_runs.unpacked({**ASKED, "skill_files": {**files, wrong: "x"}}, tmp_path / "place")
+    assert not (tmp_path / "x").exists()
+
+
 def test_a_run_is_of_the_account_the_computer_is_connected_with(tmp_path):
     config = {"home": str(tmp_path), "workspace_id": "ws_1"}
     (tmp_path / ".config/superevolve").mkdir(parents=True)
@@ -120,6 +130,21 @@ def test_the_persons_computer_is_asked_and_the_table_comes_back(ask):
     assert (done["task_id"], done["computer"], done["run_id"]) == ("work", "laptop", "lrun_1")
     # The same command again waits for the run it asked for before.
     assert ask(open_runs=[{"id": "lrun_1", "machine_id": MACHINE, "state": "running", "table": "work", "harness": "codex"}], states=["done"])[1] == []
+
+
+def test_a_skill_written_in_the_conversation_goes_with_the_request(ask, tmp_path):
+    folder = tmp_path / "v2"
+    (folder / ".git").mkdir(parents=True)
+    (folder / ".git/config").write_text("no")
+    (folder / "SKILL.md").write_text("---\nname: good-2\ndescription: d\n---\nnew")
+    posted = ask("--skill", "./v2")[1][0]
+    assert (posted["skill"], list(posted["skill_files"]), len(posted["skill_digest"])) == ("good-2", ["SKILL.md"], 64)
+    kept = {key: posted[key] for key in ("table", "harness", "skill", "skill_digest")}
+    assert ask("--skill", "./v2", open_runs=[{"id": "lrun_1", "machine_id": MACHINE, "state": "running", **kept}], states=["done"])[1] == []
+    (folder / "SKILL.md").write_text("---\nname: good\ndescription: d\n---\nnew")
+    assert ask("--skill", "./v2")[0]["code"] == "skill_name_taken"  # The agent would read the one it has.
+    (folder / "logo.bin").write_bytes(b"\xff\xfe")
+    assert ask("--skill", "./v2")[0]["code"] == "invalid_input"
 
 
 def test_what_keeps_it_from_running_is_said(ask):

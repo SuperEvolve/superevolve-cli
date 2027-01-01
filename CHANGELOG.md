@@ -5,6 +5,22 @@ rename or remove commands, flags, error codes, exit codes and `--json` fields; e
 listed under **Breaking** with its old and new form. A patch release (0.3.0 → 0.3.1) only fixes and
 adds, and never breaks a command line that worked.
 
+## 0.6.2
+
+### Added
+
+- In a conversation on superevolve.ai, `--skill DIRECTORY` with `--model-source own` sends that skill along: the
+  person's computer gives it to that evaluation alone and installs nothing. New error code: `skill_name_taken`.
+
+### Fixed
+
+- `se eval run TABLE` on your own computer answers questions that are judged by a script of their own
+  (`tests/test.sh`) instead of refusing all of them with `needs_environment`. Their answers are in the table and
+  `scores_reason` is `no_criteria` until the table has criteria. Questions that need their own image are still refused.
+- `se eval score` of a table without criteria names the command that writes them.
+- A benchmark evaluated a split at a time fills one column of its table: `se eval table RUN` used to replace the
+  answers of the split before it, and those questions showed as not run.
+
 ## 0.6.1
 
 ### Added

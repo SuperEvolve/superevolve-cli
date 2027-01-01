@@ -277,6 +277,35 @@ def test_a_finished_run_becomes_a_column_beside_the_expected_answers(tmp_path, o
     assert (data["makes"][1]["prompt"], data["makes"][1]["model"]) == ("naming 10", "M 1")
 
 
+def test_a_benchmark_run_a_split_at_a_time_is_one_column(tmp_path, opened):
+    from test_se_draft import write_task
+
+    from superevolve.comparison import directory, versions
+    from superevolve.comparison_tasks import task_views
+    from superevolve.comparison_workflow import save_workflow, workflow
+    for name in ("invoice", "sum"):
+        write_task(tmp_path / "bench", name, "#!/usr/bin/env bash\ncat > /app/se-response.json <<'END'\n{\"response\": \"x\", \"tools\": []}\nEND\n")
+    assert se(["benchmark", "preview", str(tmp_path / "bench"), "--json"], home=tmp_path, api=None).code == 0
+    root, api = directory(tmp_path), Platform()
+    views = task_views(versions(root), "bench")
+    plan = workflow(root, "bench", views)
+    save_workflow(root, "bench", {**{key: value for key, value in plan.items() if key not in ("revision", "revisions")}, "benchmark": "bench@0.1.0"}, views)
+    api.runs["evr_b"] |= {"model": "m-1"}
+    api.trials = {"evr_a": [trial("invoice", 0)], "evr_b": [trial("sum", 1)]}
+    api.rows["sum"]["runs"]["evr_b"] = side("evr_b", "tr_sum", "42")
+
+    def after(run):
+        ran = se(["--json", "eval", "table", run], home=tmp_path, api=api)
+        assert ran.code == 0, ran.err
+        data = json.loads(with_artifacts(root, read(root, ran.json()["view_id"])))
+        return ran.json()["view_id"], [dict(zip(data["case_ids"], data["rows"], strict=True))[case]["after"] for case in ("invoice", "sum")]
+    assert after("evr_a")[1] == ["Report written", "—"]
+    both = after("evr_b")
+    assert both[1] == ["Report written", "42"] and after("evr_a") == both  # In whichever order, and as often as asked.
+    api.runs["evr_c"], api.trials["evr_c"], api.rows["sum"]["runs"]["evr_c"] = {**api.runs["evr_b"], "eval_run_id": "evr_c", "model": "m-2"}, [trial("sum", 1)], side("evr_c", "tr_sum", "43")
+    assert after("evr_c")[1] == ["—", "43"]  # Another model is another column.
+
+
 SCENARIO = "scen-0a1b2c3d4e"
 
 

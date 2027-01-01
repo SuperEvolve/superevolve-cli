@@ -18,7 +18,7 @@ from ..errors import REFUSED, CliError
 from ..i18n import _
 from ..output import Result
 from .evolve import HELD_OUT
-from .table_runs import Seen, _shown, _table_of, add_column, fill, readable
+from .table_runs import Seen, _shown, _table_of, add_column, fill, readable, runs_in
 
 
 async def kept(client: Client, scenario: str) -> tuple[str, list[tuple[int, list[str]]]]:
@@ -58,7 +58,7 @@ async def fill_versions(context: Context, scenario: str, place: dict[str, str]) 
             if task is not None:
                 if place:
                     await asyncio.to_thread(bring_together, root, task, place, most=AT_ONCE)
-                there = {run["id"] for view in task_views(versions(root), task) for run in view.get("runs") or []}
+                there = {one for view in task_views(versions(root), task) for run in view.get("runs") or [] for one in runs_in(run["id"])}
                 # The newest is read again when all are there, so that the table opens with it.
                 for one in [one for one in ids if one not in there] or ids[-1:]:
                     added = await add_column(context, client, root, task, runs[one], Path(scratch)) or added

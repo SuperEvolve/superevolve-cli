@@ -19,7 +19,7 @@ from ..comparison_answered import answered, described
 from ..comparison_draft import source_of
 from ..comparison_local import AT_ONCE, CUSTOM, LAUNCHERS, PATIENCE, answer, custom
 from ..comparison_models import address_of
-from ..comparison_rubrics import asked, generate, rubrics
+from ..comparison_rubrics import generate, rubrics
 from ..comparison_scores import answers
 from ..comparison_tasks import TASK, task_views
 from ..comparison_workflow import workflow
@@ -82,7 +82,6 @@ class Packages:
     """What the questions come with besides their words."""
     materials: dict[str, Path] = field(default_factory=dict)
     standing: dict[str, str] = field(default_factory=dict)  # The folder a question names, which the session's own stands for.
-    scripted: list[str] = field(default_factory=list)  # Judged by running a script of their own.
     built: list[str] = field(default_factory=list)  # They need an image of their own.
 
 
@@ -105,8 +104,6 @@ async def _packages(context: Context, root: Path, task: str, plan: dict, scratch
         if (place / "environment").is_dir():
             found.materials[place.name] = place / "environment"
         found.standing[place.name] = str(settings.get("workdir") or "/app")
-        if (place / "tests" / "test.sh").is_file() and not (place / "tests" / "criteria.json").is_file():
-            found.scripted.append(place.name)
         if (place / "environment" / "Dockerfile").exists() or "docker_image" in settings:
             found.built.append(place.name)
     return found
@@ -125,11 +122,16 @@ def _with_criteria(context: Context, root: Path, task: str) -> dict[str, dict] |
     return {key: one for key, one in written.items() if one["state"] == "done"}
 
 
+def _not_scored(task: str) -> str:
+    return _("Not scored: the questions have no criteria yet. Run se benchmark criteria {task}, then se eval score {task}").format(task=task)
+
+
 async def _scored(context: Context, root: Path, task: str, view: str, criteria: dict[str, dict] | None, result: Result) -> None:
     """The new column on the same criteria as every other. Its answers are kept whether that works or not."""
     judged = {path: body for path, body in (answers(root, task, view, "after") or {}).items() if path.split("/")[0] in (criteria or {})}
     if not judged:
-        result.lines.append(_("Not scored: the questions have no criteria yet. Run se benchmark criteria {task}, then se eval score {task}").format(task=task))
+        result.data["scores_reason"] = "no_criteria"
+        result.lines.append(_not_scored(task))
         return
     context.out.progress(ngettext("Scoring {count} answer", "Scoring {count} answers", len(judged)).format(count=len(judged)))
     count, reason, _code = await generate(signed_in(context), task, judged)
@@ -155,6 +157,9 @@ async def _asked(context: Context, args: argparse.Namespace, task: str, chosen: 
     run = await ask_computer(context, args, task, None if everything else chosen)
     result = await table(context, argparse.Namespace(source=[], task=task, title=None, labels=None, skill=None, change=None, scope=None, questions=False, redraft=False))
     result.data.update(computer=run["computer"], run_id=run["id"], **({"note": run["note"]} if run.get("note") else {}))
+    if await asyncio.to_thread(_with_criteria, context, directory(context.home), task) == {}:
+        result.data["scores_reason"] = "no_criteria"
+        result.lines.append(_not_scored(task))
     return result
 
 
@@ -178,7 +183,6 @@ async def run_local(context: Context, args: argparse.Namespace) -> Result:
     if wanted and plan.get("benchmark") != args.benchmark:
         raise invalid_input(_("The table {task} is of {benchmark}, not of {wanted}: leave out the version").format(task=task, benchmark=plan.get("benchmark") or task, wanted=args.benchmark))
     from .runs import select
-    keys = dict(zip([one["case"] for one in questions], asked(root, task) or [], strict=False))
     chosen = select([one["case"] for one in questions], args.tasks, args.limit, _("table {task}").format(task=task))
     if asks:
         return await _asked(context, args, task, chosen, everything=len(chosen) == len(questions))
@@ -191,9 +195,10 @@ async def run_local(context: Context, args: argparse.Namespace) -> Result:
         work.mkdir()
         criteria = await asyncio.to_thread(_with_criteria, context, root, task)
         packages = await _packages(context, root, task, plan, scratch)
-        special = [case for case in chosen if case in packages.built or case in packages.scripted and keys.get(case) not in (criteria or {})]
+        # A script that judges a question needs the platform's environment; the answer does not, and criteria can score it.
+        special = [case for case in chosen if case in packages.built]
         if special:
-            raise CliError("needs_environment", _("These questions are run in an environment of their own to be judged, which this harness and model source cannot do: {tasks}. "
+            raise CliError("needs_environment", _("These questions are run in an environment of their own, which this harness and model source cannot do: {tasks}. "
                                                   "Use --model-source platform with claude, codex, opencode or dsh, or name other questions with --tasks").format(tasks=_(", ").join(special)), REFUSED, extra={"tasks": special})
         started = ngettext("{count} question: {what}", "{count} questions: {what}", len(chosen)).format(count=len(chosen), what=told)
         if args.dry_run:

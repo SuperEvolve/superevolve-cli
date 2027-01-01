@@ -34,7 +34,7 @@ from ..comparison_check import settle, to_check, told_runs
 from ..comparison_outputs import attach_files
 from ..comparison_outputs import count as count_files
 from ..comparison_ratings import rated
-from ..comparison_rubrics import asked, generate
+from ..comparison_rubrics import asked, generate, rubrics
 from ..comparison_scores import answers, standing
 from ..comparison_store import AT_ONCE, bring_together
 from ..comparison_sync import remote
@@ -145,6 +145,10 @@ async def write_rubrics(context: Context, root: Path, task: str, model: str | No
     elif not scored and count["done"] and (held := standing(root, task)):
         await generate(place, task, held, model=model or None)
     if not count["done"] and not count["writing"]:
+        if scored:
+            with contextlib.suppress(httpx.HTTPError, ValueError, KeyError), httpx.Client(timeout=30) as client:
+                if not any(one["state"] == "done" for one in rubrics(place, task, client).values()):
+                    reason = _("the questions have no criteria yet. Run se benchmark criteria {task} first, then this command again. Do not score them another way").format(task=task)
         raise CliError("scores_failed" if scored else "rubrics_failed", (_("SuperEval scored no answer: {reason}") if scored else _("SuperEval wrote no criteria: {reason}")).format(reason=reason), 2)
     result.data.update({"scores" if scored else "rubrics": count}, **({"reason": reason} if count["stalled"] else {}))
     result.brief = str(count["done"])
