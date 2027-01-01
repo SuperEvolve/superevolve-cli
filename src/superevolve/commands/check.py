@@ -19,7 +19,7 @@ from .. import text
 from ..comparison import directory as comparisons
 from ..comparison_draft import keep, name_of
 from ..context import Context, chunks, pack
-from ..draft import read_draft
+from ..draft import not_kept, read_draft
 from ..errors import FAILED, invalid_input, unanswered, usage, while_waiting
 from ..i18n import _, ngettext, spoken, task_locale
 from ..output import Result, Table, plain_table
@@ -206,12 +206,23 @@ def _render_static(report: BenchmarkStaticReport) -> Result:
     )
 
 
+def _static(directory: Path, *, require_solution: bool) -> BenchmarkStaticReport:
+    """The rules every engine shares, and what the table of a run needs besides: the files of an answer kept."""
+    report = check_benchmark_static(directory, require_solution=require_solution)
+    for one in report.tasks:
+        place = directory / one.task_id if (directory / one.task_id / "task.toml").is_file() else directory
+        if lost := not_kept(place):
+            one.warnings.append("task.toml: what is written to " + ", ".join(lost) + " is not kept after a run, so the table cannot show it: list it before the first table as "
+                                'artifacts = [{ source = "/app/NAME", destination = "NAME" }]')
+    return report
+
+
 async def static_check_command(context: Context, args: argparse.Namespace) -> Result:
     directory = context.path(args.directory)
     ensure_publishable(directory)
     if not directory.is_dir():
         raise invalid_input(_("{path} is not a directory").format(path=args.directory))
-    report = check_benchmark_static(directory, require_solution=bool(args.require_solution))
+    report = _static(directory, require_solution=bool(args.require_solution))
     if not report.tasks and report.benchmark_errors:
         raise invalid_input(_("{path} holds no tasks: it has no task.toml and no subdirectories").format(path=args.directory))
     return _render_static(report)
@@ -379,7 +390,7 @@ async def check_command(context: Context, args: argparse.Namespace) -> Result:
             ngettext("{count} task is missing files; nothing was uploaded.", "{count} tasks are missing files; nothing was uploaded.", incomplete).format(count=incomplete)]
         return Result(data={"passed": False, "local_problems": problems, "tasks": []}, lines=lines, brief="false", exit_code=FAILED)
 
-    static_report = check_benchmark_static(directory, require_solution=False)
+    static_report = _static(directory, require_solution=False)
     if not static_report.passed:
         res = _render_static(static_report)
         return Result(
@@ -496,7 +507,7 @@ async def agent_check_command(context: Context, args: argparse.Namespace) -> Res
     ensure_publishable(directory)
     if not directory.is_dir():
         raise invalid_input(_("{path} is not a directory").format(path=args.directory))
-    static_report = check_benchmark_static(directory, require_solution=False)
+    static_report = _static(directory, require_solution=False)
     if not static_report.tasks and static_report.benchmark_errors:
         raise invalid_input(_("{path} holds no tasks: it has no task.toml and no subdirectories").format(path=args.directory))
     if not static_report.passed:
@@ -567,12 +578,16 @@ async def preview_command(context: Context, args: argparse.Namespace) -> Result:
     if not draft["tasks"]:
         raise invalid_input(_("{path} has no task: a task is a subdirectory with task.toml").format(path=args.directory))
     lacking = {"prompt": _("question"), "answer": _("reference answer"), "criteria": _("grading")}
+    unclear = _("which file is handed in: {files}")
     tasks = [{"id": task["id"], "title": task["title"], "missing": [name for name in lacking if not task[name]]} for task in draft["tasks"]]
     for info, task in zip(tasks, draft["tasks"], strict=True):
+        info["hands_in"] = task["hands_in"]
+        if task["unclear"]:
+            info["unclear"] = task["unclear"]
         if "delivery" in task:
             info["delivery"] = task["delivery"]
-    result = Result(data={"directory": str(directory), "title": draft["title"], "tasks": tasks}, brief=str(len(tasks)), lines=[draft["title"]], table=Table(
-        headers=[_("Task"), _("Title"), _("Not written yet")], rows=[[task["id"], task["title"], _(", ").join(lacking[name] for name in task["missing"]) or "—"] for task in tasks]))
+    result = Result(data={"directory": str(directory), "title": draft["title"], "tasks": tasks}, brief=str(len(tasks)), lines=[draft["title"], *([_("Name the file to hand in the same way in the question and in the expected answer, or list it in task.toml as [metadata] deliverables: the table shows that file and nothing else")] if any("unclear" in task for task in tasks) else [])], table=Table(
+        headers=[_("Task"), _("Title"), _("Not written yet")], rows=[[task["id"], task["title"], _(", ").join([*(lacking[name] for name in task["missing"]), *([unclear.format(files=_(", ").join(task["unclear"]))] if "unclear" in task else [])]) or "—"] for task in tasks]))
     if any("prompt" in task["missing"] for task in tasks):  # Still being written: shown as it is, and saved once every task asks something.
         open_draft(context, result, directory)
         return result

@@ -5,6 +5,7 @@ how it is graded. Only the text a person reviews is taken, never the scripts tha
 from __future__ import annotations
 
 import json
+import re
 import tomllib
 from pathlib import Path
 from typing import Any
@@ -16,6 +17,7 @@ TASKS = 200
 FILES = 40
 TEXT_BYTES = 200_000
 PROSE = (".md", ".txt")
+REPLY = "se-response.json"  # Where a solution writes what an agent would say.
 
 
 def _text(path: Path) -> str | None:
@@ -57,6 +59,31 @@ def answers(task: Path) -> list[Handed]:
     return handed_in(_text(folder / "solve.sh") or "", _text(task / "instruction.md") or "", beside, others)
 
 
+def hands_in(task: Path) -> tuple[list[str] | None, list[str]]:
+    """What a task is answered with, settled by its expected answer: the names of files, none of them for a reply, or None
+    where that does not tell. Then the files of that answer the task does not ask for by name, or asks for and does not get.
+    SuperEval settles it the same way for the table of a run (super-eval/eval/src/shown/row.ts)."""
+    about = _toml(task / "task.toml").get("metadata")
+    declared = about.get("deliverables") if isinstance(about, dict) else None
+    names = [one.name for one in answers(task)]
+    if isinstance(declared, list) and declared:
+        files = [one for one in declared if isinstance(one, str)]
+        return files, [one for one in files if names and one not in names and Path(one).name not in names]
+    if names == [REPLY]:
+        return [], []
+    asked = _text(task / "instruction.md") or ""
+    # Other scripts write a name right after a word, with no space between.
+    named = [one for one in names if one != REPLY and re.search(rf"(?<![A-Za-z0-9_.-]){re.escape(one)}(?![A-Za-z0-9_-]|\.[A-Za-z0-9])", asked)]
+    return named or None, [one for one in names if one != REPLY and one not in named and not one.endswith((".patch", ".diff"))]
+
+
+def not_kept(task: Path) -> list[str]:
+    """The files a task is answered with that are gone when a run of it is over, as task.toml does not list them."""
+    about, asked = _toml(task / "task.toml"), _text(task / "instruction.md") or ""
+    listed = json.dumps(about.get("artifacts") or [], ensure_ascii=False)
+    return [] if about.get("steps") or "/logs/artifacts" in asked else [one for one in hands_in(task)[0] or [] if Path(one).name not in listed]
+
+
 def _answer(task: Path) -> list[dict[str, Any]]:
     return [{"path": one.name, "size": len(one.text.encode()) if one.text is not None else (task / "solution" / (one.beside or "")).stat().st_size, "text": one.text}
             for one in answers(task)]
@@ -77,6 +104,7 @@ def read_task(task: Path) -> dict[str, Any]:
     about = _toml(task / "task.toml").get("metadata")
     about = about if isinstance(about, dict) else {}
     given, answer = _files(task / "environment"), _answer(task)
+    handed, unclear = hands_in(task)
     given = [one for one in given if one["path"] != "se-environment.json"]
     expectation = about.get("review_expectation")
     delivery = {}
@@ -88,7 +116,7 @@ def read_task(task: Path) -> dict[str, Any]:
         answer = [{"path": _("Expected outcome.md"), "size": len(text.encode()), "text": text}]
     shown = {_said(one["text"]) for one in (*given, *answer)}
     return {
-        **delivery,
+        **delivery, "hands_in": handed, "unclear": unclear,
         "id": task.name, "prompt": (_text(task / "instruction.md") or "").strip(), "given": given, "answer": answer,
         **{name: about[key] if isinstance(about.get(key), str) else "" for name, key in (("title", "title"), ("summary", "summary"), ("criteria", "scoring_criteria"))},
         "rubric": [one for one in _files(task / "tests", PROSE) if one["text"] and _said(one["text"]) not in shown],

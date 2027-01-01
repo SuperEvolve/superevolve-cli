@@ -201,6 +201,8 @@ def cell(trial: models.EvalTrial | None, files: list[dict[str, str]], of: dict[s
     note = _("The score the evaluation gave")
     if error:
         note = _("The run timed out") if "Timeout" in error else _("The run failed: {error}").format(error=error)
+    elif of.get("missing"):
+        note = _("It did not hand in {files}").format(files=_(", ").join(of["missing"]))
     elif score is None:
         note = _("The judge gave {reward}, which is not a share of the marks").format(reward=json.dumps(rewards)) if rewards else _("The evaluation gave no score")
     scores = [{"score": one["score"], "reason": one["reason"].strip() or reason_of(one["score"])} for one in of["scores"] or []]

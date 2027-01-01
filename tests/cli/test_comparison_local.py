@@ -357,6 +357,26 @@ def test_a_question_comes_with_its_files_and_one_that_needs_its_own_environment_
     assert done["run"]["model"] == "M (own)" and done["run"]["version"] == "1.0"
 
 
+def test_a_cell_takes_what_the_expected_answer_consists_of(run, tmp_path):
+    bench = tmp_path / "work"
+    solve = "cat > /app/plot.csv <<'END'\nx\nEND\n"
+    asks = {"0": "plot into /app/plot.csv", "1": "write /app/sum.csv", "2": "plot, then say what it shows"}
+    for name, asked in asks.items():
+        (bench / name / "solution").mkdir(parents=True)
+        (bench / name / "task.toml").write_text("")
+        (bench / name / "instruction.md").write_text(asked)
+        (bench / name / "solution/solve.sh").write_text(solve.replace("plot", "sum" if name == "1" else "plot") if name != "2" else "cat > /app/se-response.json <<'END'\n{\"response\": \"up\", \"tools\": []}\nEND\n")
+    run.table(list(asks.values()))
+    (run.root / "drafts").mkdir()
+    (run.root / "drafts/work.json").write_text(json.dumps({"directory": str(bench), "view": "x"}))
+    done = run("--harness", "codex", "-m", "m")
+    # The second says it is done and wrote nothing: that is no answer.
+    assert done["failed"] == [{"case": "1", "reason": "it did not hand in sum.csv"}]
+    kept = outputs(run.root, done["view_id"])
+    assert [file["name"] for file in kept["1.after"]["files"]] == ["out/plot.csv"]
+    assert "files" not in kept.get("3.after", {}) and "then say" in run.column(done)[2]
+
+
 def test_a_conversation_in_the_cloud_is_not_the_persons_computer(run):
     run.table(["one"])
     assert run("--harness", "opencode", "-m", "m", SE_SESSION_ID="s")["code"] == "own_computer"

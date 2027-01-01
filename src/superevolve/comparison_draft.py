@@ -137,13 +137,18 @@ def keep(root: Path, directory: Path, task: str) -> str:
         if saved and not known:
             raise invalid_input(_("There is a table named {task} already. Give this one another name with --name.").format(task=task))
         if known.get("view") == view and (plan := workflow(root, task, saved)) and (kept := read(root, plan["source"])):
+            handed = {one["id"]: one["hands_in"] for one in draft["tasks"] if one["hands_in"] is not None}
+            asks = [{**{key: value for key, value in one.items() if key != "hands_in"}, **({"hands_in": handed[one["id"]]} if one["id"] in handed else {})} for one in plan.get("questions", [])]
+            if asks != plan.get("questions", []):
+                save_workflow(root, task, {**{key: value for key, value in plan.items() if key not in ("revision", "revisions")}, "questions": asks}, saved)
             return kept
         save(root, page, task=task)
         link_task(root, page, task, draft["title"])
         attach_files(root, view, {"rows": cases, "runs": [{"id": f"draft-{mark}", "name": columns[0], "about": _("Written with the question")},
                                                            {"id": f"next-{mark}", "name": columns[1], "about": _("Yet to run")}]}, Path(scratch))
     questions = [{"id": one["id"], "title": name, "criteria": one["criteria"].strip() or _("Written by SuperEval once the answer is confirmed"), "expectation": _("The expected answer"),
-                  "delivery": _("The agent's reply, or the files the question asks for"), "instruction": _asked(one), "preferences": [], "split": "unsplit", "mode": "scored", "rows": [number]}
+                  "delivery": _("The agent's reply") if one["hands_in"] == [] else _(", ").join(one["hands_in"] or []) or _("The agent's reply, or the files the question asks for"),
+                  **({"hands_in": one["hands_in"]} if one["hands_in"] is not None else {}), "instruction": _asked(one), "preferences": [], "split": "unsplit", "mode": "scored", "rows": [number]}
                  for number, (one, name) in enumerate(zip(draft["tasks"], names, strict=True), 1)]
     save_workflow(root, task, {"source": view, "roles": ["answer", "current"], "benchmark": task, "columns": columns, "tasks": names, "originals": [[one["instruction"]] for one in questions],
                                "answers": ["expected"] * len(rows), "tags": False, "questions": questions}, task_views(versions(root), task))

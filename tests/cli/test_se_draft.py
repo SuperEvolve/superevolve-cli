@@ -9,6 +9,9 @@ import httpx
 from se_fake import se
 
 from superevolve import panel
+from superevolve.comparison import directory, versions
+from superevolve.comparison_tasks import task_views
+from superevolve.comparison_workflow import workflow
 from superevolve.draft import read_draft
 
 
@@ -80,5 +83,26 @@ def test_preview_says_what_is_not_written_yet(tmp_path):
     for which in (task, task.parent):
         ran = se(["benchmark", "preview", str(which), "--json"], home=tmp_path, api=None)
         assert ran.code == 0, ran.err
-        assert json.loads(ran.out)["tasks"] == [{"id": "t1", "title": "人设一致", "missing": ["answer"]}]
+        assert json.loads(ran.out)["tasks"] == [{"id": "t1", "title": "人设一致", "missing": ["answer"], "hands_in": None}]
     assert se(["benchmark", "preview", str(task / "tests"), "--json"], home=tmp_path, api=None).code == 2
+
+
+def test_the_expected_answer_settles_what_is_handed_in(tmp_path):
+    def seen(solve, asked="把开头写到opening.md。", about="", name="t1"):
+        task = write_task(tmp_path / name, "t1", solve)
+        (task / "instruction.md").write_text(asked, encoding="utf-8")
+        (task / "task.toml").write_text("[metadata]\n" + about, encoding="utf-8")
+        told = se(["benchmark", "preview", str(task), "--name", name, "--json"], home=tmp_path, api=None)
+        assert told.code == 0, told.err
+        found = json.loads(told.out)["tasks"][0]
+        return found["hands_in"], found.get("unclear")
+    novel = "cat > /app/opening.md <<'END'\n雨。\nEND\n"
+    assert seen(novel) == (["opening.md"], None)
+    assert seen("cat > /app/se-response.json <<'END'\n{\"response\": \"雨\", \"tools\": []}\nEND\n", name="t2") == ([], None)
+    # The question and the answer do not agree: said while it is being written, not found out in the table of a run.
+    assert seen(novel, asked="写一个开头。", name="t3") == (None, ["opening.md"])
+    assert seen(novel, asked="写一个开头。", about='deliverables = ["opening.md"]', name="t3") == (["opening.md"], None)
+    assert seen(novel, about='deliverables = ["正文.md"]', name="t4") == (["正文.md"], ["正文.md"])
+    # Declared after the table was made, it is known to the table too.
+    root = directory(tmp_path)
+    assert workflow(root, "t3", task_views(versions(root), "t3"))["questions"][0]["hands_in"] == ["opening.md"]

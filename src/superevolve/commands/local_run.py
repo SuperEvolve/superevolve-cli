@@ -24,7 +24,7 @@ from ..comparison_scores import answers
 from ..comparison_tasks import TASK, task_views
 from ..comparison_workflow import workflow
 from ..context import Context
-from ..draft import _toml
+from ..draft import _toml, hands_in
 from ..errors import REFUSED, CliError, invalid_input, usage
 from ..i18n import _, ngettext
 from ..output import Result
@@ -83,11 +83,12 @@ class Packages:
     materials: dict[str, Path] = field(default_factory=dict)
     standing: dict[str, str] = field(default_factory=dict)  # The folder a question names, which the session's own stands for.
     built: list[str] = field(default_factory=list)  # They need an image of their own.
+    hands_in: dict[str, list[str]] = field(default_factory=dict)  # The files each is answered with, none for a reply.
 
 
 async def _packages(context: Context, root: Path, task: str, plan: dict, scratch: Path) -> Packages:
     """From the directory the table was read from, else from the benchmark it became."""
-    found, known = Packages(), source_of(root, task)
+    found, known = Packages(hands_in={one["id"]: one["hands_in"] for one in plan.get("questions", []) if "hands_in" in one}), source_of(root, task)
     home = Path(known["directory"]) if known and Path(known["directory"]).is_dir() else None
     if home is None and (named := VERSIONED.fullmatch(plan.get("benchmark") or "")) and signed_in(context):
         try:
@@ -103,6 +104,8 @@ async def _packages(context: Context, root: Path, task: str, plan: dict, scratch
         settings = settings if isinstance(settings, dict) else {}
         if (place / "environment").is_dir():
             found.materials[place.name] = place / "environment"
+        if (names := hands_in(place)[0]) is not None:
+            found.hands_in[place.name] = names
         found.standing[place.name] = str(settings.get("workdir") or "/app")
         if (place / "environment" / "Dockerfile").exists() or "docker_image" in settings:
             found.built.append(place.name)
@@ -215,7 +218,7 @@ async def run_local(context: Context, args: argparse.Namespace) -> Result:
         questions = [{**one, "task": one["task"] + "\n\n" + _("(Your current directory stands for {folder}: read and write the files of this task here.)").format(folder=folder)}
                      if (folder := packages.standing.get(one["case"], "/app")) + "/" in one["task"] else one for one in questions]
         value, failed = await answer(launcher, questions, work, home=context.home, cwd=context.cwd, environ=context.environ, skill=args.skill, model=args.model, paired=described(root, task, saved),
-                                      tell=context.out.progress, patience=patience, models=models, at_once=args.concurrency or AT_ONCE, materials=packages.materials)
+                                      tell=context.out.progress, patience=patience, models=models, at_once=args.concurrency or AT_ONCE, materials=packages.materials, hands_in=packages.hands_in)
         if own:
             value["run"]["model"] = _("{model} (own)").format(model=value["run"]["model"])
         (work / "answers.json").write_text(json.dumps(value, ensure_ascii=False), encoding="utf-8")

@@ -376,8 +376,14 @@ def _left(where: Path, said: Said, had: Mapping[str, bytes]) -> None:
         inside = path.relative_to(where)
         if path.is_file() and not path.is_symlink() and not any(part.startswith(".") for part in inside.parts) and had.get(inside.as_posix()) != _digest(path):
             said.files.append({"path": str(path), "name": inside.as_posix()})
-    if len(said.files) > FILES:
-        said.error = _("it left {count} files, more than the {most} a cell takes").format(count=len(said.files), most=FILES)
+
+
+def _only(said: Said, names: list[str]) -> None:
+    """Of what a session came to, what the question asks for: these files, or the reply when it names none."""
+    found = [next((one for one in said.files if one["name"] == name), None) or next((one for one in said.files if one["name"].endswith("/" + name)), None) for name in names]
+    said.files = [one for one in found if one]
+    if missing := [name for name, one in zip(names, found, strict=True) if not one]:
+        said.error = _("it did not hand in {files}").format(files=_(", ").join(missing))
 
 
 def _digest(path: Path) -> bytes:
@@ -399,10 +405,10 @@ def _pair(reply: str) -> dict[str, str]:
 
 async def answer(launcher: Launcher, questions: list[dict[str, str]], work: Path, *, home: Path, cwd: Path, environ: Mapping[str, str], skill: str | None, model: str | None,
                  paired: bool, tell: Callable[[str], None], patience: float = PATIENCE, models: tuple[str, str] | None = None,
-                 at_once: int = AT_ONCE, materials: Mapping[str, Path] | None = None) -> tuple[dict[str, Any], list[dict[str, str]]]:
+                 at_once: int = AT_ONCE, materials: Mapping[str, Path] | None = None, hands_in: Mapping[str, list[str]] | None = None) -> tuple[dict[str, Any], list[dict[str, str]]]:
     """The answers as `se eval table` takes them, and why each question without one has none. `models`: where the platform
-    takes model calls and the key for them, for a model of its own."""
-    given = {"home": home, "cwd": cwd, "environ": environ, "skill": skill, "model": model, "paired": paired, "tell": tell, "patience": patience, "at_once": at_once, "materials": materials or {}}
+    takes model calls and the key for them, for a model of its own. `hands_in`: the files each question asks for, none for a reply."""
+    given = {"home": home, "cwd": cwd, "environ": environ, "skill": skill, "model": model, "paired": paired, "tell": tell, "patience": patience, "at_once": at_once, "materials": materials or {}, "hands_in": hands_in or {}}
     if not models or not launcher.lent:
         return await _answer(launcher, questions, work, **given, own={})
     if not model:
@@ -418,7 +424,7 @@ async def answer(launcher: Launcher, questions: list[dict[str, str]], work: Path
 
 
 async def _answer(launcher: Launcher, questions: list[dict[str, str]], work: Path, *, home: Path, cwd: Path, environ: Mapping[str, str], skill: str | None, model: str | None,
-                  paired: bool, tell: Callable[[str], None], patience: float, at_once: int, materials: Mapping[str, Path], own: dict[str, str | None]) -> tuple[dict[str, Any], list[dict[str, str]]]:
+                  paired: bool, tell: Callable[[str], None], patience: float, at_once: int, materials: Mapping[str, Path], hands_in: Mapping[str, list[str]], own: dict[str, str | None]) -> tuple[dict[str, Any], list[dict[str, str]]]:
     kind, clean = launcher.reads.kind, child_environment(environ)
     if not model and not launcher.tells_model:
         raise invalid_input(_("{agent} does not say which model it uses: give one with --model").format(agent=launcher.reads.label))
@@ -469,6 +475,10 @@ async def _answer(launcher: Launcher, questions: list[dict[str, str]], work: Pat
                 said = Said(error=str(error))
         if not said.error:
             _left(where, said, had)
+            if (names := hands_in.get(question["case"])) is not None:
+                _only(said, names)
+            if len(said.files) > FILES:
+                said.error = _("it left {count} files, more than the {most} a cell takes").format(count=len(said.files), most=FILES)
             if not said.reply.strip() and not said.files:
                 said.error = _("it ended without an answer")
         finished += 1

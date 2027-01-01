@@ -185,8 +185,8 @@ msgstr "* {note}"
 #: commands/accept_install.py commands/agent_connect.py commands/author.py
 #: commands/check.py commands/datasets.py commands/doctor.py commands/evolve.py
 #: commands/files.py commands/local_run.py commands/runs.py commands/skills.py
-#: commands/table_runs.py comparison_check.py comparison_draft.py text.py
-#: trajectories.py
+#: commands/table_runs.py comparison_check.py comparison_draft.py
+#: comparison_local.py text.py trajectories.py
 msgid ", "
 msgstr "、"
 
@@ -1003,6 +1003,11 @@ msgstr "splits.json 格式错误"
 msgid "Invalid task evidence or missing reference in {field}"
 msgstr "任务资料无效或缺少关联记录，请核对 {field}"
 
+#: commands/table_runs.py
+#, python-brace-format
+msgid "It did not hand in {files}"
+msgstr "没有交出 {files}"
+
 #: commands/agent_connect.py
 #, python-brace-format
 msgid "It is not started again at sign-in: the key comes from {source}, not from the config file se login writes."
@@ -1109,6 +1114,10 @@ msgstr "用 --model 指定平台的模型，可用的见 se models"
 #, python-brace-format
 msgid "Name one thing in a title or column, without joining parts with a middle dot: {title}"
 msgstr "标题和列名只写一件事，不用「·」拼接：{title}"
+
+#: commands/check.py
+msgid "Name the file to hand in the same way in the question and in the expected answer, or list it in task.toml as [metadata] deliverables: the table shows that file and nothing else"
+msgstr "题面和标准答案要写同一个文件名，或在 task.toml 的 [metadata] deliverables 里列出：表格只显示这个文件"
 
 #: commands/agent_connect.py
 msgid "Names"
@@ -1832,6 +1841,10 @@ msgstr "SuperEvolve 的命令行：云端出题、上传评测集、评测、进
 #, python-brace-format
 msgid "The agent was built with {built}; the platform hasn't run it with {agent}. Evaluate it before you rely on it."
 msgstr "这个智能体是用 {built} 做的，平台没有用 {agent} 跑过它。用之前先自己评测。"
+
+#: comparison_draft.py
+msgid "The agent's reply"
+msgstr "智能体的回答"
 
 #: comparison_draft.py
 msgid "The agent's reply, or the files the question asks for"
@@ -3057,6 +3070,11 @@ msgstr "共享技能名无效: {name}"
 #: commands/ask_computer.py
 msgid "it did not begin in time"
 msgstr "没有按时开始"
+
+#: comparison_local.py
+#, python-brace-format
+msgid "it did not hand in {files}"
+msgstr "没有交出 {files}"
 
 #: comparison_local.py
 #, python-brace-format
@@ -5047,6 +5065,11 @@ msgstr "装到哪里：{targets} 或一个目录，可写多次；默认 claude 
 #: commands/update.py
 msgid "whether se updates itself in the background (it does unless turned off); changes only that, and installs nothing now"
 msgstr "se 是否在后台自动更新（默认开启）；只改这个设置，这次不安装"
+
+#: commands/check.py
+#, python-brace-format
+msgid "which file is handed in: {files}"
+msgstr "要交哪个文件：{files}"
 
 #: commands/author.py
 msgid "whole draft"
