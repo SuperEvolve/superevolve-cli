@@ -5,6 +5,20 @@ rename or remove commands, flags, error codes, exit codes and `--json` fields; e
 listed under **Breaking** with its old and new form. A patch release (0.3.0 → 0.3.1) only fixes and
 adds, and never breaks a command line that worked.
 
+## 0.6.3
+
+### Added
+
+- What a question hands in is settled by its expected answer. `se benchmark preview` returns it as `hands_in`, lists
+  questions whose text and expected answer name different files as `unclear`, and `se benchmark check` warns about files
+  that would not be kept after a run.
+- `se benchmark push` of a table declares those files (`artifacts` and `deliverables`), so they are kept.
+
+### Fixed
+
+- A question that is to hand in a file shows that file. When it was not handed in, the table names the missing file
+  instead of showing the last words of the agent, and a run on your own computer counts it as not answered.
+
 ## 0.6.2
 
 ### Added
