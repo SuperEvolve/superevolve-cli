@@ -174,7 +174,7 @@ AutoBench 只负责云端出题与四关质检，不直接发版；所有正式�
 
 性能题的脚本先验结果正确，再测速度：同一环境重复测几次取中位数，和题目给的基线比，结果不对就是 0 分。
 
-1. **打开表。** 每道题写好 `task.toml`（`title`、`language`）、`instruction.md` 和材料。读了才知道的题，再在 `solution/solve.sh` 写期望答案：要文件时用 `cat > /app/文件名 <<'END'`，要回复时写 `/app/se-response.json`，格式是 `{"response":"原文","tools":[]}`。运行 `se benchmark preview <目录> --json`，它把题目和答案存成表。改过文件就再运行一次，没改动的答案保留评价。返回的 `missing` 列出还没写的部分，读了才知道的题这时缺评分标准是正常的。
+1. **打开表。** 每道题写好 `task.toml`（`title`、`language`）、`instruction.md` 和材料。读了才知道的题，再在 `solution/solve.sh` 写期望答案：要文件时用 `cat > /app/文件名 <<'END'`，要回复时写 `/app/se-response.json`，格式是 `{"response":"原文","tools":[]}`。写标准答案时就定下交付什么：标准答案是文件，题面写明同一个文件名，表格里以后只显示这个文件，没交出来就写没有交出；标准答案是一段话，表格里只显示回答。文件不止一个时，在 `[metadata]` 的 `deliverables` 列出要给用户看的。自己写脚本、不经过表格直接上传的题，还要在首个表头之前写 `artifacts = [{ source = "/app/文件名", destination = "文件名" }]`，不写的文件跑完就没了；从表格存成评测集时 `se` 会补上。运行 `se benchmark preview <目录> --json`，它把题目和答案存成表。改过文件就再运行一次，没改动的答案保留评价。返回的 `missing` 列出还没写的部分，读了才知道的题这时缺评分标准是正常的。返回的 `hands_in` 是这题要交的文件，空列表表示要一段回答；有 `unclear` 就是题面和标准答案写的文件对不上，先改一致再给用户审。
 2. **请用户审。** 返回里有 `open` 就先打开：`open.tool` 有名字就用 `open.arguments` 原样调用它；是 null 就用当前应用的内置浏览器打开 `open.arguments.url`，Antigravity 应用交给 `browser_subagent`。打不开时给一次「查看题目」链接。没有 `open` 就在对话里逐题给用户看。不替用户标好坏，用户明确说了才用 `se benchmark review 名字 行号 --rate good --json`。
 3. **生成标准。** 用户审完，运行 `se benchmark criteria 名字 --json`，只给标好的答案生成，会扣积分。
 4. **存成评测集。** 运行 `se benchmark push 名字 --version 0.1.0 --json`。只收标好且有标准的题，以及自带 `tests/test.sh` 的题。`left_out` 是没收的题和原因，如实告诉用户。

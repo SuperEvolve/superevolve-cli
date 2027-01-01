@@ -20,7 +20,7 @@ from .comparison_answers import Answers
 from .comparison_draft import source_of
 from .comparison_outputs import _case
 from .comparison_tasks import TASK, task_views
-from .draft import _said, _toml, answers
+from .draft import _said, _toml, answers, hands_in
 from .i18n import _
 
 SAMPLE = 2  # Tasks graded by the same script: a few of them tell whether it runs.
@@ -224,10 +224,15 @@ def build(root: Path, task: str, written: Mapping[str, dict], into: Path, *, lan
         for given in (place / "solution").glob("*.sh"):  # Whoever wrote it may not have been able to say it can be run.
             given.chmod(0o755)
         if own:
+            asks = hands_in(place)[0] or []
+            _keep_files(place / "task.toml", [one for one in files if PurePosixPath(one).name in asks])
             made.own_grading.append(case)
         else:
             settings = _settings(source, names[number - 1] if names else case, question, criteria, language)
+            if files:  # Said outright, so that whoever shows a run need not work it out.
+                settings["metadata"].setdefault("deliverables", [PurePosixPath(one).name for one in files])
             (place / "task.toml").write_text(_toml_text(settings), encoding="utf-8")
+            _keep_files(place / "task.toml", files)
             shutil.rmtree(place / "tests", ignore_errors=True)
             _script(place / "tests" / "test.sh", TEST)
             (place / "tests" / "judge.py").write_text(JUDGE, encoding="utf-8")
@@ -252,6 +257,14 @@ def build(root: Path, task: str, written: Mapping[str, dict], into: Path, *, lan
         _only(into / "splits.json", made.tasks)
     made.sample += made.own_grading
     return made
+
+
+def _keep_files(path: Path, files: list[str]) -> None:
+    """Have the files of an answer kept when a run is over: what task.toml does not list is gone with the machine."""
+    if files and not _toml(path).get("artifacts") and not _toml(path).get("steps"):
+        listed = ", ".join(f"{{ source = {json.dumps(one, ensure_ascii=False)}, destination = {json.dumps(PurePosixPath(one).name, ensure_ascii=False)} }}" for one in files if not one.startswith("/logs/artifacts/"))
+        if listed:
+            path.write_text(f"artifacts = [{listed}]\n" + path.read_text(encoding="utf-8"), encoding="utf-8")
 
 
 def _only(path: Path, tasks: list[str]) -> None:

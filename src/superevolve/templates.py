@@ -21,6 +21,11 @@ ENVIRONMENT_FILE = "environment/se-environment.json"
 def task_files() -> dict[str, str]:
     return {
         "task.toml": """version = "1.0"
+# What the agent writes is gone when a run is over, unless it is listed here. The table shows these files.
+artifacts = [
+  { source = "/app/output.txt", destination = "output.txt" },
+  { source = "/app/explanation.txt", destination = "explanation.txt" },
+]
 
 [metadata]
 reward_type = "continuous"

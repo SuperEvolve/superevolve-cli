@@ -18,7 +18,7 @@ from superevolve.commands import table_runs
 from superevolve.commands.table_runs import model_name, points
 from superevolve.comparison import read, with_artifacts
 from superevolve.comparison_ratings import rate
-from superevolve_sdk import ApiConnectionError
+from superevolve_sdk import ApiConnectionError, models
 
 
 def package(tasks):
@@ -352,3 +352,8 @@ def test_a_package_cut_off_on_its_way_is_asked_for_again(tmp_path, monkeypatch):
     monkeypatch.setattr(table_runs, "download_dataset", cut)
     run = SimpleNamespace(benchmark="bench", version=1)
     assert set(asyncio.run(table_runs.packages(None, run, tmp_path))) == {"invoice", "sum"} and len(asked) == 3
+
+
+def test_a_file_asked_for_and_not_handed_in_is_said():
+    told = table_runs.cell(models.EvalTrial.from_dict(trial("t", 0.0)), [], {"reply": "", "scores": None, "missing": ["opening.md"]})
+    assert told["files"] == [] and "did not hand in opening.md" in told["note"] and told["score"] == 0

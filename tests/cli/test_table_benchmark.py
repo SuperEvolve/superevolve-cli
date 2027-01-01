@@ -12,6 +12,7 @@ import pytest
 from se_fake import se
 from test_se_draft import write_task
 
+from superevolve.commands.check import _static
 from superevolve.comparison import directory
 from superevolve.comparison_answers import Answers, mark
 from superevolve.comparison_benchmark import build, has_table
@@ -91,6 +92,10 @@ def test_only_what_was_confirmed_goes_in(tmp_path, bench):
     assert settings["metadata"]["scoring_criteria"] == "She stays calm\nNo narrator praise" and settings["verifier"]["env"]["JUDGE_MODEL"] == "${JUDGE_MODEL}"
     assert json.loads((into / "t1/environment/se-environment.json").read_text()) == {"ref": "workspace@v1"} and (into / "t1/environment/前文.md").is_file()  # What was written stays.
     assert json.loads((into / "t1/tests/criteria.json").read_text())["files"] == [] and json.loads((into / "t3/tests/criteria.json").read_text())["files"] == ["/app/end.md"]
+    # A file is gone with the machine unless task.toml lists it; the table of a run shows the one the answer consists of.
+    kept = tomllib.loads((into / "t3/task.toml").read_text())
+    assert (kept["artifacts"], kept["metadata"]["deliverables"]) == ([{"source": "/app/end.md", "destination": "end.md"}], ["end.md"])
+    assert not settings.get("artifacts") and "deliverables" not in settings["metadata"]
     # Read back, the benchmark says what the table does.
     assert [one["answer"][0]["text"].strip() for one in read_draft(into)["tasks"]][1] == "The end."
     assert not build(root, "webnovel", {}, tmp_path / "none").tasks
@@ -110,6 +115,10 @@ def test_a_task_graded_by_running_needs_no_answer(tmp_path, bench):
     assert build(directory(tmp_path), "webnovel", {}, tmp_path / "again").tasks == ["t1"]
 
 
+def warned(directory):
+    return [one.task_id for one in _static(directory, require_solution=False).tasks if any("not kept" in warning for warning in one.warnings)]
+
+
 def test_a_task_with_its_own_grading_keeps_it(tmp_path, bench):
     (bench / "t1/tests/test.sh").write_text("#!/usr/bin/env bash\necho 1 > /logs/verifier/reward.txt\n")
     preview(tmp_path, bench)
@@ -118,6 +127,13 @@ def test_a_task_with_its_own_grading_keeps_it(tmp_path, bench):
     made = build(root, "webnovel", {}, tmp_path / "out")
     assert made.tasks == made.own_grading == made.sample == ["t1"]
     assert (tmp_path / "out/t1/tests/test.sh").read_text() == (bench / "t1/tests/test.sh").read_text()
+    (bench / "t3/tests/test.sh").write_text("#!/usr/bin/env bash\necho 1 > /logs/verifier/reward.txt\n")
+    (bench / "t3/instruction.md").write_text("Write it to /app/end.md\n")
+    assert warned(bench) == ["t3"]
+    preview(tmp_path, bench)
+    build(root, "webnovel", {}, tmp_path / "more")
+    assert tomllib.loads((tmp_path / "more/t3/task.toml").read_text())["artifacts"] == [{"source": "/app/end.md", "destination": "end.md"}]
+    assert warned(tmp_path / "more") == []
 
 
 @pytest.mark.parametrize(("said", "score", "code"), [
