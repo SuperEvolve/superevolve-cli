@@ -1,4 +1,4 @@
-"""The workspace's side of `se eval table`, for the tests."""
+"""The workspace's side of `se table show`, for the tests."""
 import json
 
 import httpx

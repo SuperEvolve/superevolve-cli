@@ -8,6 +8,7 @@ import asyncio
 import contextlib
 import json
 import re
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 
 import httpx
@@ -31,7 +32,8 @@ from ..comparison_answered import answered, is_answers, newest
 from ..comparison_answered import asked as asked_alone
 from ..comparison_answers import SOON, confirmed, sync
 from ..comparison_check import settle, to_check, told_runs
-from ..comparison_criteria import every_answer
+from ..comparison_contents import contents
+from ..comparison_criteria import every_answer, rows_of
 from ..comparison_outputs import attach_files
 from ..comparison_outputs import count as count_files
 from ..comparison_ratings import rated
@@ -61,11 +63,31 @@ RUN = re.compile(r"evr_[0-9A-Za-z]+")
 SCENARIO = re.compile(r"scen-[0-9a-f]+")
 
 
+def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentParser) -> None:
+    """se table: what a person does to a task's table. What fills it (se benchmark, se eval run, se evolve) stays where it is."""
+    actions = subcommands.add_parser("table", parents=[common], help=_("the table of a task: read its answers and scores, rate them, set the standard answers and criteria, and score")).add_subparsers(
+        dest="action", metavar=_("<action>"), required=True)
+    _show(actions, common, "show", help=_("open the table of a task: what was asked, the standard answer, the actual answers, criteria and scores"))
+    _review(actions, common, help=_("go over one row of a task's table: read its answers, rate one, or have a bad standard answer rewritten"))
+    _criteria(actions, common, help=_("have SuperEval write the criteria of a task's table from its confirmed standard answers, print them, or change one and score again what it touches"))
+    _score(actions, common, help=_("have SuperEval score the answers of a task's table on its criteria; charged to your account"))
+
+
 def register_table(actions: argparse._SubParsersAction, common: argparse.ArgumentParser) -> None:
-    """What se eval has of the table: opening or filling it, and scoring its answers."""
-    area = actions.add_parser("table", parents=[common], help=_("open the table of a task: what was asked, the standard answer, the actual answers, criteria and scores"), description=_(
+    """How 0.6 and earlier called them. They work for one more version and are not listed."""
+    _show(actions, common, "table").set_defaults(moved="se table show")
+    _score(actions, common).set_defaults(moved="se table score")
+
+
+def register_review(actions: argparse._SubParsersAction, common: argparse.ArgumentParser) -> None:
+    _review(actions, common).set_defaults(moved="se table review")
+    _criteria(actions, common).set_defaults(moved="se table criteria")
+
+
+def _show(actions: argparse._SubParsersAction, common: argparse.ArgumentParser, name: str, **more: str) -> argparse.ArgumentParser:
+    area = actions.add_parser(name, parents=[common], description=_(
         "One table per task, whatever fills it. SOURCE is one or two evaluation runs, an evolution scenario (each version it kept is a column), the id of a saved task, or a local JSON file: a table, or what to add to the one of --task. "
-        "Two files or directories are two sets of answers to pair. Without a source, the latest table opens."))
+        "Two files or directories are two sets of answers to pair. Without a source, the latest table opens."), **more)
     area.add_argument("source", nargs="*", metavar="SOURCE", help=_("RUN [RUN], SCENARIO, TASK, FILE, - for stdin, or BEFORE AFTER"))
     area.add_argument("--task", help=_("the id to save the table under, or whose table to add to"))
     area.add_argument("--title", help=_("the title of a new table"))
@@ -75,16 +97,21 @@ def register_table(actions: argparse._SubParsersAction, common: argparse.Argumen
     area.add_argument("--scope", choices=SCOPES, help=_("mark validation cases for the same table or keep grading audits in history"))
     area.add_argument("--questions", action="store_true", help=_("only print the questions of a saved table, without any answer: for an agent that is to answer them"))
     area.add_argument("--redraft", action="store_true", help=_("correct or extend a table of the same runs: the earlier draft is set aside"))
-    area.set_defaults(handler=table)
-    score = actions.add_parser("score", parents=[common], help=_("have SuperEval score both answer columns of a task's table on its criteria; charged to your account"))
+    area.add_argument("--row", metavar="ROWS", help=_("of a saved table, print only these rows, such as 2, 1,3-5 or all, with every answer in full"))
+    area.set_defaults(handler=renamed(table))
+    return area
+
+
+def _score(actions: argparse._SubParsersAction, common: argparse.ArgumentParser, **more: str) -> argparse.ArgumentParser:
+    score = actions.add_parser("score", parents=[common], **more)
     score.add_argument("task", metavar="TASK")
     score.add_argument("-m", "--model", help=_("the model that scores; the platform's default when left out (see se models)"))
-    score.set_defaults(handler=score_command)
+    score.set_defaults(handler=renamed(score_command))
+    return score
 
 
-def register_review(actions: argparse._SubParsersAction, common: argparse.ArgumentParser) -> None:
-    """What se benchmark has of the table: going over the standard answers, and writing criteria from them."""
-    review = actions.add_parser("review", parents=[common], help=_("go over one row of a task's table: read its answers, rate one, or have a bad standard answer rewritten"))
+def _review(actions: argparse._SubParsersAction, common: argparse.ArgumentParser, **more: str) -> argparse.ArgumentParser:
+    review = actions.add_parser("review", parents=[common], **more)
     review.add_argument("task", metavar="TASK")
     review.add_argument("row", metavar="ROW", help=_("the number of the row, from 1; several or all with --use approved, such as 1,3-5"))
     review.add_argument("--side", choices=SIDES, default="standard", help=_("the cell to act on, the standard one by default"))
@@ -92,17 +119,30 @@ def register_review(actions: argparse._SubParsersAction, common: argparse.Argume
     review.add_argument("--reason", metavar="TEXT", help=_("what is wrong with an answer rated bad"))
     review.add_argument("--use", metavar="ANSWER", help=_("put an answer of the row's history back as the standard one: its id, or approved for the last one rated good"))
     review.add_argument("--regenerate", action="store_true", help=_("have SuperEval write another answer in place of the bad standard one"))
-    review.set_defaults(handler=review_command)
-    criteria = actions.add_parser("criteria", parents=[common], help=_("have SuperEval write the criteria of every question of a task's table from its confirmed standard answers; charged to your account"))
+    review.set_defaults(handler=renamed(review_command))
+    return review
+
+
+def _criteria(actions: argparse._SubParsersAction, common: argparse.ArgumentParser, **more: str) -> argparse.ArgumentParser:
+    criteria = actions.add_parser("criteria", parents=[common], **more)
     criteria.add_argument("task", metavar="TASK")
     criteria.add_argument("-m", "--model", help=_("the model that writes them; the platform's default when left out (see se models)"))
-    criteria.add_argument("--row", metavar="ROWS", help=_("only these rows, such as 2, 1,3-5 or all: print their criteria, or change one"))
+    criteria.add_argument("--row", metavar="ROWS", help=_("only these rows, such as 2, 1,3-5 or all: print their criteria, or change one. A change without it is made in every row it fits"))
     which = criteria.add_mutually_exclusive_group()
-    which.add_argument("--add", metavar="TEXT", help=_("add a criterion to the rows of --row"))
+    which.add_argument("--add", metavar="TEXT", help=_("add a criterion and score the answers shown on it"))
     which.add_argument("--change", metavar="CRITERION", help=_("reword a criterion, named by its number in the row or by its words; give --to"))
     which.add_argument("--remove", metavar="CRITERION", help=_("take a criterion out, named the same way"))
     criteria.add_argument("--to", metavar="TEXT", help=_("what the criterion of --change is to say"))
-    criteria.set_defaults(handler=criteria_command)
+    criteria.set_defaults(handler=renamed(criteria_command))
+    return criteria
+
+
+def renamed(handler: Callable[[Context, argparse.Namespace], Awaitable[Result]]) -> Callable[[Context, argparse.Namespace], Awaitable[Result]]:
+    async def told(context: Context, args: argparse.Namespace) -> Result:
+        if now := getattr(args, "moved", None):
+            context.out.notice("command_renamed", _("This command is now {command}. The old name goes away in the next version.").format(command=now))
+        return await handler(context, args)
+    return told
 
 
 async def review_command(context: Context, args: argparse.Namespace) -> Result:
@@ -119,9 +159,7 @@ async def criteria_command(context: Context, args: argparse.Namespace) -> Result
     changes = args.add is not None or args.change is not None or args.remove is not None
     if (args.change is None) != (args.to is None):
         raise invalid_input(_("--change says which criterion, --to what it is to say: give both"))
-    if changes and not args.row:
-        raise invalid_input(_("Say which rows with --row: a number, 1,3-5 or all"))
-    if args.row:
+    if args.row or changes:
         if args.model and not changes:
             raise invalid_input(_("Printing the criteria of a row asks no model"))
         return await edit_criteria(context, directory(context.home), args.task, signed_in(context), args.row, add=args.add, was=args.change or args.remove, to=args.to, model=args.model)
@@ -168,7 +206,7 @@ async def write_rubrics(context: Context, root: Path, task: str, model: str | No
         if scored:
             with contextlib.suppress(httpx.HTTPError, ValueError, KeyError), httpx.Client(timeout=30) as client:
                 if not any(one["state"] == "done" for one in rubrics(place, task, client).values()):
-                    reason = _("the questions have no criteria yet. Run se benchmark criteria {task} first, then this command again. Do not score them another way").format(task=task)
+                    reason = _("the questions have no criteria yet. Run se table criteria {task} first, then this command again. Do not score them another way").format(task=task)
         raise CliError("scores_failed" if scored else "rubrics_failed", (_("SuperEval scored no answer: {reason}") if scored else _("SuperEval wrote no criteria: {reason}")).format(reason=reason), 2)
     result.data.update({"scores" if scored else "rubrics": count}, **({"reason": reason} if count["stalled"] else {}))
     result.brief = str(count["done"])
@@ -223,6 +261,8 @@ async def table(context: Context, args: argparse.Namespace) -> Result:
             raise invalid_input(_("This file adds to a saved table: say which with --task"))
         if args.skill or args.change or args.title or args.labels or args.scope or args.redraft:
             raise invalid_input(_("A file that adds to a saved table goes with --task only"))
+    if args.row and (file or args.skill or args.questions):
+        raise invalid_input(_("--row goes with the id of a saved table only"))
     if args.redraft and not (value is not None and args.task):
         raise invalid_input(_("Use --redraft with a file and --task"))
     if (args.scope and not (args.task and file)) or (args.task and file is None and args.skill):
@@ -275,7 +315,7 @@ async def table(context: Context, args: argparse.Namespace) -> Result:
             plan = workflow(root, history[0]["task_id"], history) if history and history[0].get("task_id") else None
             page = read(root, plan["source"] if plan and part != "contents" else history[0]["id"]) if history else None
             if not page:
-                raise invalid_input(_("No saved comparisons. Open a JSON file with se eval table FILE first."))
+                raise invalid_input(_("No saved comparisons. Open a JSON file with se table show FILE first."))
             count = len(json.loads(page)["rows"])
         else:
             if after:
@@ -331,6 +371,10 @@ async def table(context: Context, args: argparse.Namespace) -> Result:
     if "task_id" in result.data:
         result.data["files"] = count_files(root, identity(page), len(json.loads(page)["rows"]))
         result.data.update(to_check(root, identity(page)), **settle(root, identity(page)))
+    if file is None and "task_id" in result.data:
+        full = json.loads(page)
+        picked = rows_of(args.row, len(full["rows"])) if args.row else None
+        result.data["table"] = await asyncio.to_thread(contents, root, result.data["task_id"], identity(page), full, signed_in(context), picked)
     if (task := result.data.get("task_id")) and (opinions := rated(root, task)):
         result.data["ratings"] = opinions
     if reached is False:

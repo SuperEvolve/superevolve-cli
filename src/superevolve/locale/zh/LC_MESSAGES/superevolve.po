@@ -345,6 +345,10 @@ msgstr "--questions 只能和已保存的任务 ID 一起用"
 msgid "--requirements is empty"
 msgstr "--requirements 不能为空"
 
+#: commands/table.py
+msgid "--row goes with the id of a saved table only"
+msgstr "--row 只用于已保存的表格"
+
 #: commands/datasets.py
 msgid "--runtime takes a runtime se runtimes lists. Leave it out and put the environment version in the authoring requirements or the task's environment/se-environment.json."
 msgstr "--runtime 只接收 se runtimes 列出的运行时。请省略该参数，把环境版本写入出题需求或题目的 environment/se-environment.json。"
@@ -432,8 +436,8 @@ msgstr "，删掉了不再有的 {names}"
 
 #: commands/accept.py commands/agent.py commands/author.py
 #: commands/benchmark.py commands/bridge.py commands/evolve.py
-#: commands/plaza.py commands/runs.py commands/skills.py commands/telemetry.py
-#: commands/trajectories.py commands/workspace.py
+#: commands/plaza.py commands/runs.py commands/skills.py commands/table.py
+#: commands/telemetry.py commands/trajectories.py commands/workspace.py
 msgid "<action>"
 msgstr "<动作>"
 
@@ -1027,8 +1031,8 @@ msgstr "开机登录这台电脑后会自动重连。"
 
 #: commands/evolve_table.py commands/runs.py
 #, python-brace-format
-msgid "Its table could not be filled: {reason}. To try again: se eval table {run}"
-msgstr "结果没能写进表：{reason}。重试：se eval table {run}"
+msgid "Its table could not be filled: {reason}. To try again: se table show {run}"
+msgstr "结果没能写进表：{reason}。重试：se table show {run}"
 
 #: commands/files.py
 msgid "JSON file mapping capabilities to expected task IDs"
@@ -1188,8 +1192,8 @@ msgstr "用户在线的电脑上没有 {harness}。{connect}"
 
 #: commands/criteria_edit.py
 #, python-brace-format
-msgid "No criteria yet in rows {rows}. Run se benchmark criteria {task} first"
-msgstr "第 {rows} 行还没有评分标准。请先运行 se benchmark criteria {task}"
+msgid "No criteria yet in rows {rows}. Run se table criteria {task} first"
+msgstr "第 {rows} 行还没有评分标准。请先运行 se table criteria {task}"
 
 #: commands/evolve.py
 #, python-brace-format
@@ -1207,8 +1211,12 @@ msgstr "没有符合条件的在线 {agent}"
 
 #: commands/table_push.py
 #, python-brace-format
-msgid "No question of {task} is ready: rate its expected answers good, then run se benchmark criteria {task}"
-msgstr "{task} 还没有可以存的题：先把期望答案标成好，再运行 se benchmark criteria {task}"
+msgid "No question of {task} is ready: rate its expected answers good, then run se table criteria {task}"
+msgstr "{task} 还没有可以存的题：先把期望答案标成好，再运行 se table criteria {task}"
+
+#: commands/criteria_edit.py
+msgid "No row has a single criterion by those words. Print them with --row all"
+msgstr "没有哪一行恰好有一条含这些字的评分标准。用 --row all 查看"
 
 #: comparison_outputs.py
 #, python-brace-format
@@ -1225,8 +1233,8 @@ msgid "No saved comparisons for this task"
 msgstr "这个任务还没有保存的对比"
 
 #: commands/table.py
-msgid "No saved comparisons. Open a JSON file with se eval table FILE first."
-msgstr "还没有保存过表。请先用 se eval table FILE 打开一个 JSON 文件。"
+msgid "No saved comparisons. Open a JSON file with se table show FILE first."
+msgstr "还没有保存过表。请先用 se table show FILE 打开一个 JSON 文件。"
 
 #: commands/evolve.py
 msgid "No scenarios yet: se evolve start --benchmark <benchmark> --name <name> --effort balanced"
@@ -1289,8 +1297,8 @@ msgstr "未通过"
 
 #: commands/local_run.py
 #, python-brace-format
-msgid "Not scored: the questions have no criteria yet. Run se benchmark criteria {task}, then se eval score {task}"
-msgstr "没有评分：这些题还没有评分标准。先运行 se benchmark criteria {task}，再运行 se eval score {task}"
+msgid "Not scored: the questions have no criteria yet. Run se table criteria {task}, then se table score {task}"
+msgstr "没有评分：这些题还没有评分标准。先运行 se table criteria {task}，再运行 se table score {task}"
 
 #: commands/check.py
 msgid "Not written yet"
@@ -1681,12 +1689,8 @@ msgid "Saved {name}@v{version} ({agent})"
 msgstr "已保存 {name}@v{version}（{agent}）"
 
 #: commands/check.py
-msgid "Saves the questions and expected answers in the directory as the table of a task, and runs nothing. The answers are rated there, or with se benchmark review; se benchmark criteria then writes the criteria, and se benchmark push NAME makes a benchmark of what was confirmed. Run it again after changing the files: ratings stay with the answers they were given to."
-msgstr "把目录里的题目和期望答案存成一张表，不运行任何题目。在表里或用 se benchmark review 审答案，再用 se benchmark criteria 生成评分标准，最后用 se benchmark push 名字 把确认过的题存成评测集。改了文件后再运行一次，没改动的答案保留评价。"
-
-#: commands/table.py
-msgid "Say which rows with --row: a number, 1,3-5 or all"
-msgstr "用 --row 写明哪几行：一个行号、1,3-5 或 all"
+msgid "Saves the questions and expected answers in the directory as the table of a task, and runs nothing. The answers are rated there, or with se table review; se table criteria then writes the criteria, and se benchmark push NAME makes a benchmark of what was confirmed. Run it again after changing the files: ratings stay with the answers they were given to."
+msgstr "把目录里的题目和期望答案存成一张表，不运行任何题目。在表里或用 se table review 审答案，再用 se table criteria 生成评分标准，最后用 se benchmark push 名字 把确认过的题存成评测集。改了文件后再运行一次，没改动的答案保留评价。"
 
 #: commands/evolve.py
 msgid "Scenario"
@@ -1926,8 +1930,8 @@ msgstr "连接回执与目标工作区或本机不符。"
 
 #: commands/criteria_edit.py
 #, python-brace-format
-msgid "The criteria are changed, but {count} answers were not scored: {reason}. Run se eval score {task}"
-msgstr "标准已改好，但有 {count} 份回答没有评完：{reason}。请运行 se eval score {task}"
+msgid "The criteria are changed, but {count} answers were not scored: {reason}. Run se table score {task}"
+msgstr "标准已改好，但有 {count} 份回答没有评完：{reason}。请运行 se table score {task}"
 
 #: commands/benchmark_versions.py
 msgid "The detailed differences show only some of the tasks."
@@ -2062,8 +2066,8 @@ msgstr "已经有一张叫 {task} 的表。请用 --name 换个名字。"
 
 #: commands/local_run.py
 #, python-brace-format
-msgid "There is no table named {task} on this computer or in your workspace. Make one with se benchmark preview or se eval table"
-msgstr "这台电脑和你的工作区里都没有名为 {task} 的表。先用 se benchmark preview 或 se eval table 建一张"
+msgid "There is no table named {task} on this computer or in your workspace. Make one with se benchmark preview or se table show"
+msgstr "这台电脑和你的工作区里都没有名为 {task} 的表。先用 se benchmark preview 或 se table show 建一张"
 
 #: commands/local_run.py
 #, python-brace-format
@@ -2078,6 +2082,11 @@ msgstr "这些题还没有题目（instruction.md）：{tasks}"
 #: commands/table_cell.py
 msgid "This cell has no answer"
 msgstr "这一格没有答案"
+
+#: commands/table.py
+#, python-brace-format
+msgid "This command is now {command}. The old name goes away in the next version."
+msgstr "这条命令现在是 {command}。旧名称在下一个版本停用。"
 
 #: commands/agent_connect.py
 msgid "This computer's agents are not connected: run se agent connect"
@@ -2113,8 +2122,8 @@ msgid "This table does not say which runs it shows, so a column cannot be added 
 msgstr "这张表没有记录各列来自哪次运行，不能添加新的一列"
 
 #: commands/table_cell.py
-msgid "This task has no table with a standard column. Save one with se eval table FILE --task ID."
-msgstr "这个任务还没有带标准答案列的表。请用 se eval table FILE --task ID 保存一张。"
+msgid "This task has no table with a standard column. Save one with se table show FILE --task ID."
+msgstr "这个任务还没有带标准答案列的表。请用 se table show FILE --task ID 保存一张。"
 
 #: commands/files.py
 msgid "This trial left no files"
@@ -2252,8 +2261,8 @@ msgstr "变更说明"
 
 #: commands/runs.py
 #, python-brace-format
-msgid "What each task handed in, its scores, criteria and standard answers in one table: se eval table {run}"
-msgstr "每道题的产物、得分、评分标准和标准答案都在一张表里：se eval table {run}"
+msgid "What each task handed in, its scores, criteria and standard answers in one table: se table show {run}"
+msgstr "每道题的产物、得分、评分标准和标准答案都在一张表里：se table show {run}"
 
 #: commands/table_runs.py
 msgid "What to hand in (no single answer is the right one)"
@@ -2455,8 +2464,8 @@ msgid "actual"
 msgstr "实际回答"
 
 #: commands/table.py
-msgid "add a criterion to the rows of --row"
-msgstr "给 --row 指定的行加一条标准"
+msgid "add a criterion and score the answers shown on it"
+msgstr "加一条评分标准，并给表中的回答打这一条的分"
 
 #: commands/catalog.py
 msgid "add each task's task.toml [metadata]"
@@ -3048,16 +3057,16 @@ msgid "has waivers"
 msgstr "含豁免"
 
 #: commands/table.py
-msgid "have SuperEval score both answer columns of a task's table on its criteria; charged to your account"
-msgstr "由 SuperEval 按评分标准给一个任务的两列回答评分，费用计入你的账户"
+msgid "have SuperEval score the answers of a task's table on its criteria; charged to your account"
+msgstr "由 SuperEval 按评分标准给表中的回答打分，费用计入账户"
 
 #: commands/table.py
 msgid "have SuperEval write another answer in place of the bad standard one"
 msgstr "让 SuperEval 重新生成一个，替换标坏的标准答案"
 
 #: commands/table.py
-msgid "have SuperEval write the criteria of every question of a task's table from its confirmed standard answers; charged to your account"
-msgstr "由 SuperEval 根据已确认的标准答案，为一个任务的每道题生成评分标准，费用计入你的账户"
+msgid "have SuperEval write the criteria of a task's table from its confirmed standard answers, print them, or change one and score again what it touches"
+msgstr "由 SuperEval 按已确认的标准答案写评分标准；也可查看，或改一条并重新打受影响的分"
 
 #: text.py
 msgid "held out: scores only, no per-task artifacts"
@@ -3527,6 +3536,10 @@ msgstr "没有说明由谁做题：用 --agent、--harness 或 -m 指定；只�
 msgid "objectives in priority order, e.g. score,duration_sec. Use metrics.<key> only for custom metric.py output. the built-in metrics are {metrics}"
 msgstr "按优先级排列目标，例如 score,duration_sec。只有自定义 metric.py 的输出才写 metrics.<key>。内置指标有 {metrics}"
 
+#: commands/table.py
+msgid "of a saved table, print only these rows, such as 2, 1,3-5 or all, with every answer in full"
+msgstr "只看已存表格的这些行，例如 2、1,3-5 或 all，回答给出全文"
+
 #: commands/bridge.py
 msgid "on this computer: stop a bridge started here"
 msgstr "本机：停止在这里启动的连接"
@@ -3589,8 +3602,8 @@ msgid "only the custom driver takes --entrypoint"
 msgstr "只有 custom 驱动需要 --entrypoint"
 
 #: commands/table.py
-msgid "only these rows, such as 2, 1,3-5 or all: print their criteria, or change one"
-msgstr "只看这几行，例如 2、1,3-5 或 all：列出标准，或改其中一条"
+msgid "only these rows, such as 2, 1,3-5 or all: print their criteria, or change one. A change without it is made in every row it fits"
+msgstr "只对这些行，例如 2、1,3-5 或 all：查看评分标准，或改其中一条。修改时不写这一项，则改所有适用的行"
 
 #: commands/catalog.py
 msgid "only this split; leave it out for every split you can see"
@@ -4649,8 +4662,8 @@ msgstr "拉取的版本记录与所选题集不一致"
 
 #: commands/table.py
 #, python-brace-format
-msgid "the questions have no criteria yet. Run se benchmark criteria {task} first, then this command again. Do not score them another way"
-msgstr "这些题还没有评分标准。先运行 se benchmark criteria {task}，再运行这条命令。不要用别的办法打分"
+msgid "the questions have no criteria yet. Run se table criteria {task} first, then this command again. Do not score them another way"
+msgstr "这些题还没有评分标准。先运行 se table criteria {task}，再运行这条命令。不要用别的办法打分"
 
 #: commands/datasets.py
 msgid "the random seed for splitting (with --auto-split; the service picks one by default)"
@@ -4798,6 +4811,10 @@ msgstr "起始目录里没有智能体文件或脚本"
 #: commands/evolve.py
 msgid "the starting model, or for an existing scenario, which of its allowed models this run starts from"
 msgstr "初始模型，或在已有项目允许的模型中选本次起点"
+
+#: commands/table.py
+msgid "the table of a task: read its answers and scores, rate them, set the standard answers and criteria, and score"
+msgstr "任务的表格：查看回答和得分、评价、确定标准答案和评分标准、打分"
 
 #: commands/author.py
 msgid "the target agent needs both --target-driver and --target-model"
@@ -5364,8 +5381,8 @@ msgstr[0] "已连上 {count} 个智能体，共 {skills} 个技能："
 
 #: commands/local_run.py
 #, python-brace-format
-msgid "{count} answers were not scored: {reason}. Run se eval score {task} to go on"
-msgstr "{count} 个回答没评上分：{reason}。运行 se eval score {task} 继续"
+msgid "{count} answers were not scored: {reason}. Run se table score {task} to go on"
+msgstr "{count} 个回答没评上分：{reason}。运行 se table score {task} 继续"
 
 #: commands/runs.py
 #, python-brace-format

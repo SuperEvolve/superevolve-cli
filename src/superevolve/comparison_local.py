@@ -406,7 +406,7 @@ def _pair(reply: str) -> dict[str, str]:
 async def answer(launcher: Launcher, questions: list[dict[str, str]], work: Path, *, home: Path, cwd: Path, environ: Mapping[str, str], skill: str | None, model: str | None,
                  paired: bool, tell: Callable[[str], None], patience: float = PATIENCE, models: tuple[str, str] | None = None,
                  at_once: int = AT_ONCE, materials: Mapping[str, Path] | None = None, hands_in: Mapping[str, list[str]] | None = None) -> tuple[dict[str, Any], list[dict[str, str]]]:
-    """The answers as `se eval table` takes them, and why each question without one has none. `models`: where the platform
+    """The answers as `se table show` takes them, and why each question without one has none. `models`: where the platform
     takes model calls and the key for them, for a model of its own. `hands_in`: the files each question asks for, none for a reply."""
     given = {"home": home, "cwd": cwd, "environ": environ, "skill": skill, "model": model, "paired": paired, "tell": tell, "patience": patience, "at_once": at_once, "materials": materials or {}, "hands_in": hands_in or {}}
     if not models or not launcher.lent:

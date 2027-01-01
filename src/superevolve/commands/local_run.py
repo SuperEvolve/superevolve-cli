@@ -126,7 +126,7 @@ def _with_criteria(context: Context, root: Path, task: str) -> dict[str, dict] |
 
 
 def _not_scored(task: str) -> str:
-    return _("Not scored: the questions have no criteria yet. Run se benchmark criteria {task}, then se eval score {task}").format(task=task)
+    return _("Not scored: the questions have no criteria yet. Run se table criteria {task}, then se table score {task}").format(task=task)
 
 
 async def _scored(context: Context, root: Path, task: str, view: str, criteria: dict[str, dict] | None, result: Result) -> None:
@@ -141,7 +141,7 @@ async def _scored(context: Context, root: Path, task: str, view: str, criteria: 
     result.data["scores"] = count
     if count["stalled"]:
         result.data["scores_reason"] = reason
-        result.lines.append(_("{count} answers were not scored: {reason}. Run se eval score {task} to go on").format(count=count["stalled"], reason=reason, task=task))
+        result.lines.append(_("{count} answers were not scored: {reason}. Run se table score {task} to go on").format(count=count["stalled"], reason=reason, task=task))
 
 
 def combination(harness: str, model: str | None, skill: str | None, own: bool) -> str:
@@ -158,7 +158,7 @@ async def _asked(context: Context, args: argparse.Namespace, task: str, chosen: 
         return Result(data={"dry_run": True, "task_id": task, "harness": args.harness, "model": args.model, "model_source": args.model_source, "skill": args.skill, "tasks": chosen, "trials": len(chosen)},
                       lines=[ngettext("{count} question: {what}", "{count} questions: {what}", len(chosen)).format(count=len(chosen), what=told), _("Nothing started (--dry-run)")], brief=str(len(chosen)))
     run = await ask_computer(context, args, task, None if everything else chosen)
-    result = await table(context, argparse.Namespace(source=[], task=task, title=None, labels=None, skill=None, change=None, scope=None, questions=False, redraft=False))
+    result = await table(context, argparse.Namespace(source=[], task=task, title=None, labels=None, skill=None, change=None, scope=None, questions=False, redraft=False, row=None))
     result.data.update(computer=run["computer"], run_id=run["id"], **({"note": run["note"]} if run.get("note") else {}))
     if await asyncio.to_thread(_with_criteria, context, directory(context.home), task) == {}:
         result.data["scores_reason"] = "no_criteria"
@@ -174,13 +174,13 @@ async def run_local(context: Context, args: argparse.Namespace) -> Result:
         raise CliError("own_computer", _("This runs on the person's own computer, and this conversation is in the cloud: ask them to run the same command there"), REFUSED)
     task, _at, wanted = args.benchmark.partition("@")
     saved = task_views(versions(root), task) if TASK.fullmatch(task) else []
-    plain = {"source": [], "task": task, "title": None, "labels": None, "skill": None, "change": None, "scope": None, "questions": False, "redraft": False}
+    plain = {"source": [], "task": task, "title": None, "labels": None, "skill": None, "change": None, "scope": None, "questions": False, "redraft": False, "row": None}
     try:
         questions = (await table(context, argparse.Namespace(**{**plain, "questions": True}))).data["questions"]
     except Exception as error:
         if saved or getattr(error, "code", "") != "invalid_input":
             raise
-        raise invalid_input(_("There is no table named {task} on this computer or in your workspace. Make one with se benchmark preview or se eval table").format(task=task)) from error
+        raise invalid_input(_("There is no table named {task} on this computer or in your workspace. Make one with se benchmark preview or se table show").format(task=task)) from error
     saved = task_views(versions(root), task)
     plan = workflow(root, task, saved) or {}
     if wanted and plan.get("benchmark") != args.benchmark:

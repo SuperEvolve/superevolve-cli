@@ -2,8 +2,16 @@
 import shutil
 from pathlib import Path
 
-SKILLS = ("se-cli", "superevolve-benchmark", "superevolve-eval", "superevolve-evolve", "superevolve-starter-benchmark")
-FILES = tuple(f"skills/{name}/SKILL.md" for name in SKILLS) + ("skills/se-cli/scripts/preview.py",)
+SKILLS = ("se-cli", "superevolve-benchmark", "superevolve-eval", "superevolve-evolve", "superevolve-starter-benchmark", "superevolve-table")
+# The pages a skill has read when they are needed, so that the skill itself stays short enough to be read whole.
+PAGES = {
+    "superevolve-benchmark": ("autobench", "design", "task-format", "trajectories", "versions"),
+    "superevolve-eval": ("agents", "options", "own-model", "skill-run"),
+    "superevolve-evolve": ("acceptance", "options"),
+    "superevolve-table": ("format", "history", "import"),
+}
+FILES = tuple(f"skills/{name}/SKILL.md" for name in SKILLS) + tuple(
+    f"skills/{name}/references/{page}.md" for name, pages in PAGES.items() for page in pages) + ("skills/se-cli/scripts/preview.py",)
 
 
 def check_skills(root: Path):

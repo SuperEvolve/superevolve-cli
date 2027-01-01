@@ -275,7 +275,7 @@ def ended(run: models.EvalRun, waited: bool) -> Result:
     lines = summary(run)
     lines.append(text.held_out(run) if run.holdout else _("Each task's result: se eval trials {run}").format(run=run.eval_run_id))
     if run.settled and not run.holdout and run.trials.finished:
-        lines.append(_("What each task handed in, its scores, criteria and standard answers in one table: se eval table {run}").format(run=run.eval_run_id))
+        lines.append(_("What each task handed in, its scores, criteria and standard answers in one table: se table show {run}").format(run=run.eval_run_id))
     return Result(data={"eval_run": run.to_dict()}, lines=lines, brief=run.eval_run_id, exit_code=FAILED if waited and run.state in ENDED_BADLY else 0)
 
 
@@ -428,10 +428,10 @@ async def _column(context: Context, run_id: str, result: Result) -> None:
         shown = await fill_table(context, [run_id], None, None, None, signed_in(context))
     except (CliError, ApiError, OSError) as error:
         result.data["table_error"] = str(error)
-        result.lines.append(_("Its table could not be filled: {reason}. To try again: se eval table {run}").format(reason=error, run=run_id))
+        result.lines.append(_("Its table could not be filled: {reason}. To try again: se table show {run}").format(reason=error, run=run_id))
         return
     result.data["table"] = shown.data
-    result.lines = [line for line in result.lines if f"se eval table {run_id}" not in line] + shown.lines
+    result.lines = [line for line in result.lines if f"se table show {run_id}" not in line] + shown.lines
 
 
 async def status_command(context: Context, args: argparse.Namespace) -> Result:

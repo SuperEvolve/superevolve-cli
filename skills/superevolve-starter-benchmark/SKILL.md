@@ -7,7 +7,7 @@ description: Quickly triage a user's evaluation need by discovering existing pla
 
 成员提出一个评测需求时，优先做一层快速分流：先从已有评测集（广场公开集 + 当前工作区已有集）里找最贴合的题目，在 1–5 分钟内直接推现成集或快速拼出一套轻量**初版 Benchmark**，让成员立刻看到可测的交付物；需要私有场景、高难度定制或按真实轨迹深度扩题时，再交给 AutoBench 走重版本构建与 Evolve。
 
-只想预览题稿或比较已有回答时，不启动组题。预览或修改本机题稿，按[出题技能](../superevolve-benchmark/SKILL.md)的「把正在写的题放在侧边栏」操作。比较已有答卷按[评测技能](../superevolve-eval/SKILL.md)处理。
+只想预览题稿或比较已有回答时，不启动组题。预览或修改本机题稿，按[出题技能](../superevolve-benchmark/SKILL.md)的「把正在写的题放在侧边栏」操作。比较已有答卷按[表格技能](../superevolve-table/SKILL.md)处理。
 
 ## 什么时候走快速组题，什么时候走 AutoBench
 
@@ -29,7 +29,7 @@ se benchmark tasks <评测集名> --metadata --jsonl
 
 1. **单套高匹配（已覆盖核心场景）**：不需要重建，直接推荐这套现成评测集；如果原题集很大，可以先拉下来抽一个小样本初版，或直接说明建议先测这套。
 2. **跨套互补（拼 1–3 套里的题更贴近需求）**：拉取来源评测集，挑出 **6–10 道**最贴合的题（一般不超过 12 道，避免首轮试跑太慢、太贵），组合成一套新的工作区初版评测集并立即推上去。
-3. **小火花 / 本地 Agent 现场直出初版（无现成匹配但只需少量快速验证题）**：直接按 `superevolve-benchmark` 的「现场生成题目并上传平台」规范，用 `se benchmark init` 起步现场编写少量 Harbor 题目（每题 `task.toml [metadata]` 必填 `reward_type = "binary" | "continuous"`），先跑 `se benchmark check static <目录>`（本地秒级），再跑 `se benchmark check sandbox <目录>`（或按需加 `se benchmark check agent <目录>` 做强弱试跑与独立审题），过关后用 `se benchmark push --version 0.1.0 --default` 直接上传登记为平台 Benchmark，几分钟内即可开测。
+3. **小火花 / 本地 Agent 现场直出初版（无现成匹配但只需少量快速验证题）**：直接按[题目格式](../superevolve-benchmark/references/task-format.md)，用 `se benchmark init` 起步现场编写少量 Harbor 题目（每题 `task.toml [metadata]` 必填 `reward_type = "binary" | "continuous"`），先跑 `se benchmark check static <目录>`（本地秒级），再跑 `se benchmark check sandbox <目录>`（或按需加 `se benchmark check agent <目录>` 做强弱试跑与独立审题），过关后用 `se benchmark push --version 0.1.0 --default` 直接上传登记为平台 Benchmark，几分钟内即可开测。
 4. **后台 AutoBench 深度定制与自动 Evolve（大批量、高难度、强弱区分度自动闭环）**：转去 `superevolve-benchmark` 请成员确认后启动 `se benchmark author start` 走后台重版本构建与多轮自动质检返工（也可在方式 2/3 推出 `v1` 之后再带 `--base-version 1` 升级）。
 
 ## 如何用现有命令组合初版 Benchmark

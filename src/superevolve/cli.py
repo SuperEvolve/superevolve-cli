@@ -39,6 +39,7 @@ from .commands import (
     plaza,
     runs,
     skills,
+    table,
     tools,
     trajectories,
     update,
@@ -63,7 +64,7 @@ if TYPE_CHECKING:
     import httpx
 
 # In the order `se --help` lists them.
-AREAS = (auth, workspace, benchmark, runs, agent, plaza, evolve, bridge, skills, tools, trajectories, catalog, doctor, update, telemetry_command, completion, conversations)
+AREAS = (auth, workspace, benchmark, runs, table, agent, plaza, evolve, bridge, skills, tools, trajectories, catalog, doctor, update, telemetry_command, completion, conversations)
 
 
 # argparse's own messages, which it writes in English whatever the language: each is said again
@@ -72,7 +73,7 @@ AREAS = (auth, workspace, benchmark, runs, agent, plaza, evolve, bridge, skills,
 MOVED = {
     ("se", "dataset"): "se benchmark", ("se", "bench"): "se benchmark", ("se", "init"): "se benchmark init", ("se", "check"): "se benchmark check",
     ("se", "run"): "se eval run", ("se", "status"): "se eval status", ("se", "trials"): "se eval trials", ("se", "cancel"): "se eval cancel",
-    ("se", "artifacts"): "se eval artifacts", ("se", "download"): "se eval download", ("se", "tasks"): "se eval list", ("se", "compare"): "se eval table",
+    ("se", "artifacts"): "se eval artifacts", ("se", "download"): "se eval download", ("se", "tasks"): "se eval list", ("se", "compare"): "se table show",
     ("se", "harness"): "se agent", ("se", "agents"): "se plaza", ("se", "skills"): "se agent setup", ("se", "tools"): "se tool", ("se", "trajectories"): "se trajectory",
     ("se skill", "install"): "se agent setup", ("se skill", "update"): "se update",
     ("se benchmark", "start"): "se benchmark author start",

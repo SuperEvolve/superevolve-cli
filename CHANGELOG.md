@@ -5,6 +5,31 @@ rename or remove commands, flags, error codes, exit codes and `--json` fields; e
 listed under **Breaking** with its old and new form. A patch release (0.3.0 → 0.3.1) only fixes and
 adds, and never breaks a command line that worked.
 
+## 0.7.0
+
+### Breaking
+
+What a person does to a task's table is now one group, `se table`. The old names work in this version, say what they are
+called now and are not listed in `--help`; they go away in the next one.
+
+| Was | Is |
+| --- | --- |
+| `se eval table` | `se table show` |
+| `se benchmark review` | `se table review` |
+| `se benchmark criteria` | `se table criteria` |
+| `se eval score` | `se table score` |
+
+In what `se table criteria --add`, `--change` and `--remove` return, each of `scores` names its `column` in place of `side`.
+
+### Added
+
+- `se table show TASK --json` returns what the table says under `table`: every row's task, standard answer, actual answers,
+  criteria and scores. `--row ROWS` prints some rows, with their answers in full.
+- `--add`, `--change` and `--remove` need no `--row`: the change is made in every row it fits. Answers the table shows are
+  scored on it even when they had no score before, in a table that has been scored.
+- The `superevolve-table` skill holds the rules of the table. The other skills are short enough to be read whole, and keep
+  what is seldom needed in `references/`.
+
 ## 0.6.4
 
 ### Added

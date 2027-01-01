@@ -37,7 +37,7 @@ def test_compare_is_offline_even_with_an_account_and_auto_updates(tmp_path, monk
     if use_file:
         (tmp_path / "input.json").write_text(source)
     out = io.StringIO()
-    code = cli.main(["--json", "eval", "table", "input.json" if use_file else "-"], cwd=tmp_path, home=tmp_path,
+    code = cli.main(["--json", "table", "show", "input.json" if use_file else "-"], cwd=tmp_path, home=tmp_path,
                     environ={"SE_CLIENT": "codex", "LC_ALL": "en", "SE_KEY": "unused"}, auto_update=True,
                     stdin=io.StringIO("" if use_file else source), stdout=out)
     result = json.loads(out.getvalue())
@@ -98,7 +98,7 @@ def test_compare_keeps_distinct_versions_and_can_reopen_without_the_input(tmp_pa
 
     def run(*args, answer=""):
         payload = {"title": "Plan", "rows": [{**ROW, "after": answer}], "guidance": "Find evidence"}
-        return cli.main(["eval", "table", *args, "--json"], home=tmp_path, environ={"LC_ALL": "en"},
+        return cli.main(["table", "show", *args, "--json"], home=tmp_path, environ={"LC_ALL": "en"},
                         stdout=io.StringIO(), stderr=io.StringIO(), stdin=io.StringIO(json.dumps(payload)))
 
     assert run() != 0
@@ -172,7 +172,7 @@ def test_compare_attaches_only_the_version_artifacts_without_rewriting_history(t
     result = {"name": "命名清单 · 22 项", "content": "| name |"}
 
     def run(**extra):
-        return cli.main(["eval", "table", "-", "--json"], home=tmp_path, environ={"LC_ALL": "en"},
+        return cli.main(["table", "show", "-", "--json"], home=tmp_path, environ={"LC_ALL": "en"},
                         stdin=io.StringIO(json.dumps({"rows": [ROW], **extra})), stdout=io.StringIO(), stderr=io.StringIO())
 
     assert run() == 0
@@ -239,7 +239,7 @@ def test_pairs_share_the_same_local_skill_history_and_reject_incomplete_answers(
         return "http://127.0.0.1:1234/"
 
     def run(*args):
-        return cli.main(["eval", "table", *args, "--json"], home=tmp_path, cwd=tmp_path, environ={}, stdout=io.StringIO(), stderr=io.StringIO())
+        return cli.main(["table", "show", *args, "--json"], home=tmp_path, cwd=tmp_path, environ={}, stdout=io.StringIO(), stderr=io.StringIO())
 
     monkeypatch.setattr(panel, "comparison_link", local)
     a = {"question": "q", "reply": "original", "complete": True, "stop_reason": "end_turn"}
@@ -362,7 +362,7 @@ def test_task_keeps_history_scopes_and_opens_results_first(tmp_path, monkeypatch
     monkeypatch.setattr(panel, "comparison_link", lambda home, page, environ, **kw: pages.append(page) or "http://127.0.0.1:1234/console/panel.html")
     def invoke(*args, value=None, success=True):
         out = io.StringIO()
-        status = cli.main(["eval", "table", "--task", "my-task", "--json", *args], cwd=tmp_path, home=tmp_path,
+        status = cli.main(["table", "show", "--task", "my-task", "--json", *args], cwd=tmp_path, home=tmp_path,
                           environ={"SE_CLIENT": "codex", "LC_ALL": "en"}, stdin=io.StringIO(json.dumps(value)),
                           stdout=out, stderr=io.StringIO())
         assert (status == 0) == success
@@ -452,7 +452,7 @@ def test_a_reply_is_rated_in_the_page_and_read_by_the_same_command(tmp_path, mon
 
     def asked():
         out = io.StringIO()
-        assert cli.main(["eval", "table", "--task", "one", "--json"], home=tmp_path, cwd=tmp_path, environ={"LC_ALL": "en"}, stdout=out) == 0
+        assert cli.main(["table", "show", "--task", "one", "--json"], home=tmp_path, cwd=tmp_path, environ={"LC_ALL": "en"}, stdout=out) == 0
         return json.loads(out.getvalue())
 
     assert {(i["original"], i["reply"], i["rating"]) for i in asked()["ratings"]} == {(ROW["original"], ROW["before"], "bad"), ("second", ROW["after"], "fair")}
@@ -557,7 +557,7 @@ def test_supereval_writes_the_criteria_question_by_question(tmp_path, monkeypatc
     assert [body["model"] for body in sent] == ["m"]  # The rest would be refused alike.
 
     for more in (["one"], ["other"], []):  # Not signed in, or no table.
-        assert cli.main(["benchmark", "criteria", *more, "--json"], home=tmp_path, cwd=tmp_path, environ={"LC_ALL": "en"},
+        assert cli.main(["table", "criteria", *more, "--json"], home=tmp_path, cwd=tmp_path, environ={"LC_ALL": "en"},
                         stdout=io.StringIO(), stderr=io.StringIO()) != 0
 
     kept[keys[2]] = {"question_id": keys[2], "state": "failed", "model": "m"}
@@ -667,7 +667,7 @@ def test_supereval_scores_the_answers_of_one_side(tmp_path, monkeypatch):
         finally:
             server.shutdown()
     for more in (["one"], []):  # Not signed in, or no table named.
-        assert cli.main(["eval", "score", *more, "--json"], home=tmp_path, cwd=tmp_path, environ={"LC_ALL": "en"}, stdout=io.StringIO(), stderr=io.StringIO()) != 0
+        assert cli.main(["table", "score", *more, "--json"], home=tmp_path, cwd=tmp_path, environ={"LC_ALL": "en"}, stdout=io.StringIO(), stderr=io.StringIO()) != 0
 
     def bare(request):
         return httpx.Response(200, json={"criteria": [], "scores": []}) if request.method == "GET" else httpx.Response(400, json={"error": {"code": "invalid_request", "message": "write them first"}})
@@ -675,8 +675,8 @@ def test_supereval_scores_the_answers_of_one_side(tmp_path, monkeypatch):
     monkeypatch.setattr("superevolve.comparison_rubrics.httpx.AsyncClient", lambda **more: client(**{**more, "transport": httpx.MockTransport(bare)}))
     monkeypatch.setattr("superevolve.commands.table.httpx.Client", lambda **more: plain(**{**more, "transport": httpx.MockTransport(bare)}))
     monkeypatch.setattr("superevolve.side_panel.open_comparison", lambda *_a, **_k: None)
-    assert cli.main(["eval", "score", "one", "--json"], home=tmp_path, cwd=tmp_path, environ={"LC_ALL": "en", "SE_API": "https://x.test", "SE_KEY": "ACCOUNT-KEY", "SE_EVAL_API": "https://eval.test"}, stdout=io.StringIO(), stderr=said) == 2
-    assert "se benchmark criteria one" in said.getvalue()
+    assert cli.main(["table", "score", "one", "--json"], home=tmp_path, cwd=tmp_path, environ={"LC_ALL": "en", "SE_API": "https://x.test", "SE_KEY": "ACCOUNT-KEY", "SE_EVAL_API": "https://eval.test"}, stdout=io.StringIO(), stderr=said) == 2
+    assert "se table criteria one" in said.getvalue()
 
 
 def test_each_question_keeps_its_good_answer_and_has_a_bad_one_replaced(tmp_path, monkeypatch):
@@ -765,7 +765,7 @@ def test_each_question_keeps_its_good_answer_and_has_a_bad_one_replaced(tmp_path
 
     def run(*more):
         out, err = io.StringIO(), io.StringIO()
-        code = cli.main(["benchmark", "review", "one", *more, "--json"], home=tmp_path, cwd=tmp_path, environ={"LC_ALL": "en"}, stdout=out, stderr=err)
+        code = cli.main(["table", "review", "one", *more, "--json"], home=tmp_path, cwd=tmp_path, environ={"LC_ALL": "en"}, stdout=out, stderr=err)
         return json.loads(out.getvalue()) if code == 0 else err.getvalue() + out.getvalue()
 
     seen = run("1")
@@ -836,8 +836,8 @@ def test_a_table_is_told_by_what_is_given_and_the_old_command_names_the_new_one(
     def run(*args):
         out, err = io.StringIO(), io.StringIO()
         return cli.main(list(args), cwd=tmp_path, home=tmp_path, environ={"LC_ALL": "en"}, stdout=out, stderr=err), err.getvalue()
-    assert all("se eval table" in run("compare", *more)[1] for more in ([], ["x.json"], ["--task", "one"]))
-    assert "No such file, evaluation run or saved task: missing.json" in run("eval", "table", "missing.json")[1]
+    assert all("se table show" in run("compare", *more)[1] for more in ([], ["x.json"], ["--task", "one"]))
+    assert "No such file, evaluation run or saved task: missing.json" in run("table", "show", "missing.json")[1]
     (tmp_path / "fill.json").write_text(json.dumps({"rows": [{"case": "one", "standard": {"reply": "a"}}]}))
-    assert "--task" in run("eval", "table", "fill.json")[1]
-    assert run("eval", "table", "a", "b", "c")[0] == 2
+    assert "--task" in run("table", "show", "fill.json")[1]
+    assert run("table", "show", "a", "b", "c")[0] == 2

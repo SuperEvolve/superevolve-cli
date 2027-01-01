@@ -48,7 +48,7 @@ def preview(home, bench, *more):
 
 
 def rate(home, row, value="good", *more):
-    return run(home, "benchmark", "review", "webnovel", str(row), "--rate", value, *more)
+    return run(home, "table", "review", "webnovel", str(row), "--rate", value, *more)
 
 
 def criteria(root, *texts):
@@ -181,7 +181,7 @@ def test_the_judge_scores_each_criterion_or_fails_without_a_score(tmp_path, benc
 def test_what_a_file_says_is_there_to_write_criteria_from(tmp_path, bench):
     (bench / "t3/solution/solve.sh").write_text("#!/usr/bin/env bash\ncat > /app/out.csv <<'END'\na,b\n1,2\nEND\n")
     page = preview(tmp_path, bench)
-    row = run(tmp_path, "benchmark", "review", "webnovel", "3")
+    row = run(tmp_path, "table", "review", "webnovel", "3")
     assert "a,b\n1,2" in json.dumps(row, ensure_ascii=False).replace("\\n", "\n") and page["files"]["with_files"] == 1
 
 

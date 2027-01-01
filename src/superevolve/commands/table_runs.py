@@ -1,4 +1,4 @@
-"""se eval table RUN: the table of one or two evaluations, filled with all the platform keeps of them. What a task asks,
+"""se table show RUN: the table of one or two evaluations, filled with all the platform keeps of them. What a task asks,
 its answer, what is judged and what a run left are read by the evaluation service, row by row, as the site shows them."""
 
 from __future__ import annotations

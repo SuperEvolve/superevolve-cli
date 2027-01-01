@@ -206,7 +206,7 @@ def test_a_table_opens_signed_out_and_says_when_the_workspace_did_not_answer(tmp
 
     def asked(**environ):
         out = io.StringIO()
-        assert cli.main(["eval", "table", "naming", "--json"], home=tmp_path, cwd=tmp_path, environ={"LC_ALL": "en", "SE_TELEMETRY": "0", **environ}, stdout=out) == 0
+        assert cli.main(["table", "show", "naming", "--json"], home=tmp_path, cwd=tmp_path, environ={"LC_ALL": "en", "SE_TELEMETRY": "0", **environ}, stdout=out) == 0
         return json.loads(out.getvalue())
 
     assert "workspace_reached" not in asked()

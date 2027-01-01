@@ -111,8 +111,8 @@ def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentP
     init.set_defaults(handler=init_command)
 
     preview = subcommands.add_parser("preview", parents=[common], help=_("open a benchmark being written on this computer as a table, to rate its expected answers"), description=_(
-        "Saves the questions and expected answers in the directory as the table of a task, and runs nothing. The answers are rated there, or with se benchmark review; "
-        "se benchmark criteria then writes the criteria, and se benchmark push NAME makes a benchmark of what was confirmed. Run it again after changing the files: ratings stay with the answers they were given to."))
+        "Saves the questions and expected answers in the directory as the table of a task, and runs nothing. The answers are rated there, or with se table review; "
+        "se table criteria then writes the criteria, and se benchmark push NAME makes a benchmark of what was confirmed. Run it again after changing the files: ratings stay with the answers they were given to."))
     preview.add_argument("--name", help=_("the name of the task: its table, its benchmark and its runs all go by it; defaults to the directory's name"))
     preview.add_argument("directory", help=_("a task directory (with task.toml), or a benchmark directory with one subdirectory per task"))
     preview.set_defaults(handler=preview_command)
@@ -597,7 +597,7 @@ async def preview_command(context: Context, args: argparse.Namespace) -> Result:
         raise invalid_input(_("{name} cannot be a benchmark name: use 2 to 63 lowercase letters, digits and hyphens, and choose another with --name").format(name=name))
     from .table import table as open_table
     keep(root, directory, name)
-    saved = await open_table(context, argparse.Namespace(source=[], task=name, title=None, labels=None, skill=None, change=None, scope=None, questions=False, redraft=False))
+    saved = await open_table(context, argparse.Namespace(source=[], task=name, title=None, labels=None, skill=None, change=None, scope=None, questions=False, redraft=False, row=None))
     result.data.update({key: value for key, value in saved.data.items() if key not in result.data})
     result.lines += saved.lines
     return result

@@ -68,7 +68,7 @@ async def push_table(context: Context, args: argparse.Namespace) -> Result:
         built = build(root, task, written, into, language=spoken().split("-")[0].split("_")[0], environment=environment)
         told = {"task_id": task, "tasks": built.tasks, "left_out": built.left_out, "own_grading": built.own_grading}
         if not built.tasks:
-            raise CliError("invalid_input", "\n".join([_("No question of {task} is ready: rate its expected answers good, then run se benchmark criteria {task}").format(task=task), *_left(built)]), USAGE, extra=told)
+            raise CliError("invalid_input", "\n".join([_("No question of {task} is ready: rate its expected answers good, then run se table criteria {task}").format(task=task), *_left(built)]), USAGE, extra=told)
         report = check_benchmark_static(into)
         if not report.passed:
             wrong = [{"case": one.task_id, "problems": [str(each) for each in one.errors]} for one in report.tasks if one.errors]

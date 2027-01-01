@@ -113,7 +113,7 @@ def test_the_command_puts_files_in_and_says_how_many_cells_have_them(tmp_path, m
 
     def run(*args):
         out, err = io.StringIO(), io.StringIO()
-        code = cli.main(["--json", "eval", "table", *args], cwd=tmp_path, home=tmp_path, environ={"LC_ALL": "en"}, stdout=out, stderr=err)
+        code = cli.main(["--json", "table", "show", *args], cwd=tmp_path, home=tmp_path, environ={"LC_ALL": "en"}, stdout=out, stderr=err)
         return code, json.loads(out.getvalue() or err.getvalue())
     rows = [{"original": case, "before": "score 1", "after": "score 2"} for case in CASES]
     (tmp_path / "t.json").write_text(json.dumps({"title": "Plots", "columns": ["Task", "A", "B"], "rows": rows}))
@@ -288,14 +288,14 @@ def test_a_table_without_words_is_filled_and_read_back_by_row(tmp_path, monkeypa
                                                  "rows": [{"original": "Make slides", "before": "", "after": "Done"}]}))
     (tmp_path / "f.json").write_text(json.dumps({"rows": [{"case": "one", "criteria": ["Clear"], "before": {"files": [], "score": 50, "scores": marks(50), "note": "Not kept"}}]}))
     api = FakeApi()
-    assert se(["--json", "eval", "table", "t.json", "--task", "slides"], home=tmp_path, api=api).code == 0
-    put = se(["--json", "eval", "table", "f.json", "--task", "slides"], home=tmp_path, api=api)
+    assert se(["--json", "table", "show", "t.json", "--task", "slides"], home=tmp_path, api=api).code == 0
+    put = se(["--json", "table", "show", "f.json", "--task", "slides"], home=tmp_path, api=api)
     assert put.code == 0 and put.json()["to_check"] == {"count": 0, "first": []}
-    row = se(["--json", "benchmark", "review", "slides", "1"], home=tmp_path, api=api).json()
+    row = se(["--json", "table", "review", "slides", "1"], home=tmp_path, api=api).json()
     assert (row["case"], row["criteria"], row["after"]) == ("one", ["Clear"], "Done")
     assert row["before_output"] == {"files": [], "score": 50, "scores": marks(50), "note": "Not kept", "reply": ""}
-    assert se(["--json", "benchmark", "review", "slides", "2"], home=tmp_path, api=api).code == 2
-    assert se(["--json", "benchmark", "review", "slides", "1", "--rate", "good"], home=tmp_path, api=api).code == 2  # Rating still takes a table with a standard column.
+    assert se(["--json", "table", "review", "slides", "2"], home=tmp_path, api=api).code == 2
+    assert se(["--json", "table", "review", "slides", "1", "--rate", "good"], home=tmp_path, api=api).code == 2  # Rating still takes a table with a standard column.
 
 
 def test_a_draft_is_corrected_and_what_was_rated_is_not(tmp_path, monkeypatch):
@@ -305,7 +305,7 @@ def test_a_draft_is_corrected_and_what_was_rated_is_not(tmp_path, monkeypatch):
     def put(cases, *more, words="Done", runs=("a", "b")):
         (tmp_path / "t.json").write_text(json.dumps({"title": "Desk", "columns": ["Task", "A", "B"], "case_ids": cases, "runs": [ran(one) for one in runs],
                                                      "rows": [{"original": case, "before": words, "after": words} for case in cases]}))
-        return se(["--json", "eval", "table", "t.json", "--task", "desk", *more], home=tmp_path, api=api)
+        return se(["--json", "table", "show", "t.json", "--task", "desk", *more], home=tmp_path, api=api)
 
     first = put(["one"])
     assert first.code == 0
@@ -327,15 +327,15 @@ def test_an_evaluation_is_handed_over_once_its_questions_and_head_are_there(tmp_
 
     def put(what):
         (tmp_path / "f.json").write_text(json.dumps(what))
-        return se(["--json", "eval", "table", "f.json", "--task", "desk"], home=tmp_path, api=api).json()
+        return se(["--json", "table", "show", "f.json", "--task", "desk"], home=tmp_path, api=api).json()
 
     (tmp_path / "t.json").write_text(json.dumps({"title": "Desk", "columns": ["Task", "A", "B"], "case_ids": ["one", "two"], "runs": [{"id": "a"}, ran("b", model="")],
                                                  "rows": [{"original": "Add the bill up", "before": "4", "after": "5"}, {"original": "two", "before": "7", "after": "7"}]}))
-    refused = se(["--json", "eval", "table", "t.json", "--task", "desk"], home=tmp_path, api=api)
+    refused = se(["--json", "table", "show", "t.json", "--task", "desk"], home=tmp_path, api=api)
     assert refused.code == 2 and "a: prompt, model, harness; b: model" in refused.err and not versions(tmp_path / ".config/superevolve/comparisons")
     given = json.loads((tmp_path / "t.json").read_text())
     (tmp_path / "t.json").write_text(json.dumps({**given, "runs": [ran("a"), ran("b")]}))
-    new = se(["--json", "eval", "table", "t.json", "--task", "desk"], home=tmp_path, api=api).json()
+    new = se(["--json", "table", "show", "t.json", "--task", "desk"], home=tmp_path, api=api).json()
     assert new["ready"] is False and not {"url", "open"} & set(new) and not opened
     assert {what: one["count"] for what, one in new["must_fix"].items()} == {"task": 1}
     assert {what: one["count"] for what, one in new["optional"].items()} == {"standard": 2, "criteria": 2, "score": 4}
@@ -350,7 +350,7 @@ def test_an_evaluation_is_handed_over_once_its_questions_and_head_are_there(tmp_
     done = put({"runs": made, "rows": [{"case": "one", "because": {"check": "The judge rounds up"}}]})
     assert done["ready"] is True and done["explained"] == 1 and {"url", "open"} & set(done) and len(opened) == 1
     assert done["optional"]["standard"] == {"count": 2, "first": ["one", "two"]}  # Told, and in nobody's way.
-    person = se(["eval", "table", "--task", "desk"], home=tmp_path, api=api)
+    person = se(["table", "show", "--task", "desk"], home=tmp_path, api=api)
     assert person.code == 0 and len(opened) == 2
 
 

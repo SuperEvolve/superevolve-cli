@@ -79,7 +79,7 @@ async def show_versions(context: Context, scenario: str, result: Result) -> None
     except (CliError, ApiError, ApiConnectionError, OSError) as error:
         if not isinstance(error, CliError) or error.code != "nothing_kept":
             result.data["table_error"] = str(error)
-            result.lines.append(_("Its table could not be filled: {reason}. To try again: se eval table {run}").format(reason=error, run=scenario))
+            result.lines.append(_("Its table could not be filled: {reason}. To try again: se table show {run}").format(reason=error, run=scenario))
         return
     result.data["table"] = shown.data
     result.lines += shown.lines

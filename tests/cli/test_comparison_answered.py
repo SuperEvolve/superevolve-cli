@@ -32,7 +32,7 @@ def run(tmp_path):
 
     def go(*more, answers=None):
         out, err = io.StringIO(), io.StringIO()
-        code = cli.main(["eval", "table", *more, "--json"], home=tmp_path, cwd=tmp_path, environ={"LC_ALL": "en", "SE_TELEMETRY": "0"},
+        code = cli.main(["table", "show", *more, "--json"], home=tmp_path, cwd=tmp_path, environ={"LC_ALL": "en", "SE_TELEMETRY": "0"},
                         stdin=io.StringIO(json.dumps(answers)), stdout=out, stderr=err)
         return json.loads(out.getvalue()) if code == 0 else json.loads(err.getvalue())["error"]["message"]
     go.root = root
