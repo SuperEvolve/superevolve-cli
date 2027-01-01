@@ -28,6 +28,14 @@ def rubrics(place: Mapping[str, str], task: str, client: httpx.Client) -> dict[s
             for one in answer.json()["criteria"]}
 
 
+def saved_benchmark(place: Mapping[str, str], task: str, client: httpx.Client) -> dict | None:
+    """The benchmark saved from the table, which SuperEval brings up to date by itself, and whether the last change is in it."""
+    answer = client.get(place["eval"] + "/v1/tables", params={"task_id": task}, headers=headers(place))
+    answer.raise_for_status()
+    tables = answer.json().get("tables") or [{}]
+    return tables[0].get("benchmark")
+
+
 def questions(plan: dict, rows: list[dict], rated: Mapping[str, str]) -> list[dict]:
     """What the service reads for each row: as it was asked, both answers and how the person rated them."""
     from .comparison import BLANK

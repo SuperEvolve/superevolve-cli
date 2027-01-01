@@ -27,6 +27,8 @@ In what `se table criteria --add`, `--change` and `--remove` return, each of `sc
   criteria and scores. `--row ROWS` prints some rows, with their answers in full.
 - `--add`, `--change` and `--remove` need no `--row`: the change is made in every row it fits. Answers the table shows are
   scored on it even when they had no score before, in a table that has been scored.
+- A benchmark saved from a table follows it: SuperEval makes the next version by itself when criteria, a standard answer or a
+  rating change. `se table show` and `se table criteria` say under `benchmark` which version has the change.
 - The `superevolve-table` skill holds the rules of the table. The other skills are short enough to be read whole, and keep
   what is seldom needed in `references/`.
 

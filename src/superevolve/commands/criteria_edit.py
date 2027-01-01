@@ -13,7 +13,7 @@ from ..comparison import read, versions
 from ..comparison_answers import Answers
 from ..comparison_contents import shown
 from ..comparison_criteria import change, every_answer, found, rows_of
-from ..comparison_rubrics import asked, generate, rubrics
+from ..comparison_rubrics import asked, generate, rubrics, saved_benchmark
 from ..comparison_scores import _listed
 from ..comparison_store import AT_ONCE, bring_together
 from ..comparison_tasks import task_views, validate_task
@@ -75,6 +75,10 @@ async def edit_criteria(context: Context, root: Path, task: str, place: dict[str
                 more, late, _code = await generate(place, task, some, model=model)
                 count, reason = {k: count[k] + more[k] for k in count}, late or reason
         after = {(one["question_id"], one["answer_id"]): one for one in _listed(place, task, client) if one["state"] == "done"} if standard or actual else {}
+        try:
+            saved = saved_benchmark(place, task, client)
+        except (httpx.HTTPError, ValueError):
+            saved = None  # The change is made either way.
     told = []
     for row in picked:
         key = keys[row - 1]
@@ -83,8 +87,14 @@ async def edit_criteria(context: Context, root: Path, task: str, place: dict[str
                   for at, one in after.items() if at[0] == key and at in due]
         told.append({"row": row, "task": names[row - 1], "criteria": held[key], "scores": sorted(scores, key=lambda one: one["column"] != "standard")})
     result.data.update(rows=told, scores=count, **({"reason": reason} if count["stalled"] else {}))
+    if saved:
+        result.data["benchmark"] = saved
     result.brief = str(len(picked))
     result.lines = [line for one in told for line in (f"{one['row']}. {one['task']}", *(f"   {s['column']}: {s.get('before', '-')} -> {s['after']}" + (f"  {s['reason']}" if s.get("reason") else "") for s in one["scores"]))]
+    if saved and saved["state"] == "current":
+        result.lines.append(_("The benchmark {name} has it, as version {version}").format(name=saved["name"], version=saved.get("version", "")))
+    elif saved:
+        result.lines.append(_("The benchmark {name} does not have it yet: SuperEval brings it in by itself, before the next run at the latest").format(name=saved["name"]))
     if count["stalled"]:
         result.lines.append(_("The criteria are changed, but {count} answers were not scored: {reason}. Run se table score {task}").format(count=count["stalled"], reason=reason, task=task))
     return result

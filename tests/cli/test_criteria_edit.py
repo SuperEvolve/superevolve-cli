@@ -19,7 +19,7 @@ class SuperEval:
     """Criteria by question and scores by the text they were given on, as the service keeps them."""
 
     def __init__(self):
-        self.held, self.scores, self.judged, self.turn, self.fails = {}, {}, [], threading.Lock(), False
+        self.held, self.scores, self.judged, self.turn, self.fails, self.saved = {}, {}, [], threading.Lock(), False, None
 
     def listed(self):
         return [{"question_id": q, "answer_id": a, "state": "done", "score": round(sum(by.values()) / len(by)),
@@ -27,6 +27,8 @@ class SuperEval:
                 for (q, a), by in self.scores.items() if list(by) == self.held[q]]
 
     def __call__(self, request):
+        if request.url.path == "/v1/tables":
+            return httpx.Response(200, json={"tables": [{"benchmark": self.saved}] if self.saved else []})
         path = request.url.path.removeprefix("/v1/criteria").strip("/").split("/")
         body = json.loads(request.content) if request.content else {}
         with self.turn:
@@ -181,3 +183,11 @@ def test_rows_and_criteria_are_named_as_people_write_them():
         with pytest.raises(CliError):
             rows_of(wrong, 6)
     assert found(["好念", "好念不拗口"], "好念") == "好念" and found(["ab", "abc"], "b") is None and found(["ab"], "0") is None
+
+
+def test_a_change_says_which_version_of_the_saved_benchmark_has_it(table):
+    root, service, run = table
+    score(root, service)
+    service.saved = {"name": "names", "version": "1.0.1", "state": "current", "left_out": []}
+    assert run("criteria", "--row", "1", "--add", "好念")["benchmark"]["version"] == "1.0.1"
+    assert "benchmark" not in run("criteria", "--row", "1")

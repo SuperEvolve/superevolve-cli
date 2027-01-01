@@ -1914,6 +1914,16 @@ msgstr "智能体的回复，或题目要求的文件"
 msgid "The background process still runs the older se: run se agent connect"
 msgstr "后台进程还在用旧版 se：请运行 se agent connect"
 
+#: commands/criteria_edit.py
+#, python-brace-format
+msgid "The benchmark {name} does not have it yet: SuperEval brings it in by itself, before the next run at the latest"
+msgstr "这次的改动还没进评测集 {name}：会自动更新，最晚在下次评测之前"
+
+#: commands/criteria_edit.py
+#, python-brace-format
+msgid "The benchmark {name} has it, as version {version}"
+msgstr "评测集 {name} 已更新为 {version} 版，这次的改动在里面"
+
 #: commands/table_push.py
 #, python-brace-format
 msgid "The check in the cloud did not start: {reason}"

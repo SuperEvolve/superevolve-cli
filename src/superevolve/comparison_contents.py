@@ -9,7 +9,7 @@ import httpx
 
 from .comparison_answers import Answers
 from .comparison_outputs import with_outputs
-from .comparison_rubrics import rubrics
+from .comparison_rubrics import rubrics, saved_benchmark
 from .comparison_scores import _listed
 
 LONG = 1500  # Characters of an answer given when every row is; one row asked for by number has its answers whole.
@@ -57,12 +57,13 @@ def contents(root: Path, task: str, view: str, page: dict, place: Mapping[str, s
         return {"columns": page["columns"], "rows": [{"row": at, **told[at - 1]} for at in rows or range(1, len(told) + 1)]}
     held: dict[str, dict] = {}
     scores: dict[tuple[str, str], dict] = {}
-    reached = True
+    reached, saved = True, None
     if place:
         try:
             with httpx.Client(timeout=15) as client:
                 held = {key: one for key, one in rubrics(place, task, client).items() if one["state"] == "done"}
                 scores = {(one["question_id"], one["answer_id"]): one for one in _listed(place, task, client) if one["state"] == "done"}
+                saved = saved_benchmark(place, task, client)
         except (httpx.HTTPError, ValueError, KeyError):
             reached = False
     shows, names = columns(answers), answers.plan.get("tasks")
@@ -87,4 +88,4 @@ def contents(root: Path, task: str, view: str, page: dict, place: Mapping[str, s
                          if any(where["id"] == one["id"] and where["side"] == one["side"] for where in had["cells"])]
         row["criteria"] = [one["text"] for one in held[key]["criteria"]] if key in held else drafted.get(answers.originals[key]) or []
         told.append(row)
-    return {"columns": [{k: one[k] for k in ("name", "about") if k in one} for one in shows], "rows": told, **({} if reached else {"scores_reached": False})}
+    return {"columns": [{k: one[k] for k in ("name", "about") if k in one} for one in shows], "rows": told, **({"benchmark": saved} if saved else {}), **({} if reached else {"scores_reached": False})}
