@@ -31,11 +31,12 @@ from ..comparison_answered import answered, is_answers, newest
 from ..comparison_answered import asked as asked_alone
 from ..comparison_answers import SOON, confirmed, sync
 from ..comparison_check import settle, to_check, told_runs
+from ..comparison_criteria import every_answer
 from ..comparison_outputs import attach_files
 from ..comparison_outputs import count as count_files
 from ..comparison_ratings import rated
 from ..comparison_rubrics import asked, generate, rubrics
-from ..comparison_scores import answers, standing
+from ..comparison_scores import standing
 from ..comparison_store import AT_ONCE, bring_together
 from ..comparison_sync import remote
 from ..comparison_tasks import (
@@ -52,7 +53,8 @@ from ..context import Context
 from ..errors import CliError, invalid_input
 from ..i18n import _
 from ..output import Result
-from .table_cell import RATES, SIDES, edit
+from .criteria_edit import edit_criteria
+from .table_cell import RATES, SIDES, edit, put_back
 from .table_runs import fill_table
 
 RUN = re.compile(r"evr_[0-9A-Za-z]+")
@@ -84,24 +86,45 @@ def register_review(actions: argparse._SubParsersAction, common: argparse.Argume
     """What se benchmark has of the table: going over the standard answers, and writing criteria from them."""
     review = actions.add_parser("review", parents=[common], help=_("go over one row of a task's table: read its answers, rate one, or have a bad standard answer rewritten"))
     review.add_argument("task", metavar="TASK")
-    review.add_argument("row", type=int, metavar="ROW", help=_("the number of the row, from 1"))
+    review.add_argument("row", metavar="ROW", help=_("the number of the row, from 1; several or all with --use approved, such as 1,3-5"))
     review.add_argument("--side", choices=SIDES, default="standard", help=_("the cell to act on, the standard one by default"))
     review.add_argument("--rate", choices=RATES, help=_("rate the cell; none takes a rating back"))
     review.add_argument("--reason", metavar="TEXT", help=_("what is wrong with an answer rated bad"))
-    review.add_argument("--use", metavar="ANSWER", help=_("put an answer of the row's history back as the standard one"))
+    review.add_argument("--use", metavar="ANSWER", help=_("put an answer of the row's history back as the standard one: its id, or approved for the last one rated good"))
     review.add_argument("--regenerate", action="store_true", help=_("have SuperEval write another answer in place of the bad standard one"))
     review.set_defaults(handler=review_command)
     criteria = actions.add_parser("criteria", parents=[common], help=_("have SuperEval write the criteria of every question of a task's table from its confirmed standard answers; charged to your account"))
     criteria.add_argument("task", metavar="TASK")
     criteria.add_argument("-m", "--model", help=_("the model that writes them; the platform's default when left out (see se models)"))
+    criteria.add_argument("--row", metavar="ROWS", help=_("only these rows, such as 2, 1,3-5 or all: print their criteria, or change one"))
+    which = criteria.add_mutually_exclusive_group()
+    which.add_argument("--add", metavar="TEXT", help=_("add a criterion to the rows of --row"))
+    which.add_argument("--change", metavar="CRITERION", help=_("reword a criterion, named by its number in the row or by its words; give --to"))
+    which.add_argument("--remove", metavar="CRITERION", help=_("take a criterion out, named the same way"))
+    criteria.add_argument("--to", metavar="TEXT", help=_("what the criterion of --change is to say"))
     criteria.set_defaults(handler=criteria_command)
 
 
 async def review_command(context: Context, args: argparse.Namespace) -> Result:
-    return await edit(directory(context.home), args.task, signed_in(context), args.row, args.side, rating=args.rate, reason=args.reason, use=args.use, regenerate=args.regenerate)
+    if args.use == "approved":
+        if args.side != "standard" or args.rate or args.reason or args.regenerate:
+            raise invalid_input(_("Do one thing to a cell at a time. --use and --regenerate are for the standard column."))
+        return await put_back(directory(context.home), args.task, signed_in(context), args.row)
+    if not args.row.isdecimal():
+        raise invalid_input(_("One row at a time, by its number; several rows go with --use approved only"))
+    return await edit(directory(context.home), args.task, signed_in(context), int(args.row), args.side, rating=args.rate, reason=args.reason, use=args.use, regenerate=args.regenerate)
 
 
 async def criteria_command(context: Context, args: argparse.Namespace) -> Result:
+    changes = args.add is not None or args.change is not None or args.remove is not None
+    if (args.change is None) != (args.to is None):
+        raise invalid_input(_("--change says which criterion, --to what it is to say: give both"))
+    if changes and not args.row:
+        raise invalid_input(_("Say which rows with --row: a number, 1,3-5 or all"))
+    if args.row:
+        if args.model and not changes:
+            raise invalid_input(_("Printing the criteria of a row asks no model"))
+        return await edit_criteria(context, directory(context.home), args.task, signed_in(context), args.row, add=args.add, was=args.change or args.remove, to=args.to, model=args.model)
     return await write_rubrics(context, directory(context.home), args.task, args.model)
 
 
@@ -123,10 +146,7 @@ async def write_rubrics(context: Context, root: Path, task: str, model: str | No
     page = read(root, plan["source"]) if plan else None
     actual = None
     if plan and questions and scored:  # The standard answers first: what they do not meet changes the criteria the others are scored on.
-        questions, actual = answers(root, task, plan["source"], "before"), {}
-        for view in task_views(versions(root), task):  # Every column of the table; what was scored before is not paid for again.
-            if view["scope"] != "audit":
-                actual |= answers(root, task, view["id"], "after") or {}
+        questions, actual = every_answer(root, task, plan["source"])
     if not questions or not page:
         raise invalid_input(_("No saved comparisons for this task"))
     if not scored:

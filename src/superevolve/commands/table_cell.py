@@ -10,6 +10,7 @@ import httpx
 
 from ..comparison import read, versions
 from ..comparison_answers import Answers, mark, replace, sync
+from ..comparison_criteria import rows_of
 from ..comparison_outputs import with_outputs
 from ..comparison_ratings import told
 from ..comparison_store import AT_ONCE, bring_together, send_opinions
@@ -107,4 +108,34 @@ async def edit(root: Path, task: str, place: dict[str, str], row: int, side: str
         found = cell(Answers(root, task), row)
     result = Result(data={"task_id": task, **found, **({"workspace_reached": False} if reached is False else {})}, brief=str(found["standard"] or ""))
     result.lines = _lines(found)
+    return result
+
+
+async def put_back(root: Path, task: str, place: dict[str, str], rows: str) -> Result:
+    """The last answer the person rated good stands again as the standard one, in every row asked for."""
+    validate_task(task)
+    reached = None
+    with httpx.Client() as client:
+        if place:
+            reached = await asyncio.to_thread(bring_together, root, task, place, most=AT_ONCE) is not False and await asyncio.to_thread(sync, root, task, place, client)
+        answers = Answers(root, task)
+        if not answers.plan:
+            raise invalid_input(_("This task has no table with a standard column. Save one with se eval table FILE --task ID."))
+        shown, without = [], []
+        for row in rows_of(rows, len(answers.keys)):
+            key = answers.keys[row - 1]
+            good = sorted((one["rated_at"], at) for at, one in answers.found[key].items() if one["rating"] == "good")
+            if good and mark(root, task, key, good[-1][1], choose=True):
+                shown.append(row)
+            else:
+                without.append(row)
+        if shown and place:
+            reached = await asyncio.to_thread(send_opinions, root, task, place, client)
+    if not shown:
+        raise invalid_input(_("No answer of these rows was ever rated good, so there is none to put back"))
+    answers = Answers(root, task)
+    cells = [cell(answers, row) for row in shown]
+    result = Result(data={"task_id": task, "rows": [{k: one[k] for k in ("row", "task", "standard")} | {"text": next(had["text"] for had in one["history"] if had["id"] == one["standard"])} for one in cells],
+                          **({"without": without} if without else {}), **({"workspace_reached": False} if reached is False else {})}, brief=str(len(shown)))
+    result.lines = [_("Put back in {count} rows").format(count=len(shown)), *([_("Never rated good, left as they are: {rows}").format(rows=", ".join(map(str, without)))] if without else [])]
     return result

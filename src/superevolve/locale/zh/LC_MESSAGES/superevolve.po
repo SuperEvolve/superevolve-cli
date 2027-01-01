@@ -263,6 +263,10 @@ msgstr "--auto-split {value}：要写成 train=0.6,dev=0.2,test=0.2"
 msgid "--base-version needs --name"
 msgstr "--base-version 需要 --name"
 
+#: commands/table.py
+msgid "--change says which criterion, --to what it is to say: give both"
+msgstr "--change 写改哪一条，--to 写改成什么，两个都要写"
+
 #: commands/trajectories.py
 #, python-brace-format
 msgid "--choices is not JSON: {error}"
@@ -452,6 +456,10 @@ msgstr "连接把这台电脑上的模型接入云端。se bridge list 向云端
 #: commands/table.py
 msgid "A change needs a comparison and a skill"
 msgstr "请为改动指定对比和技能"
+
+#: commands/criteria_edit.py
+msgid "A criterion is 1 to 2000 characters"
+msgstr "一条标准是 1 到 2000 个字"
 
 #: comparison_answered.py
 msgid "A description goes with a reply"
@@ -776,7 +784,7 @@ msgstr "你是想用 {command} 吗？"
 msgid "Disconnected {name}: its agents are offline in workspace {workspace}"
 msgstr "已断开 {name}：它的智能体在工作区 {workspace} 中已离线"
 
-#: commands/table_cell.py
+#: commands/table.py commands/table_cell.py
 msgid "Do one thing to a cell at a time. --use and --regenerate are for the standard column."
 msgstr "一次只能对一格做一件事。--use 和 --regenerate 只用于标准答案。"
 
@@ -1123,6 +1131,11 @@ msgstr "题面和标准答案要写同一个文件名，或在 task.toml 的 [me
 msgid "Names"
 msgstr "名称"
 
+#: commands/table_cell.py
+#, python-brace-format
+msgid "Never rated good, left as they are: {rows}"
+msgstr "没有标过好的答案，保持不变：第 {rows} 行"
+
 #: commands/accept.py
 msgid "New version"
 msgstr "新版本"
@@ -1142,6 +1155,10 @@ msgstr "这台电脑上没找到智能体：se 会找 Claude Code、Codex、Curs
 #: commands/agent_connect.py
 msgid "No agent of yours is connected: on your own computer, run se agent connect"
 msgstr "你还没有连上智能体：在你自己的电脑上运行 se agent connect"
+
+#: commands/table_cell.py
+msgid "No answer of these rows was ever rated good, so there is none to put back"
+msgstr "这几行没有标过好的答案，没有可以换回的"
 
 #: commands/datasets.py
 msgid "No benchmarks uploaded yet: se benchmark push <directory>"
@@ -1168,6 +1185,11 @@ msgstr "内容未变 {name}@v{version}  来源: {source}  驱动: {agent}"
 #, python-brace-format
 msgid "No connected computer of theirs has {harness}. {connect}"
 msgstr "用户在线的电脑上没有 {harness}。{connect}"
+
+#: commands/criteria_edit.py
+#, python-brace-format
+msgid "No criteria yet in rows {rows}. Run se benchmark criteria {task} first"
+msgstr "第 {rows} 行还没有评分标准。请先运行 se benchmark criteria {task}"
 
 #: commands/evolve.py
 #, python-brace-format
@@ -1197,8 +1219,8 @@ msgstr "没有题号为 {case} 的行"
 msgid "No runs yet"
 msgstr "还没有提交过任务"
 
-#: commands/table.py commands/table_cell.py comparison_answered.py
-#: comparison_outputs.py
+#: commands/criteria_edit.py commands/table.py commands/table_cell.py
+#: comparison_answered.py comparison_outputs.py
 msgid "No saved comparisons for this task"
 msgstr "这个任务还没有保存的对比"
 
@@ -1314,6 +1336,10 @@ msgid "Objectives"
 msgstr "指标"
 
 #: commands/table.py
+msgid "One row at a time, by its number; several rows go with --use approved only"
+msgstr "一次只能处理一行，写行号；只有 --use approved 可以一次处理多行"
+
+#: commands/table.py
 msgid "One table per task, whatever fills it. SOURCE is one or two evaluation runs, an evolution scenario (each version it kept is a column), the id of a saved task, or a local JSON file: a table, or what to add to the one of --task. Two files or directories are two sets of answers to pair. Without a source, the latest table opens."
 msgstr "一个任务一张表，内容从哪来都一样。SOURCE 可以是一到两次评测、一个进化项目（留下的每个版本是一列）、已保存的任务编号，或本机 JSON 文件：整张表，或要补进 --task 那张表的内容。给两个文件或目录时，当作两组回答配对。不写来源就打开最近的一张。"
 
@@ -1406,6 +1432,10 @@ msgstr "查看进度：se eval status {nop} --watch"
 msgid "Preview only. No uploads. Compare task content before reusing a name."
 msgstr "仅预览，未上传。复用名称前请核对题目内容。"
 
+#: commands/table.py
+msgid "Printing the criteria of a row asks no model"
+msgstr "只列出标准时不调用模型，不用写 --model"
+
 #: commands/completion.py
 msgid "Prints the code your shell runs to complete se's commands, options and choices as you type. bash: add eval \"$(se completion bash)\" to ~/.bashrc. zsh: add eval \"$(se completion zsh)\" to ~/.zshrc. fish: se completion fish > ~/.config/fish/completions/se.fish"
 msgstr "输出 shell 运行的补全代码，输入时补全 se 的命令、选项和可选值。bash：在 ~/.bashrc 加上 eval \"$(se completion bash)\"。zsh：在 ~/.zshrc 加上 eval \"$(se completion zsh)\"。fish：se completion fish > ~/.config/fish/completions/se.fish"
@@ -1437,6 +1467,11 @@ msgstr[0] "已导出 {count} 道题到 {path}；发版命令：se benchmark push
 #, python-brace-format
 msgid "Pulled {name}@v{version} into {path}"
 msgstr "{name}@v{version} 已拉取到 {path}"
+
+#: commands/table_cell.py
+#, python-brace-format
+msgid "Put back in {count} rows"
+msgstr "已换回 {count} 行"
 
 #: commands/datasets.py
 msgid "Put new tasks in one of the splits in splits.json; the description and runtime are changed there too"
@@ -1531,10 +1566,19 @@ msgstr "第 {number} 行的 {key} 需要一段说明，标签可选，须为文�
 msgid "Row {row} must show the whole instruction of its question"
 msgstr "第 {row} 行展开的原文必须是这道题发出的完整内容"
 
-#: commands/table_cell.py
+#: comparison_criteria.py
+msgid "Rows are numbers such as 2 or 1,3-5, or all"
+msgstr "行写成 2、1,3-5 或 all"
+
+#: commands/table_cell.py comparison_criteria.py
 #, python-brace-format
 msgid "Rows of this table are 1 to {count}"
 msgstr "这张表的行号是 1 到 {count}"
+
+#: commands/criteria_edit.py
+#, python-brace-format
+msgid "Rows {rows} have no single criterion by that number or those words. Print them with --row"
+msgstr "第 {rows} 行找不到唯一一条这个序号或这几个字的标准。只用 --row 可以列出来"
 
 #: commands/runs.py
 msgid "Run"
@@ -1544,6 +1588,10 @@ msgstr "任务"
 #, python-brace-format
 msgid "Run it: se eval run {name}@{version} --split {split} --limit 3"
 msgstr "运行：se eval run {name}@{version} --split {split} --limit 3"
+
+#: commands/criteria_edit.py
+msgid "Run se login first: SuperEval keeps the criteria"
+msgstr "请先运行 se login：评分标准保存在 SuperEval"
 
 #: commands/table_cell.py
 msgid "Run se login first: SuperEval writes the answer"
@@ -1635,6 +1683,10 @@ msgstr "已保存 {name}@v{version}（{agent}）"
 #: commands/check.py
 msgid "Saves the questions and expected answers in the directory as the table of a task, and runs nothing. The answers are rated there, or with se benchmark review; se benchmark criteria then writes the criteria, and se benchmark push NAME makes a benchmark of what was confirmed. Run it again after changing the files: ratings stay with the answers they were given to."
 msgstr "把目录里的题目和期望答案存成一张表，不运行任何题目。在表里或用 se benchmark review 审答案，再用 se benchmark criteria 生成评分标准，最后用 se benchmark push 名字 把确认过的题存成评测集。改了文件后再运行一次，没改动的答案保留评价。"
+
+#: commands/table.py
+msgid "Say which rows with --row: a number, 1,3-5 or all"
+msgstr "用 --row 写明哪几行：一个行号、1,3-5 或 all"
 
 #: commands/evolve.py
 msgid "Scenario"
@@ -1791,6 +1843,10 @@ msgstr[0] "已提交任务 {run}（并发 {concurrency}，每题 {count} 次）"
 msgid "Submitted sandbox check {check_id} (NOP run {nop}{ora})."
 msgstr "已提交沙盒检查 {check_id}（空跑 {nop}{ora}）。"
 
+#: comparison_criteria.py
+msgid "SuperEval could not be reached. Run this again: a change made already is not made twice."
+msgstr "没有连上 SuperEval。请再运行一次，已经改好的不会重复改。"
+
 #: commands/table.py
 #, python-brace-format
 msgid "SuperEval scored no answer: {reason}"
@@ -1801,7 +1857,7 @@ msgstr "SuperEval 没有给任何回答打分：{reason}"
 msgid "SuperEval wrote no criteria: {reason}"
 msgstr "SuperEval 未能生成评分标准：{reason}"
 
-#: commands/table_push.py
+#: commands/criteria_edit.py commands/table_push.py
 msgid "SuperEval's criteria could not be read. Run this again."
 msgstr "读取评分标准失败。请再运行一次。"
 
@@ -1867,6 +1923,11 @@ msgstr "这台电脑上没有 {agent} 的命令行。装好并登录后再运行
 #: commands/agent_connect.py
 msgid "The connection receipt does not match this workspace or computer."
 msgstr "连接回执与目标工作区或本机不符。"
+
+#: commands/criteria_edit.py
+#, python-brace-format
+msgid "The criteria are changed, but {count} answers were not scored: {reason}. Run se eval score {task}"
+msgstr "标准已改好，但有 {count} 份回答没有评完：{reason}。请运行 se eval score {task}"
 
 #: commands/benchmark_versions.py
 msgid "The detailed differences show only some of the tasks."
@@ -2392,6 +2453,10 @@ msgstr "在用"
 #: commands/table_cell.py
 msgid "actual"
 msgstr "实际回答"
+
+#: commands/table.py
+msgid "add a criterion to the rows of --row"
+msgstr "给 --row 指定的行加一条标准"
 
 #: commands/catalog.py
 msgid "add each task's task.toml [metadata]"
@@ -3523,6 +3588,10 @@ msgstr "只看还没处理的"
 msgid "only the custom driver takes --entrypoint"
 msgstr "只有 custom 驱动需要 --entrypoint"
 
+#: commands/table.py
+msgid "only these rows, such as 2, 1,3-5 or all: print their criteria, or change one"
+msgstr "只看这几行，例如 2、1,3-5 或 all：列出标准，或改其中一条"
+
 #: commands/catalog.py
 msgid "only this split; leave it out for every split you can see"
 msgstr "只看指定切分；省略时查看全部有权限的切分"
@@ -3662,8 +3731,8 @@ msgid "pull a version into an empty directory, and note its version, digest and 
 msgstr "将某版拉到空目录，并在目录外记下它的版本、指纹和工作区"
 
 #: commands/table.py
-msgid "put an answer of the row's history back as the standard one"
-msgstr "把这一行历史里的一个写法换回标准答案"
+msgid "put an answer of the row's history back as the standard one: its id, or approved for the last one rated good"
+msgstr "把这一行历史里的一份答案换回来当标准答案：写它的编号，或写 approved 换回最近一份标过好的"
 
 #: commands/setup.py
 msgid "put se and its skills into the agents on this computer"
@@ -3741,6 +3810,10 @@ msgstr "提交后立即返回 check_id，不阻塞等待完成"
 #: commands/author.py
 msgid "reuse it to retry the same message, so nothing is created or commented twice"
 msgstr "同一条消息重试时复用，避免重复创建或评论"
+
+#: commands/table.py
+msgid "reword a criterion, named by its number in the row or by its words; give --to"
+msgstr "改写一条标准，用它在这一行的序号或其中的文字指定，新内容写在 --to"
 
 #: commands/check.py
 msgid "run fast local static checks (Harbor format, reward_type, resources, timeouts, permissions, DinD, anti-leakage)"
@@ -4145,6 +4218,10 @@ msgstr "换版本"
 msgid "table {task}"
 msgstr "表 {task}"
 
+#: commands/table.py
+msgid "take a criterion out, named the same way"
+msgstr "删掉一条标准，指定方式相同"
+
 #: commands/runs.py
 msgid "take only the first N tasks of the split, in its fixed order"
 msgstr "只取这份切分固定顺序下的前 N 道"
@@ -4535,8 +4612,8 @@ msgid "the new version was turned down"
 msgstr "已驳回"
 
 #: commands/table.py
-msgid "the number of the row, from 1"
-msgstr "行号，从 1 开始"
+msgid "the number of the row, from 1; several or all with --use approved, such as 1,3-5"
+msgstr "行号，从 1 开始；配合 --use approved 可以写多行或 all，例如 1,3-5"
 
 #: commands/evolve.py
 msgid "the path of a custom ACP adapter, relative to the starting directory"
@@ -5052,6 +5129,10 @@ msgstr "用哪个智能体做题。不写时：带 --agent 则用该智能体对
 #: commands/tools.py
 msgid "what the call is for; never hand private data or API keys to an outside service"
 msgstr "调用用途。请勿将隐私或密钥交给外部服务"
+
+#: commands/table.py
+msgid "what the criterion of --change is to say"
+msgstr "--change 那一条要改成什么"
 
 #: commands/evolve.py
 msgid "what to improve this time; by default the evolve engine decides"

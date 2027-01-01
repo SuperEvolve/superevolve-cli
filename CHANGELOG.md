@@ -5,6 +5,14 @@ rename or remove commands, flags, error codes, exit codes and `--json` fields; e
 listed under **Breaking** with its old and new form. A patch release (0.3.0 → 0.3.1) only fixes and
 adds, and never breaks a command line that worked.
 
+## 0.6.4
+
+### Added
+
+- `se benchmark criteria TASK --row ROWS` prints the criteria of some rows. With `--add TEXT`, `--change CRITERION --to TEXT` or
+  `--remove CRITERION` it changes that one alone, and scores again only what changed, only for the answers scored before.
+- `se benchmark review TASK ROWS --use approved` puts the last answer rated good back as the standard one, in one row, several or `all`.
+
 ## 0.6.3
 
 ### Added
