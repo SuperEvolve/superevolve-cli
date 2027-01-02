@@ -5274,8 +5274,8 @@ msgstr "{cell} 写了两次"
 
 #: comparison_outputs.py
 #, python-brace-format
-msgid "{cell}: a standard answer needs files or a reply"
-msgstr "{cell}：标准答案要有 files 或 reply"
+msgid "{cell}: a standard answer needs files, a reply or data"
+msgstr "{cell}：标准答案要有 files、reply 或 data"
 
 #: comparison_outputs.py
 #, python-brace-format
@@ -5284,13 +5284,18 @@ msgstr "{cell}：criteria 是一组文字，一条一项"
 
 #: comparison_outputs.py
 #, python-brace-format
+msgid "{cell}: data is a list of measurements, each with its own name and a value, and an optional was and unit"
+msgstr "{cell}：data 是实测数据的列表，每项写不重复的 name 和数值 value，可以另写 was 和 unit"
+
+#: comparison_outputs.py
+#, python-brace-format
 msgid "{cell}: each file is a path, or an object with path and name"
 msgstr "{cell}：每个文件写路径，或写成带 path 和 name 的对象"
 
 #: comparison_outputs.py
 #, python-brace-format
-msgid "{cell}: expected files, with an optional score, scores, note and reply"
-msgstr "{cell}：要写 files，可以另写 score、scores、note 和 reply"
+msgid "{cell}: expected files, with an optional data, score, scores, note and reply"
+msgstr "{cell}：要写 files，可以另写 data、score、scores、note 和 reply"
 
 #: comparison_outputs.py
 #, python-brace-format

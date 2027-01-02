@@ -358,3 +358,17 @@ def test_an_evaluation_is_handed_over_once_its_questions_and_head_are_there(tmp_
 def test_only_what_contradicts_itself_can_be_explained(tmp_path, reason):
     with pytest.raises(CliError):
         attach_files(tmp_path / "store", table(tmp_path / "store"), {"because": reason}, tmp_path)
+
+
+def test_what_was_measured_is_shown_with_the_files_and_replaces_none_of_them(tmp_path):
+    root, view = tmp_path / "store", table(tmp_path / "store")
+    (tmp_path / "fix.sql").write_text("CREATE INDEX a;")
+    attach_files(root, view, {"rows": [{"case": "one", "after": {"files": ["fix.sql"], "score": 50, "note": "slow"}, "standard": {"reply": "x"}}]}, tmp_path)
+    data = [{"name": "Time", "was": 42.1, "value": 0.35, "unit": "ms"}, {"name": "Pages", "value": 12}]
+    attach_files(root, view, {"rows": [{"case": "one", "after": {"data": data}, "standard": {"data": data[1:]}}]}, tmp_path)
+    row = json.loads(with_artifacts(root, read(root, view)))["rows"][0]
+    assert row["after_output"]["data"] == data and row["standard_output"] == {"files": [], "reply": "x", "data": data[1:]}
+    assert [file["name"] for file in row["after_output"]["files"]] == ["fix.sql"] and row["after_output"]["score"] == 50
+    for wrong in ([], [{"name": "Time"}], [{"name": "Time", "value": "fast"}], [{"name": "Time", "value": 1, "was": True}], [data[1], data[1]], [{**data[1], "better": "less"}]):
+        with pytest.raises(CliError):
+            attach_files(root, view, {"rows": [{"case": "one", "after": {"data": wrong}}]}, tmp_path)

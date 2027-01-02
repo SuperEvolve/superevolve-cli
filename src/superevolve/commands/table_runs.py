@@ -206,7 +206,7 @@ def cell(trial: models.EvalTrial | None, files: list[dict[str, str]], of: dict[s
     elif score is None:
         note = _("The judge gave {reward}, which is not a share of the marks").format(reward=json.dumps(rewards)) if rewards else _("The evaluation gave no score")
     scores = [{"score": one["score"], "reason": one["reason"].strip() or reason_of(one["score"])} for one in of["scores"] or []]
-    return {**({"files": files} if files or not reply else {}), "reply": reply, "note": note, **({} if score is None else {"score": score, **({"scores": scores} if scores else {})})}
+    return {**({"files": files} if files or not reply else {}), "reply": reply, **({"data": of["data"]} if of.get("data") else {}), "note": note, **({} if score is None else {"score": score, **({"scores": scores} if scores else {})})}
 
 
 def reason_of(score: float | None) -> str:
@@ -275,7 +275,7 @@ async def fill(client: Client, root: Path, ids: list[str], seen: Seen, task: str
             files, _more = await reader.files(standard, case)
             reply = standard["reply"] or (_("What to hand in (no single answer is the right one)") + "\n\n" + standard["requirement"] if standard["requirement"] else "")
             if files or reply:
-                row["standard"] = {"files": files, "reply": reply} if reply else {"files": files}
+                row["standard"] = {"files": files, **({"reply": reply} if reply else {}), **({"data": standard["data"]} if standard.get("data") else {})}
         for side, trials, of in zip(("before", "after"), tried, one["runs"], strict=False):
             trial = trials.get(of["trial_id"])
             files, left_out = await reader.files(of, case) if trial else ([], 0)

@@ -81,14 +81,16 @@ def _keep(root: Path, source: Path) -> str:
 
 def _checked(value: Any, base: Path, where: str) -> dict:
     """One cell as it was given, its paths resolved; nothing is copied before every cell is right."""
-    judged = isinstance(value, dict) and "files" not in value and (value.get("score") is not None or value.get("note"))  # Only what is said of it: the cell keeps the words it has.
-    if not isinstance(value, dict) or not (judged or isinstance(value.get("files"), list)) or set(value) - {"files", "score", "scores", "note", "reply"}:
-        raise invalid_input(_("{cell}: expected files, with an optional score, scores, note and reply").format(cell=where))
+    judged = isinstance(value, dict) and "files" not in value and (value.get("score") is not None or value.get("note") or value.get("data"))  # Only what is said of it: the cell keeps the words it has.
+    if not isinstance(value, dict) or not (judged or isinstance(value.get("files"), list)) or set(value) - {"files", "data", "score", "scores", "note", "reply"}:
+        raise invalid_input(_("{cell}: expected files, with an optional data, score, scores, note and reply").format(cell=where))
     score = value.get("score")
     if score is not None and (isinstance(score, bool) or not isinstance(score, (int, float)) or not math.isfinite(score) or not 0 <= score <= 100):
         raise invalid_input(_("{cell}: the score goes from 0 to 100").format(cell=where))
     if any(not isinstance(value.get(key, ""), str) for key in ("note", "reply")):
         raise invalid_input(_("{cell}: note and reply must be text").format(cell=where))
+    if "data" in value:
+        _measured(value["data"], where)
     files, names = [], set()
     for one in value.get("files", []):
         given = {"path": one} if isinstance(one, str) else one
@@ -102,15 +104,26 @@ def _checked(value: Any, base: Path, where: str) -> dict:
             raise invalid_input(_("{cell}: no such file: {path}").format(cell=where, path=given["path"]))
         names.add(name)
         files.append((name, path))
-    return {**({} if judged else {"files": files}), **{key: value[key] for key in ("score", "scores", "note", "reply") if value.get(key) is not None}}
+    return {**({} if judged else {"files": files}), **{key: value[key] for key in ("data", "score", "scores", "note", "reply") if value.get(key) is not None}}
+
+
+def _measured(value: Any, where: str) -> None:
+    """What was measured of an answer, each with the same of what it is compared with when the two were measured together."""
+    def number(one: Any) -> bool:
+        return isinstance(one, (int, float)) and not isinstance(one, bool) and math.isfinite(one)
+    right = isinstance(value, list) and value and all(
+        isinstance(one, dict) and not set(one) - {"name", "value", "was", "unit"} and isinstance(one.get("name"), str) and one["name"].strip() and number(one.get("value"))
+        and number(one.get("was", 0)) and isinstance(one.get("unit", ""), str) for one in value)
+    if not right or len({one["name"] for one in value}) != len(value):
+        raise invalid_input(_("{cell}: data is a list of measurements, each with its own name and a value, and an optional was and unit").format(cell=where))
 
 
 def _standard(value: Any, where: str) -> dict:
     """The answer the benchmark comes with. It is what a right run leaves, so it has no score."""
     told = value if isinstance(value, dict) else {}
-    if not (told.get("files") or told.get("reply")):
-        raise invalid_input(_("{cell}: a standard answer needs files or a reply").format(cell=where))
-    return {"files": [], **{key: one for key, one in told.items() if key not in ("score", "scores")}}
+    if not (told.get("files") or told.get("reply") or told.get("data")):
+        raise invalid_input(_("{cell}: a standard answer needs files, a reply or data").format(cell=where))
+    return {**({"files": []} if told.get("files") or told.get("reply") else {}), **{key: one for key, one in told.items() if key not in ("score", "scores")}}
 
 
 def _criteria(value: Any, where: str) -> list[str]:
@@ -329,11 +342,14 @@ def _put(found: dict, root: Path, view: str, data: dict, cell: str, value: dict)
     number, side = cell.split(".")
     case = _case(data, int(number))
     if side == STANDARD:
-        found["questions"].setdefault(case, {})[STANDARD] = value
+        cells, at = found["questions"].setdefault(case, {}), STANDARD
     elif run := _run(root, view, data, side):
-        found.setdefault("runs", {}).setdefault(run, {}).setdefault("cells", {})[case] = value
+        cells, at = found.setdefault("runs", {}).setdefault(run, {}).setdefault("cells", {}), case
     else:
-        found.setdefault("cells", {}).setdefault(view, {})[cell] = value
+        cells, at = found.setdefault("cells", {}).setdefault(view, {}), cell
+    # Only said or measured of what is there: that stays. The points of an earlier score go with it.
+    had = {} if "files" in value else {key: one for key, one in cells.get(at, {}).items() if key not in ("scores", "note") or "score" not in value}
+    cells[at] = {**had, **value}
 
 
 def outputs(root: Path, view: str, data: dict | None = None) -> dict[str, dict]:
@@ -362,7 +378,7 @@ def outputs(root: Path, view: str, data: dict | None = None) -> dict[str, dict]:
 
 def not_run(one: dict) -> bool:
     """Nothing was left and nothing is said about it: this run has yet to happen."""
-    return one.get("files") == [] and not any(one.get(key) not in (None, "") for key in ("score", "note", "reply"))
+    return one.get("files") == [] and not any(one.get(key) not in (None, "") for key in ("data", "score", "note", "reply"))
 
 
 NAMED = 10  # As many cells as are named for each thing that is missing; the counts are of all of them.
