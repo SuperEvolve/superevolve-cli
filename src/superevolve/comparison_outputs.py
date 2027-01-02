@@ -9,6 +9,7 @@ import mimetypes
 import os
 import re
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote, unquote
@@ -430,8 +431,8 @@ def with_outputs(root: Path, view: str, data: dict) -> list[dict]:
     return shown
 
 
-def find(root: Path, path: str) -> tuple[Path, dict, list[dict]] | None:
-    """The file a page asked for by table, cell and name: only what was put there can be had."""
+def find(root: Path, path: str, fetch: Callable[[str], bool] = lambda _sha: False) -> tuple[Path, dict, list[dict]] | None:
+    """The file a page asked for by table, cell and name: only what was put there can be had. `fetch` has a file here that is not yet."""
     parts = path.split("/", 3)
     if len(parts) != 4 or not re.fullmatch(r"[1-9][0-9]*", parts[1]) or parts[2] not in (*SIDES, STANDARD):
         return None
@@ -440,6 +441,9 @@ def find(root: Path, path: str) -> tuple[Path, dict, list[dict]] | None:
     for file in files:
         if file["name"] == unquote(name) and re.fullmatch("[a-f0-9]{64}", file["sha256"]):
             place = root / "files" / file["sha256"]
+            for one in files if file["kind"] == "html" else [file]:  # A page is shown with what belongs to it.
+                if not (root / "files" / one["sha256"]).is_file():
+                    fetch(one["sha256"])
             return (place, file, files) if place.is_file() and not place.is_symlink() else None
     return None
 
@@ -454,7 +458,7 @@ def page_of(root: Path, file: dict, files: list[dict]) -> bytes:
         written = unquote(re.sub(r"[?#].*$", "", match[3]))
         name = os.path.normpath(os.path.join(os.path.dirname(file["name"]), written))
         one = there.get(name)
-        if one is None or re.match(r"[a-zA-Z][a-zA-Z0-9+.-]*:|/", written):
+        if one is None or re.match(r"[a-zA-Z][a-zA-Z0-9+.-]*:|/", written) or not (root / "files" / one["sha256"]).is_file():
             return match[0]
         media = mimetypes.guess_type(name)[0] or "application/octet-stream"
         data = base64.b64encode((root / "files" / one["sha256"]).read_bytes()).decode()

@@ -11,7 +11,6 @@ from superevolve_sdk import ApiConnectionError, ApiError, Client, models
 
 from ..comparison import directory, versions
 from ..comparison_skill import remember
-from ..comparison_store import AT_ONCE, bring_together
 from ..comparison_tasks import task_views
 from ..context import Context
 from ..errors import REFUSED, CliError
@@ -54,10 +53,8 @@ async def fill_versions(context: Context, scenario: str, place: dict[str, str]) 
             for one, said in called.items():
                 if isinstance(candidate := runs[one].harness, str):
                     remember(root, candidate, said)
-            task, added = _table_of(root, newest), None
+            task, added = await _table_of(root, newest, place), None
             if task is not None:
-                if place:
-                    await asyncio.to_thread(bring_together, root, task, place, most=AT_ONCE)
                 there = {one for view in task_views(versions(root), task) for run in view.get("runs") or [] for one in runs_in(run["id"])}
                 # The newest is read again when all are there, so that the table opens with it.
                 for one in [one for one in ids if one not in there] or ids[-1:]:
@@ -66,7 +63,7 @@ async def fill_versions(context: Context, scenario: str, place: dict[str, str]) 
                 # No table asks these questions: the versions make one of their own, each beside the first.
                 seen = Seen(Path(scratch))
                 for pair in [[ids[0], one] for one in ids[1:]] or [ids]:
-                    done = await fill(client, root, pair, seen, None, None, [called[one] for one in pair], context.out.progress, judged=False)
+                    done = await fill(client, root, pair, seen, None, None, [called[one] for one in pair], context.out.progress, judged=False, place=place)
                     task, added = done.task, (done.page, done.view, done.rows)
     return _shown(context, root, task, ids, added, place)
 

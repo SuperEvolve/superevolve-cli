@@ -24,7 +24,7 @@ from superevolve_sdk import (
     Retry,
 )
 
-from . import __version__, autoupdate, telemetry
+from . import __version__, autoupdate, panel, telemetry
 from .commands import (
     agent,
     agent_connect,
@@ -46,6 +46,9 @@ from .commands import (
     workspace,
 )
 from .commands import telemetry as telemetry_command
+from .comparison import directory
+from .comparison_sync import remote
+from .comparison_work import Use
 from .context import Context, run_program
 from .errors import (
     BUG,
@@ -233,7 +236,7 @@ def _run(words: list[str], recorder: telemetry.Recorder, out: Output, *, environ
     # What the version check needs, once there is a command to speak of and a context to call with,
     # and whether the person stopped this command: someone who pressed Ctrl-C wants se to stop now,
     # not to make one more call.
-    context, command, stopped = None, None, False
+    context, command, stopped, use = None, None, False, None
     try:
         activate(system_language(environment))
         parser = build_parser()
@@ -256,6 +259,8 @@ def _run(words: list[str], recorder: telemetry.Recorder, out: Output, *, environ
         context = Context(
             out=out, environ=environment, home=home, cwd=cwd, stdin=stdin, api_flag=args.api, observe=recorder.observe, **given,
         )
+        if command in WORKS:
+            use = Use(directory(home))
         result = asyncio.run(args.handler(context, args))
         from .side_panel import link_result
         link_result(context, result)
@@ -280,10 +285,33 @@ def _run(words: list[str], recorder: telemetry.Recorder, out: Output, *, environ
         return result.exit_code
     finally:
         recorder.finish()
+        if context is not None and command in WORKS:
+            _leave(context, use, asks=not stopped)
         # Last of all, after the result and after any error: once a day, whether the platform runs a
         # newer se than this one.
         if context is not None and not stopped and recorder.command not in telemetry.PRIVATE:
             check(context, command)
+
+
+WORKS = ("table", "benchmark", "eval", "evolve")  # The commands that work on tables.
+
+
+def _leave(context: Context, use: Use | None, *, asks: bool) -> None:
+    """What is left of the tables goes to the workspace, and from this computer."""
+    if use is None:
+        return
+    place: dict[str, str] = {}
+
+    def whose() -> dict[str, str]:
+        with contextlib.suppress(CliError):
+            place.update(remote(context.settings, context.environ) if asks else {})
+        return place
+    with contextlib.suppress(OSError):
+        # In a conversation in the cloud every process ends with the command.
+        stay = use.leave(whose, later=None if context.environ.get("SE_SESSION_ID") else lambda to: panel.send({"send": str(use.root), **to}, context.environ))
+        if stay and asks:
+            told = _("Not in your workspace yet, so kept on this computer until the next se table command: {tables}") if place else _("You are not signed in, so these tables are kept on this computer. Run se login, and the next se table command moves them to your workspace: {tables}")
+            context.out.notice("table_kept_here", told.format(tables=", ".join(stay)))
 
 
 def run() -> NoReturn:

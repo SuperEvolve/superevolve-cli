@@ -14,6 +14,7 @@ from urllib.parse import quote
 from .comparison_outputs import HEAD, attach_files, kind_of
 from .comparison_ratings import write
 from .comparison_tasks import link_task, task_views
+from .comparison_work import BEFORE, known
 from .comparison_workflow import save_workflow, workflow
 from .draft import PROSE, _said, read_draft
 from .errors import invalid_input
@@ -76,16 +77,13 @@ def _record(root: Path, task: str) -> Path:
 
 def source_of(root: Path, task: str) -> dict[str, str]:
     """The directory the table of a task was read from, and the table it became. Known on the computer it is on only."""
-    try:
-        found = json.loads(_record(root, task).read_text(encoding="utf-8"))
-        return {"directory": found["directory"], "view": found["view"]}
-    except (OSError, ValueError, KeyError, TypeError):
-        return {}
+    found = known(root, "drafts", task)
+    return {"directory": found["directory"], "view": found["view"]} if isinstance(found.get("directory"), str) and isinstance(found.get("view"), str) else {}
 
 
 def name_of(root: Path, directory: Path) -> str:
     """What the table of this directory is called: what it was saved under, else the directory's own name."""
-    for one in sorted((root / "drafts").glob("*.json")):
+    for one in sorted([*(root / "drafts").glob("*.json"), *(root.parent / BEFORE / "drafts").glob("*.json")]):
         if source_of(root, one.stem).get("directory") == str(directory):
             return one.stem
     return re.sub(r"[^a-z0-9]+", "-", directory.name.lower()).strip("-")

@@ -1,12 +1,12 @@
-"""A task's table is kept in the member's workspace; this computer has a copy to work on.
+"""A task's table is kept in the member's workspace; here is a copy to work on, for as long as somebody does (comparison_work.py).
 
 The console's side panel and `se` on any computer read the same table. Both sides list their parts (a page, a
 question, what a run left, a plan, what the person thinks of a reply) by digest, and only what differs is sent or read. A part changed on two
 computers meanwhile is put together field by field, the change made here on top; of two ratings of a reply the later stands. Files a run left are named
-with their digests: the bytes stay here.
+with their digests, and sent by themselves (comparison_files.py).
 
-Signed out, or without an answer from the workspace, everything goes on with the copy here and is sent the
-next time. What was last seen there is kept with its account, so signing in as somebody else starts afresh."""
+Signed out, or without an answer from the workspace, everything goes on with the copy here, which stays and is sent
+the next time. What was last seen there is kept with its account, so signing in as somebody else starts afresh."""
 from __future__ import annotations
 
 import contextlib
@@ -22,6 +22,7 @@ from typing import Any
 import httpx
 
 from .comparison_answers import marks, take_marks
+from .comparison_files import send_files
 from .comparison_ratings import entries as rated_replies
 from .comparison_ratings import take, write
 from .comparison_record import change, record
@@ -205,7 +206,9 @@ class _Table:
 def bring_together(root: Path, task: str, place: Mapping[str, str], transport: Any = None, client: httpx.Client | None = None, most: int | None = None, told: dict[str, Any] | None = None) -> bool | None:
     """Make the table here and the one in the workspace the same. False when some of it could not be, None when that service keeps no tables.
 
-    With `most`, what is new here is left for the page's process to send (panel.py) when it is more bytes than that. `told` gets why it could not."""
+    With `most`, what is new here is left for a process of its own to send (comparison_work.py) when it is more bytes than that. `told` gets why it could not."""
+    from .comparison_work import carry
+    carry(root, task)
     if not place:
         return False
     told = {} if told is None else told
@@ -214,6 +217,8 @@ def bring_together(root: Path, task: str, place: Mapping[str, str], transport: A
             for _round in range(ROUNDS):  # Again only for what another computer changed in between.
                 left, whole = _once(root, task, place, _Table(task, place, asked), most)
                 if not left:
+                    with suppress(httpx.HTTPError, ValueError, KeyError, TypeError, OSError):  # The table stands without them, and they stay here until they are sent.
+                        send_files(root, parts(root, task), task, place, asked, most)
                     return whole
     except httpx.HTTPStatusError as error:
         if error.response.status_code == 404:

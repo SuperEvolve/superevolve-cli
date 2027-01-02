@@ -1281,6 +1281,11 @@ msgstr "无"
 msgid "None of the person's computers is connected. {connect}"
 msgstr "用户没有在线的电脑。{connect}"
 
+#: cli.py
+#, python-brace-format
+msgid "Not in your workspace yet, so kept on this computer until the next se table command: {tables}"
+msgstr "还没存进您的工作区，先留在这台电脑上，下次运行 se table 时再存：{tables}"
+
 #: commands/accept_install.py
 #, python-brace-format
 msgid "Not installed, as {target} does not read them: {names}"
@@ -2319,6 +2324,11 @@ msgstr "已生成题目 {path}："
 #: commands/table_runs.py comparison_draft.py
 msgid "Yet to run"
 msgstr "还没有运行"
+
+#: cli.py
+#, python-brace-format
+msgid "You are not signed in, so these tables are kept on this computer. Run se login, and the next se table command moves them to your workspace: {tables}"
+msgstr "您还没有登录，这些表格先留在这台电脑上。运行 se login 登录后，下次运行 se table 就会移到您的工作区：{tables}"
 
 #: commands/runs.py
 msgid "Your own model is used only by OpenCode in the cloud. Sandboxes and platform grading are charged by actual use."

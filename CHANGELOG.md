@@ -21,6 +21,12 @@ called now and are not listed in `--help`; they go away in the next one.
 
 In what `se table criteria --add`, `--change` and `--remove` return, each of `scores` names its `column` in place of `side`.
 
+Tables are not kept on this computer any more. They are in the workspace, with the files of their answers; a command or an
+open page has a copy only while it works on it. Signed out, or while the workspace cannot be reached, a table stays in
+`~/.config/superevolve/tables` until the next command that gets through. What earlier versions kept in
+`~/.config/superevolve/comparisons` is copied to the workspace table by table as it is opened, and that directory is left
+as it is.
+
 ### Added
 
 - `se table show TASK --json` returns what the table says under `table`: every row's task, standard answer, actual answers,

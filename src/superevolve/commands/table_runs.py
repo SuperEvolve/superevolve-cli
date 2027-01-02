@@ -4,6 +4,7 @@ its answer, what is judged and what a run left are read by the evaluation servic
 from __future__ import annotations
 
 import asyncio
+import getpass
 import hashlib
 import json
 import re
@@ -30,7 +31,7 @@ from ..comparison_outputs import attach_files, count, derive
 from ..comparison_skill import sent
 from ..comparison_store import AT_ONCE as TASKS_AT_ONCE
 from ..comparison_store import bring_together
-from ..comparison_tasks import link_task, task_views, validate_task
+from ..comparison_tasks import TASK, link_task, task_views, validate_task
 from ..comparison_workflow import workflow
 from ..context import Context
 from ..errors import REFUSED, CliError, invalid_input
@@ -239,7 +240,7 @@ class Seen:
 
 
 async def fill(client: Client, root: Path, ids: list[str], seen: Seen, task: str | None = None, title: str | None = None,
-               labels: list[str] | None = None, progress: Callable[[str], None] = lambda _line: None, judged: bool = True) -> Filled:
+               labels: list[str] | None = None, progress: Callable[[str], None] = lambda _line: None, judged: bool = True, place: dict[str, str] | None = None) -> Filled:
     """Puts what the runs left so far in their table. The table is known by its questions and runs, so it is the same one
     from the first trial to the last: replies are kept beside it with the files."""
     into = seen.into
@@ -295,11 +296,13 @@ async def fill(client: Client, root: Path, ids: list[str], seen: Seen, task: str
     page, total = snapshot({"title": title or runs[0].benchmark, "columns": [_("Assignment"), *(one["name"] for one in columns)], "rows": rows,
                             "case_ids": cases, "runs": [{"id": one["id"]} for one in columns]})
     task = task or re.sub(r"[^a-z0-9_-]+", "-", f"{runs[0].benchmark}-v{runs[0].version}".lower()).strip("-_")
+    if not task_views(versions(root), task):  # What is in the workspace of it is added to.
+        await asyncio.to_thread(bring_together, root, task, place or {}, most=TASKS_AT_ONCE)
     save(root, page, task=task)
     link_task(root, page, task, title or runs[0].benchmark)
     view = identity(page)
     attach_files(root, view, {"rows": derive(root, view, given), "runs": columns}, into)
-    kept = root / "judges" / view
+    kept = Path(tempfile.gettempdir()) / f"superevolve-judges-{getpass.getuser()}" / view  # Read after this command is over.
     shutil.rmtree(kept, ignore_errors=True)
 
     async def judges(case: str) -> dict[str, dict[str, bytes]]:
@@ -316,8 +319,10 @@ async def fill(client: Client, root: Path, ids: list[str], seen: Seen, task: str
     return Filled(page, view, task, total, ended, any(one["standard"] is not None for one in shown.values()), left_out, unread)
 
 
-def _table_of(root: Path, run: models.EvalRun) -> str | None:
-    """The table this run answered the questions of: the one that became its benchmark."""
+async def _table_of(root: Path, run: models.EvalRun, place: dict[str, str]) -> str | None:
+    """The table this run answered the questions of: the one that became its benchmark, which goes by its name."""
+    if TASK.fullmatch(run.benchmark):
+        await asyncio.to_thread(bring_together, root, run.benchmark, place, most=TASKS_AT_ONCE)
     history = versions(root)
     for task in {view["task_id"] for view in history if view.get("task_id")}:
         named = (workflow(root, task, task_views(history, task)) or {}).get("benchmark")
@@ -410,12 +415,10 @@ async def fill_table(context: Context, ids: list[str], task: str | None, title: 
         async with context.client() as client:
             if len(ids) == 1 and task is None and title is None:
                 run = await readable(client, ids[0])
-                if run.settled and run.type_ == "agent" and (known := _table_of(root, run)):
-                    if place:
-                        await asyncio.to_thread(bring_together, root, known, place, most=TASKS_AT_ONCE)
-                    if added := await add_column(context, client, root, known, run, Path(scratch)):
+                if (run.settled and run.type_ == "agent" and (known := await _table_of(root, run, place))
+                        and (added := await add_column(context, client, root, known, run, Path(scratch)))):
                         return _shown(context, root, known, ids, added, place)
-            done = await fill(client, root, ids, Seen(Path(scratch)), task, title, labels, context.out.progress)
+            done = await fill(client, root, ids, Seen(Path(scratch)), task, title, labels, context.out.progress, place=place)
     view = done.view
     counted = count(root, view, done.rows)
     result = Result(data={"rows": done.rows, "local": True, "task_id": done.task, "view_id": view, "eval_run_ids": ids, "files": counted,

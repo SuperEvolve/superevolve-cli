@@ -110,7 +110,7 @@ def opened(monkeypatch):
 
 
 def rows_of(home, ran):
-    root = home / ".config" / "superevolve" / "comparisons"
+    root = home / ".config" / "superevolve" / "tables"
     return {row["case"]: row for row in (dict(row, case=case) for case, row in zip(["invoice", "sum"], json.loads(with_artifacts(root, read(root, ran.json()["view_id"])))["rows"], strict=True))}
 
 
@@ -119,7 +119,7 @@ def test_two_runs_fill_the_whole_table(tmp_path, opened):
     assert ran.code == 0, ran.err
     assert ran.json()["task_id"] == "bench-v1" and len(opened) == 1
     assert ran.json()["ready"] is True and {what: one["first"] for what, one in ran.json()["optional"].items()} == {"criteria": ["sum"], "score": ["sum.after"], "scores": ["sum.before"]}
-    assert json.loads(read(tmp_path / ".config" / "superevolve" / "comparisons", ran.json()["view_id"]))["columns"][1:] == ["M 1", "M 2"]
+    assert json.loads(read(tmp_path / ".config" / "superevolve" / "tables", ran.json()["view_id"]))["columns"][1:] == ["M 1", "M 2"]
     rows = rows_of(tmp_path, ran)
     invoice, total = rows["invoice"], rows["sum"]
     assert (invoice["original"], invoice["type"], invoice["task"]) == ("Invoices", "Office", "# Find fraud\n\nWrite report.json")
@@ -207,7 +207,7 @@ def test_cells_with_files_alone_are_rated_apart(tmp_path, opened):
     for run, left in (("evr_a", "1"), ("evr_b", "2")):
         api.rows["sum"]["runs"][run] = side(run, "tr_sum", files=[shown("answer.txt", left)])
     ran = se(["--json", "table", "show", "evr_a", "evr_b"], home=tmp_path, api=api)
-    root = tmp_path / ".config" / "superevolve" / "comparisons"
+    root = tmp_path / ".config" / "superevolve" / "tables"
     assert rate(root, ran.json()["view_id"], 2, "before", "good") == {"2.before": "good"}
 
 
@@ -217,7 +217,7 @@ def test_a_column_says_what_produced_it(tmp_path, opened):
     api.runs["evr_b"] |= {"model": "vendor/gpt-6.1-sol", "agent": "claude-code", "harness": "Writer"}
     ran = se(["--json", "table", "show", "evr_a", "evr_b"], home=tmp_path, api=api)
     assert ran.code == 0, ran.err
-    root = tmp_path / ".config" / "superevolve" / "comparisons"
+    root = tmp_path / ".config" / "superevolve" / "tables"
     shown = json.loads(with_artifacts(root, read(root, ran.json()["view_id"])))
     assert [one["model"] for one in shown["makes"]] == shown["columns"][1:] == ["DeepSeek V4.1 Flash", "GPT-6.1 Sol"]
     assert [one["harness"] for one in shown["makes"]] == ["DSH", "Claude Code"] and shown["makes"][1]["prompt"] == "Writer"
@@ -333,7 +333,7 @@ def test_each_version_an_evolution_kept_is_a_column(tmp_path, opened):
     api.runs["evr_few"] = eval_run("evr_few", state="finished", settled=True, finished=1, total=1, run_type="agent", model="m-1")
     ran = se(["--json", "table", "show", SCENARIO], home=tmp_path, api=api)
     assert ran.code == 0, ran.err
-    page = json.loads(read(tmp_path / ".config" / "superevolve" / "comparisons", ran.json()["view_id"]))
+    page = json.loads(read(tmp_path / ".config" / "superevolve" / "tables", ran.json()["view_id"]))
     assert [run["id"].partition("-")[0] for run in page["runs"]] == ["evr_a", "evr_b"] and len(opened) == 1
     assert page["columns"][1:] == ["Fraud version 1", "Fraud version 2"]
     assert not [one for one in api.sent if "evr_h" in one.url.path or "evr_x" in one.url.path]

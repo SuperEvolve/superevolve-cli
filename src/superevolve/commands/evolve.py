@@ -296,7 +296,7 @@ async def _scenario(context: Context, client: Any, args: argparse.Namespace) -> 
         return await client.get("/v1/scenarios/{scenario_id}", engine="molt", path={"scenario_id": args.scenario}, model=models.Scenario), False
     if args.benchmark is None:
         raise usage(_("give --benchmark (or --scenario for an existing scenario)"))
-    _stored(context, argparse.Namespace(benchmark=args.benchmark))  # A table never saved as a benchmark says what to do first.
+    await _stored(context, argparse.Namespace(benchmark=args.benchmark))  # A table never saved as a benchmark says what to do first.
     args.name = args.name or (Path(args.skill.rstrip("/")).name if args.skill else args.agent.partition("@")[0] if args.agent else args.benchmark)
     prompt = None
     if args.prompt_file is not None:

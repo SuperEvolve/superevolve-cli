@@ -595,7 +595,9 @@ async def preview_command(context: Context, args: argparse.Namespace) -> Result:
     name = args.name or name_of(root, directory)
     if not DATASET_NAME.match(name):
         raise invalid_input(_("{name} cannot be a benchmark name: use 2 to 63 lowercase letters, digits and hyphens, and choose another with --name").format(name=name))
+    from .table import have
     from .table import table as open_table
+    await have(context, root, name)
     keep(root, directory, name)
     saved = await open_table(context, argparse.Namespace(source=[], task=name, title=None, labels=None, skill=None, change=None, scope=None, questions=False, redraft=False, row=None))
     result.data.update({key: value for key, value in saved.data.items() if key not in result.data})

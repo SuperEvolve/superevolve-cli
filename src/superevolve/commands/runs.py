@@ -327,14 +327,16 @@ async def dry_run(context: Context, args: argparse.Namespace, body: dict[str, An
     return Result(data={"dry_run": True, "request": body, "version": split.version, "tasks": chosen, "trials": trials}, lines=lines, brief=str(trials))
 
 
-def _stored(context: Context, args: argparse.Namespace) -> None:
+async def _stored(context: Context, args: argparse.Namespace) -> None:
     """A table is run as the version of the benchmark it became; one that never became one says what to do first."""
     from ..comparison import directory, versions
     from ..comparison_draft import source_of
     from ..comparison_tasks import TASK, task_views
     from ..comparison_workflow import workflow
     from .local_run import VERSIONED
+    from .table import have
     root, name = directory(context.home), args.benchmark
+    await have(context, root, name)
     if not TASK.fullmatch(name) or not (views := task_views(versions(root), name)):
         return
     named = VERSIONED.fullmatch((workflow(root, name, views) or {}).get("benchmark") or "")
@@ -361,7 +363,7 @@ async def run_command(context: Context, args: argparse.Namespace) -> Result:
     if runs_here(args):
         return await run_local(context, args)
     if context.settings.key:
-        _stored(context, args)
+        await _stored(context, args)
     body, own = request_of(args), args.model_source == "own"
     if own:
         context.out.progress(_("Your own model is used only by OpenCode in the cloud. Sandboxes and platform grading are charged by actual use."))

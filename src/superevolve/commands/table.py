@@ -34,6 +34,7 @@ from ..comparison_answers import SOON, confirmed, sync
 from ..comparison_check import settle, to_check, told_runs
 from ..comparison_contents import contents
 from ..comparison_criteria import every_answer, rows_of
+from ..comparison_files import names
 from ..comparison_outputs import attach_files
 from ..comparison_outputs import count as count_files
 from ..comparison_ratings import rated
@@ -50,6 +51,7 @@ from ..comparison_tasks import (
     validate_task,
 )
 from ..comparison_titles import single_title
+from ..comparison_work import carry, carry_all
 from ..comparison_workflow import save_workflow, workflow
 from ..context import Context
 from ..errors import CliError, invalid_input
@@ -176,9 +178,25 @@ def signed_in(context: Context) -> dict[str, str]:
     return {}
 
 
+async def have(context: Context, root: Path, task: str) -> None:
+    """Have the table of this name here as the workspace has it, if there is one."""
+    if TASK.fullmatch(task):
+        await asyncio.to_thread(bring_together, root, task, signed_in(context), most=AT_ONCE)
+
+
+async def latest(context: Context, root: Path) -> str | None:
+    """The table of the workspace changed last. Signed out, the tables kept on this computer before are looked at instead."""
+    if place := signed_in(context):
+        with httpx.Client() as client:
+            return next((one["task_id"] for one in await asyncio.to_thread(names, place, client)), None)
+    carry_all(root)
+    return None
+
+
 async def write_rubrics(context: Context, root: Path, task: str, model: str | None, scored: bool = False) -> Result:
     """Opens the table first: it shows each question as SuperEval gets to it."""
     validate_task(task)
+    await have(context, root, task)
     questions = asked(root, task)
     plan = workflow(root, task, task_views(versions(root), task)) if questions else None
     page = read(root, plan["source"]) if plan else None
@@ -243,6 +261,8 @@ async def table(context: Context, args: argparse.Namespace) -> Result:
         if args.task or not TASK.fullmatch(given[0]):
             raise invalid_input(_("No such file, evaluation run or saved task: {source}").format(source=given[0]))
         args.task = given.pop()
+    if not given and args.task is None and not (args.skill or args.change or args.title or args.labels or args.scope or args.redraft or args.questions or args.row):
+        args.task = await latest(context, root)
     file, after = (*given, None, None)[:2]
     value, part = None, None
     if file and not after:
@@ -275,6 +295,8 @@ async def table(context: Context, args: argparse.Namespace) -> Result:
             if reached:
                 with httpx.Client(timeout=SOON) as client:
                     await asyncio.to_thread(sync, root, args.task, place, client)
+        else:
+            carry(root, args.task)
     saved = task_views(versions(root), args.task) if args.task is not None else []
     if args.questions:
         found = asked_alone(root, args.task, saved)

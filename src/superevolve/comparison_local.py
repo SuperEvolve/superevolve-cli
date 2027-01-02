@@ -34,7 +34,7 @@ PATIENCE = 900.0  # Seconds a question may take.
 FILES = 50  # The most files taken from one answer.
 # What the session of the agent that called se leaves in the environment; a new session must not take itself for it.
 SESSION = ("CLAUDECODE", "CLAUDE_CODE_", "CLAUDE_PID", "CLAUDE_EFFORT", "CODEX_THREAD_ID", "CODEX_SANDBOX", "CODEBUDDY_", "WORKBUDDY_", "OPENCODE", "SE_")
-SAVED = ".config/superevolve/comparisons"  # Where the answers of every saved table are.
+SAVED = (".config/superevolve/tables", ".config/superevolve/comparisons")  # Where the answers of tables are, and were up to 0.6.
 KEPT = ("CLAUDE_CODE_USE_", "CLAUDE_CODE_OAUTH_TOKEN", "OPENCODE_CONFIG")
 
 
@@ -134,8 +134,7 @@ def _codex_home(home: Path, environ: Mapping[str, str], work: Path) -> dict[str,
 
 def _saw(printed: str, home: Path) -> bool:
     """Whether a session came upon the saved tables: their directory, or the name of a file in it."""
-    place = home / SAVED
-    return SAVED in printed or place.is_dir() and any(len(one.stem) >= 32 and one.stem in printed for one in place.iterdir())
+    return any(saved in printed or (home / saved).is_dir() and any(len(one.stem) >= 32 and one.stem in printed for one in (home / saved).iterdir()) for saved in SAVED)
 
 
 def _codex_read(printed: str, last: Path) -> Said:
@@ -236,7 +235,7 @@ def custom(command: str, cwd: Path, states: list[str], home: Path) -> Launcher:
     kept = []
     for one in states:
         place = (home / Path(one).expanduser()).resolve()
-        if place == home.resolve() or not place.is_relative_to(home.resolve()) or (home / SAVED).parent.resolve().is_relative_to(place) or place.is_relative_to((home / SAVED).parent.resolve()):
+        if place == home.resolve() or not place.is_relative_to(home.resolve()) or (home / SAVED[0]).parent.resolve().is_relative_to(place) or place.is_relative_to((home / SAVED[0]).parent.resolve()):
             raise invalid_input(_("--state-dir is a directory inside your home directory, and not one that holds the saved tables: {place}").format(place=one))
         kept.append(str(place.relative_to(home.resolve())))
     return Launcher(Agent(CUSTOM, label, (), (), (), (), ()), (words[0],), ".agents/skills", lambda name: f"Use the {name} skill: read .agents/skills/{name}/SKILL.md first.\n\n",
@@ -276,7 +275,7 @@ async def _boxed(launcher: Launcher, name: str, work: Path, home: Path, environ:
         raise refused
     places = [work, Path("/private/var/folders"), Path("/private/tmp"), Path("/dev"), *(home / one for one in launcher.writes)]
     rules = "".join(f"(subpath {json.dumps(str(one.resolve()), ensure_ascii=False)})" for one in places)
-    kept = json.dumps(str((home / SAVED).parent.resolve()), ensure_ascii=False)
+    kept = json.dumps(str((home / SAVED[0]).parent.resolve()), ensure_ascii=False)
     profile = f"(version 1)(allow default)(deny file-write*)(allow file-write* {rules})(deny file-read* file-write* (subpath {kept}))"
     code, _out, _err = await _run([SEATBELT, "-p", profile, "/usr/bin/true"], work, environ, "", 20)
     if code:
@@ -467,7 +466,7 @@ async def _answer(launcher: Launcher, questions: list[dict[str, str]], work: Pat
                 if "sandbox_apply: Operation not permitted" in out:  # Not what the skill or the model can do: no command ran.
                     nested = True
                     said = Said(error=_("its commands were not permitted to run: {agent} was started inside the sandbox of another agent").format(agent=launcher.reads.label))
-                if _saw(out, home) and SAVED not in question["task"]:  # Not every agent's sandbox keeps a session from reading them.
+                if _saw(out, home) and not any(saved in question["task"] for saved in SAVED):  # Not every agent's sandbox keeps a session from reading them.
                     said = Said(error=_("it looked into the saved tables, where the answers are"))
             except TimeoutError:
                 said = Said(error=_("it took longer than {minutes} minutes").format(minutes=round(patience / 60)))

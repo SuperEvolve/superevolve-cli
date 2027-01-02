@@ -210,6 +210,9 @@ def _write_base(directory: Path, name: str, version: int, workspace_id: str) -> 
 
 
 async def push_command(context: Context, args: argparse.Namespace) -> Result:
+    from .table import have
+    if not context.path(args.directory).exists():
+        await have(context, comparisons(context.home), args.directory)
     if has_table(comparisons(context.home), args.directory):  # A bare name is the table; a path, even ./name, is the directory.
         if args.name:
             raise invalid_input(_("A table is pushed under its own name, without --name"))

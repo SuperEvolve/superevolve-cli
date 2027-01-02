@@ -300,7 +300,7 @@ def test_a_table_without_words_is_filled_and_read_back_by_row(tmp_path, monkeypa
 
 def test_a_draft_is_corrected_and_what_was_rated_is_not(tmp_path, monkeypatch):
     monkeypatch.setattr(panel, "comparison_link", lambda *_, **__: "http://127.0.0.1:1/")
-    api, root = FakeApi(), tmp_path / ".config" / "superevolve" / "comparisons"
+    api, root = FakeApi(), tmp_path / ".config" / "superevolve" / "tables"
 
     def put(cases, *more, words="Done", runs=("a", "b")):
         (tmp_path / "t.json").write_text(json.dumps({"title": "Desk", "columns": ["Task", "A", "B"], "case_ids": cases, "runs": [ran(one) for one in runs],
@@ -332,7 +332,7 @@ def test_an_evaluation_is_handed_over_once_its_questions_and_head_are_there(tmp_
     (tmp_path / "t.json").write_text(json.dumps({"title": "Desk", "columns": ["Task", "A", "B"], "case_ids": ["one", "two"], "runs": [{"id": "a"}, ran("b", model="")],
                                                  "rows": [{"original": "Add the bill up", "before": "4", "after": "5"}, {"original": "two", "before": "7", "after": "7"}]}))
     refused = se(["--json", "table", "show", "t.json", "--task", "desk"], home=tmp_path, api=api)
-    assert refused.code == 2 and "a: prompt, model, harness; b: model" in refused.err and not versions(tmp_path / ".config/superevolve/comparisons")
+    assert refused.code == 2 and "a: prompt, model, harness; b: model" in refused.err and not versions(tmp_path / ".config/superevolve/tables")
     given = json.loads((tmp_path / "t.json").read_text())
     (tmp_path / "t.json").write_text(json.dumps({**given, "runs": [ran("a"), ran("b")]}))
     new = se(["--json", "table", "show", "t.json", "--task", "desk"], home=tmp_path, api=api).json()

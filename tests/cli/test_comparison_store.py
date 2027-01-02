@@ -285,20 +285,15 @@ def test_the_console_and_se_name_a_reply_alike():
     assert _key({"task_id": "t-v1", "original": asked, "reply": reply, "description": "\u8bf4\u660e", "tags": ["\u4e00", "\u4e8c"]}) == "8fe4e2874fde8a0b849582b4f106d48648d50b360f17dcafd490cbbfee433ddb"
 
 
-def test_a_command_leaves_a_large_table_to_the_page_and_sends_the_ratings(tmp_path):
+def test_a_command_leaves_a_large_table_for_later_and_sends_the_ratings(tmp_path):
     service, root, other = Workspace(), directory(tmp_path / "a"), directory(tmp_path / "b")
     page = table(root)
     rate(root, identity(page), 1, "before", "good")
     assert bring_together(root, "naming", PLACE, httpx.MockTransport(service), most=10)
     assert {name[0] for name in service.kept["naming"]} == {"rating"}
-    server = panel.Panel({"secret": "local", "comparison": page, "archive": str(root), **PLACE}, httpx.MockTransport(service))
-    try:
-        with server.syncing:  # While it is on its way, a rating goes at once.
-            rate(root, identity(page), 1, "after", "bad")
-            assert quick(root, service)
-        panel.send_table(server)
-    finally:
-        server.server_close()
+    rate(root, identity(page), 1, "after", "bad")  # While it is on its way, a rating goes at once.
+    assert quick(root, service) and {name[0] for name in service.kept["naming"]} == {"rating"}
+    assert ask(root, service)
     assert ask(other, service) and parts(other, "naming") == parts(root, "naming")
     assert ask(root, service) and service.calls == [("GET", [])]
     # A change left for later is still known to be this computer's alone: it is sent as it is, not put together with the old one.
