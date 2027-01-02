@@ -299,6 +299,7 @@ def _once(root: Path, task: str, place: Mapping[str, str], table: _Table, most: 
     pull: list[Name] = []
     push: dict[Name, str | None] = {}
     both: list[Name] = []
+    gone: dict[Name, str] = {}  # The workspace had it and has it no longer, and nothing was changed here since.
     for name in {*there, *here}:
         far, near = there.get(name), here.get(name)
         last_far, last_near = seen.get("/".join(name), (None, None))
@@ -307,6 +308,8 @@ def _once(root: Path, task: str, place: Mapping[str, str], table: _Table, most: 
         aside = name[0] == "page" and near is None and (root / "replaced" / (name[1] + ".json")).is_file()
         if far is None and last_far is not None and name[0] == "page" and near == last_near:
             _set_aside(root, name[1])
+        elif there and far is None and last_far is not None and near is not None and near == last_near:
+            gone[name] = near
         elif aside and far == last_far:
             push[name] = far  # Corrected here by another page: it goes there too.
         elif aside:
@@ -317,6 +320,7 @@ def _once(root: Path, task: str, place: Mapping[str, str], table: _Table, most: 
             push[name] = far
         else:
             both.append(name)
+    _drop(root, task, [key for kind, key in gone if kind == "question"])
     read = table.read([*pull, *both]) if pull or both else {}
     kept = {name: value for name, (_digest, value) in read.items() if name in pull}
     for name in both:
@@ -344,8 +348,15 @@ def _once(root: Path, task: str, place: Mapping[str, str], table: _Table, most: 
     near = {name: digest(value) for name, value in parts(root, task).items()}
     near.update({(one["kind"], one["key"]): one["digest"] for one in entries if (one["kind"], one["key"]) in near})  # Changed again meanwhile: that is sent the next time.
     write(path, {"account": who, "parts": {"/".join(name): [far, near[name]] for name, far in now.items() if name in near and name not in changed
-                                          and (far == near[name] or name in pull or name in both or name in push or seen.get("/".join(name)) == [far, near[name]])} | left})
+                                          and (far == near[name] or name in pull or name in both or name in push or seen.get("/".join(name)) == [far, near[name]])}
+                                          | {"/".join(name): seen["/".join(name)] for name in gone if name in near} | left})
     return changed, whole
+
+
+def _drop(root: Path, task: str, questions: list[str]) -> None:
+    """Questions taken out elsewhere are out here too."""
+    if questions:
+        change(root, task, lambda kept: [kept.get("questions", {}).pop(key, None) for key in questions])
 
 
 def _set_aside(root: Path, key: str) -> None:

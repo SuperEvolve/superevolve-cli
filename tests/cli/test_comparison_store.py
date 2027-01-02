@@ -80,6 +80,27 @@ def test_only_what_changed_travels_and_both_changes_stay(tmp_path):
     assert ask(second, service) and record(second, "naming")["questions"]["a"] == {"name": "Better", "type": "kind"}
 
 
+def test_a_question_taken_out_elsewhere_is_out_here_and_is_not_sent_again(tmp_path):
+    service, first = Workspace(), directory(tmp_path / "a")
+    page = table(first)
+    named(first, "a", name="First")
+    named(first, "b", name="Second")
+    assert rate(first, identity(page), 1, "after", "good")
+    assert ask(first, service)
+    kept = service.kept["naming"]
+    # Somebody takes one out and asks the other differently, so that what was thought of it goes by another name.
+    for name in [name for name in kept if name == ("question", "b") or name[0] == "rating"]:
+        del kept[name]
+    for _ in range(2):
+        assert ask(first, service)
+        assert ("question", "b") not in kept and not [name for name in kept if name[0] == "rating"]
+        assert list(record(first, "naming")["questions"]) == ["a"]
+    # Changed here since, it is a change like any other.
+    named(first, "a", name="Changed")
+    del kept["question", "a"]
+    assert ask(first, service) and ("question", "a") in kept
+
+
 def test_a_change_landing_in_between_is_read_and_put_together(tmp_path):
     service, root = Workspace(), directory(tmp_path)
     table(root)
