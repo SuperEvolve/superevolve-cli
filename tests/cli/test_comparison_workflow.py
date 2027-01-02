@@ -83,7 +83,7 @@ def test_command_keeps_existing_source_and_reports_distinct_counts(tmp_path, mon
     monkeypatch.setattr(panel, "comparison_link", lambda home, page, environ, **kw: pages.append(page) or "http://127.0.0.1:1234/console/panel.html")
     for extra in (["plan.json"], []):
         out = io.StringIO()
-        assert cli.main(["eval", "table", *extra, "--task", "one", "--json"], home=tmp_path,
+        assert cli.main(["table", "show", *extra, "--task", "one", "--json"], home=tmp_path,
                         cwd=tmp_path, environ={"LC_ALL": "en"}, stdout=out) == 0
         value = json.loads(out.getvalue())
         assert value["view_id"] == identity(page) and pages[-1] == page
@@ -115,7 +115,7 @@ def test_titles_name_one_thing(tmp_path):
     rows = [{"original": "input", "before": "left", "after": "right"}]
     for value in ({"title": "Naming · right?", "rows": rows}, {"columns": ["Task", "Old", "Flame · default"], "rows": rows}):
         (tmp_path / "pair.json").write_text(json.dumps(value))
-        assert cli.main(["eval", "table", "pair.json", "--json"], home=tmp_path, cwd=tmp_path, environ={"LC_ALL": "en"},
+        assert cli.main(["table", "show", "pair.json", "--json"], home=tmp_path, cwd=tmp_path, environ={"LC_ALL": "en"},
                         stdout=io.StringIO(), stderr=io.StringIO()) != 0
 
 

@@ -275,7 +275,7 @@ def ended(run: models.EvalRun, waited: bool) -> Result:
     lines = summary(run)
     lines.append(text.held_out(run) if run.holdout else _("Each task's result: se eval trials {run}").format(run=run.eval_run_id))
     if run.settled and not run.holdout and run.trials.finished:
-        lines.append(_("What each task handed in, its scores, criteria and standard answers in one table: se eval table {run}").format(run=run.eval_run_id))
+        lines.append(_("What each task handed in, its scores, criteria and standard answers in one table: se table show {run}").format(run=run.eval_run_id))
     return Result(data={"eval_run": run.to_dict()}, lines=lines, brief=run.eval_run_id, exit_code=FAILED if waited and run.state in ENDED_BADLY else 0)
 
 
@@ -327,21 +327,30 @@ async def dry_run(context: Context, args: argparse.Namespace, body: dict[str, An
     return Result(data={"dry_run": True, "request": body, "version": split.version, "tasks": chosen, "trials": trials}, lines=lines, brief=str(trials))
 
 
-def _stored(context: Context, args: argparse.Namespace) -> None:
-    """A table is run as the version of the benchmark it became; one that never became one says what to do first."""
-    from ..comparison import directory, versions
+async def _stored(context: Context, args: argparse.Namespace) -> None:
+    """What is run is the benchmark as it is now: changes made here go first."""
+    from ..comparison import directory
     from ..comparison_draft import source_of
-    from ..comparison_tasks import TASK, task_views
-    from ..comparison_workflow import workflow
-    from .local_run import VERSIONED
+    from .benchmark_policy import DATASET_NAME
+    from .questions import settled
     root, name = directory(context.home), args.benchmark
-    if not TASK.fullmatch(name) or not (views := task_views(versions(root), name)):
+    if not DATASET_NAME.match(name):  # With a version, that one is run.
         return
-    named = VERSIONED.fullmatch((workflow(root, name, views) or {}).get("benchmark") or "")
-    if named and named[1] == name:
-        args.benchmark = named[0]
-    elif source_of(root, name):
-        raise CliError("not_saved_yet", _("{name} is still being written. Save it as a benchmark first: se benchmark push {name} --version 0.1.0").format(name=name), REFUSED)
+    await settled(context, name)
+    if home := source_of(root, name).get("directory"):
+        async with context.client() as client:
+            await _has_materials(client, name, Path(home))
+
+
+async def _has_materials(client: Client, name: str, home: Path) -> None:
+    """A question written on this computer that comes with files is not run without them."""
+    here = {path.parent.name for path in home.glob("*/environment") if any(one.is_file() for one in path.rglob("*"))}
+    if not here:
+        return
+    there = (await client.get("/v1/benchmarks/{name}/questions", path={"name": name}))["questions"]
+    if lacking := [one["name"] for one in there if one["name"] in here and not one["files"]]:
+        raise CliError("materials_missing", _("The files of these questions are on this computer only: {tasks}. Send them first: se benchmark push {directory} --name {name} --version 0.1.0").format(
+            tasks=_(", ").join(lacking), directory=home, name=name), REFUSED, extra={"tasks": lacking})
 
 
 async def _whole(context: Context, args: argparse.Namespace) -> str | None:
@@ -358,10 +367,11 @@ async def _whole(context: Context, args: argparse.Namespace) -> str | None:
 
 async def run_command(context: Context, args: argparse.Namespace) -> Result:
     from .local_run import combination, run_local, runs_here
+    from .questions import left_out, made
     if runs_here(args):
         return await run_local(context, args)
     if context.settings.key:
-        _stored(context, args)
+        await _stored(context, args)
     body, own = request_of(args), args.model_source == "own"
     if own:
         context.out.progress(_("Your own model is used only by OpenCode in the cloud. Sandboxes and platform grading are charged by actual use."))
@@ -380,6 +390,9 @@ async def run_command(context: Context, args: argparse.Namespace) -> Result:
                 if detected == "custom":
                     raise usage(_("this is a custom candidate; give its --entrypoint"))
                 body["agent"]["name"] = detected
+        if "@" not in args.benchmark:
+            for line in left_out(await made(client, args.benchmark)):
+                context.out.progress(line)
         run = await client.post("/v1/eval-runs", json=body, model=models.EvalRun)
         selected = run.manifest.judge_model_snapshot
         if args.judge_model is not None and selected != args.judge_model:
@@ -428,10 +441,10 @@ async def _column(context: Context, run_id: str, result: Result) -> None:
         shown = await fill_table(context, [run_id], None, None, None, signed_in(context))
     except (CliError, ApiError, OSError) as error:
         result.data["table_error"] = str(error)
-        result.lines.append(_("Its table could not be filled: {reason}. To try again: se eval table {run}").format(reason=error, run=run_id))
+        result.lines.append(_("Its table could not be filled: {reason}. To try again: se table show {run}").format(reason=error, run=run_id))
         return
     result.data["table"] = shown.data
-    result.lines = [line for line in result.lines if f"se eval table {run_id}" not in line] + shown.lines
+    result.lines = [line for line in result.lines if f"se table show {run_id}" not in line] + shown.lines
 
 
 async def status_command(context: Context, args: argparse.Namespace) -> Result:

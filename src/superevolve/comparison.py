@@ -61,7 +61,8 @@ def snapshot(value: object) -> tuple[str, int]:
 
 
 def directory(home: Path) -> Path:
-    return (home / CONFIG_FILE).parent / "comparisons"
+    """Where tables are while somebody works on them (comparison_work.py)."""
+    return (home / CONFIG_FILE).parent / "tables"
 
 
 def identity(page: str) -> str:

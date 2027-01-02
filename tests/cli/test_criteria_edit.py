@@ -19,7 +19,7 @@ class SuperEval:
     """Criteria by question and scores by the text they were given on, as the service keeps them."""
 
     def __init__(self):
-        self.held, self.scores, self.judged, self.turn, self.fails = {}, {}, [], threading.Lock(), False
+        self.held, self.scores, self.judged, self.turn, self.fails, self.saved = {}, {}, [], threading.Lock(), False, None
 
     def listed(self):
         return [{"question_id": q, "answer_id": a, "state": "done", "score": round(sum(by.values()) / len(by)),
@@ -27,6 +27,8 @@ class SuperEval:
                 for (q, a), by in self.scores.items() if list(by) == self.held[q]]
 
     def __call__(self, request):
+        if request.url.path == "/v1/tables":
+            return httpx.Response(200, json={"tables": [{"benchmark": self.saved}] if self.saved else []})
         path = request.url.path.removeprefix("/v1/criteria").strip("/").split("/")
         body = json.loads(request.content) if request.content else {}
         with self.turn:
@@ -76,7 +78,8 @@ def table(tmp_path, monkeypatch):
 
     def run(*args):
         out, err = io.StringIO(), io.StringIO()
-        code = cli.main(["benchmark", args[0], "names", *args[1:], "--json"], home=tmp_path, cwd=tmp_path, environ={"LC_ALL": "en"}, stdout=out, stderr=err)
+        run.said = err.getvalue
+        code = cli.main([*(["table"] if args[0] != "old" else ["benchmark", "criteria"]), *([args[0]] if args[0] != "old" else []), "names", *args[1:], "--json"], home=tmp_path, cwd=tmp_path, environ={"LC_ALL": "en"}, stdout=out, stderr=err)
         return json.loads(out.getvalue()) if code == 0 else err.getvalue() + out.getvalue()
     return root, service, run
 
@@ -95,7 +98,7 @@ def test_a_criterion_is_added_to_some_rows_and_only_it_is_judged(table):
     assert [one["row"] for one in told["rows"]] == [1, 3] and told["scores"] == {"done": 4, "writing": 0, "stalled": 0}
     assert [texts[-1] == "不用「砚」字" for texts in service.held.values()] == [True, False, True]
     assert all(new == ["不用「砚」字"] for _way, _text, new in service.judged) and len(service.judged) == 4
-    first = {one["side"]: one for one in told["rows"][0]["scores"]}
+    first = {one["column"]: one for one in told["rows"][0]["scores"]}
     assert first["standard"]["before"] == 85 and first["standard"]["after"] == 90 and first["standard"]["on_it"] == 100
     assert first["actual"]["after"] == 57 and first["actual"]["on_it"] == 0 and first["actual"]["reason"] == "because 不用「砚」字"
 
@@ -120,10 +123,35 @@ def test_nothing_is_scored_that_was_not_scored_before_and_a_failure_is_told(tabl
     assert told["scores"]["stalled"] == 2 and told["reason"] == "no credits" and told["rows"][0]["criteria"][-1] == "好念"
 
 
+def test_a_change_without_rows_is_made_wherever_it_fits_and_scores_what_the_table_shows(table):
+    root, service, run = table
+    score(root, service)
+    service.scores = dict(list(service.scores.items())[:1])  # One scored answer: the table is a scored one.
+    told = run("criteria", "--add", "不用「砚」字")
+    assert [len(one["scores"]) for one in told["rows"]] == [2, 2, 2] and "before" not in told["rows"][1]["scores"][0]
+    service.held[list(service.held)[1]].append("只在这一题")
+    assert [one["row"] for one in run("criteria", "--remove", "只在")["rows"]] == [2]
+
+
+def test_the_table_is_read_in_one_go_and_the_old_names_still_work(table, monkeypatch):
+    root, service, run = table
+    score(root, service)
+    for name in ("bring_together", "sync"):
+        monkeypatch.setattr(f"superevolve.commands.table.{name}", lambda *_, **_kw: True)
+    monkeypatch.setattr("superevolve.commands.table.side_panel.hand_over", lambda *_, **_kw: None)
+    first = run("show")
+    assert isinstance(first, dict), first
+    rows = first["table"]["rows"]
+    assert [one["standard"]["text"] for one in rows] == ["周 one", "周 two", "周 three"] and rows[0]["standard"]["score"] == 85
+    assert [(one["column"], one["text"]) for one in rows[1]["actual"]] == [("actual", "沈砚 two")] and rows[2]["criteria"] == ["像真名", "不重复"]
+    assert [one["row"] for one in run("show", "--row", "2")["table"]["rows"]] == [2]
+    assert [one["row"] for one in run("old", "--row", "2")["rows"]] == [2] and "se table criteria" in run.said()
+
+
 def test_what_is_not_clear_changes_nothing(table):
     _root, service, run = table
     before = json.dumps(service.held)
-    for wrong in (["--add", "x"], ["--row", "4", "--add", "x"], ["--row", "x", "--add", "x"], ["--row", "1", "--change", "1"], ["--row", "1", "--to", "x"],
+    for wrong in (["--remove", "没有"], ["--row", "4", "--add", "x"], ["--row", "x", "--add", "x"], ["--row", "1", "--change", "1"], ["--row", "1", "--to", "x"],
                   ["--row", "1", "--remove", "9"], ["--row", "1", "--remove", "没有"], ["--row", "1", "--add", " "], ["--row", "1", "-m", "m"]):
         assert isinstance(run("criteria", *wrong), str), wrong
     service.held.popitem()
@@ -155,3 +183,11 @@ def test_rows_and_criteria_are_named_as_people_write_them():
         with pytest.raises(CliError):
             rows_of(wrong, 6)
     assert found(["好念", "好念不拗口"], "好念") == "好念" and found(["ab", "abc"], "b") is None and found(["ab"], "0") is None
+
+
+def test_a_change_says_which_version_of_the_saved_benchmark_has_it(table):
+    root, service, run = table
+    score(root, service)
+    service.saved = {"name": "names", "version": "1.0.1", "state": "current", "left_out": []}
+    assert run("criteria", "--row", "1", "--add", "好念")["benchmark"]["version"] == "1.0.1"
+    assert "benchmark" not in run("criteria", "--row", "1")

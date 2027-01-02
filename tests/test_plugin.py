@@ -27,6 +27,7 @@ def test_plugin_and_cli_ship_together():
         "superevolve-eval",
         "superevolve-evolve",
         "superevolve-starter-benchmark",
+        "superevolve-table",
     )
     assert sorted(p.name for p in (ROOT / "skills").iterdir() if p.is_dir()) == list(expected_skills)
     for name in expected_skills:

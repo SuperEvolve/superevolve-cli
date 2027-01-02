@@ -39,6 +39,23 @@ def test_what_is_not_a_command_is_found():
     assert unknown("run `se bench --jsonl`, `se skill install` or `se benchmark list --nothing`") == {"se bench", "se skill install", "se benchmark list --nothing"}
 
 
-@pytest.mark.parametrize("skill", sorted(path.parent.name for path in ROOT.glob("skills/*/SKILL.md")))
-def test_the_commands_of_a_skill_exist(skill):
-    assert unknown((ROOT / "skills" / skill / "SKILL.md").read_text(encoding="utf-8")) == set()
+PAGES = sorted(path.relative_to(ROOT / "skills").as_posix() for path in ROOT.glob("skills/**/*.md"))
+MOVED = re.compile(r"se (?:eval (?:table|score)|benchmark (?:review|criteria))\b")
+
+
+@pytest.mark.parametrize("page", PAGES)
+def test_the_commands_of_a_skill_exist(page):
+    text = (ROOT / "skills" / page).read_text(encoding="utf-8")
+    assert unknown(text) == set() and not MOVED.search(text)
+
+
+@pytest.mark.parametrize("page", PAGES)
+def test_a_skill_is_read_whole_and_its_links_lead_somewhere(page):
+    path = ROOT / "skills" / page
+    text = path.read_text(encoding="utf-8")
+    assert len(text.encode()) < 16_000  # An agent's tool cuts what is much longer, and then it guesses.
+    for link, anchor in re.findall(r"\]\((?!https?:)([^)#]*)(#[^)]*)?\)", text):
+        target = path.parent / link if link else path
+        assert target.exists(), link
+        heads = {re.sub(r"[^\w\- ]", "", head.strip().lower()).replace(" ", "-") for head in re.findall(r"^#+ (.*)$", target.read_text(encoding="utf-8"), re.MULTILINE)}
+        assert not anchor or anchor[1:] in heads, (link, anchor)

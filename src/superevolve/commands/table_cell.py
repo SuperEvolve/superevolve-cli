@@ -75,7 +75,7 @@ async def edit(root: Path, task: str, place: dict[str, str], row: int, side: str
             result.lines = [shown["original"], *(f"{at}. {one}" for at, one in enumerate(shown.get("criteria", []), 1))]
             return result
         if not answers.plan:
-            raise invalid_input(_("This task has no table with a standard column. Save one with se eval table FILE --task ID."))
+            raise invalid_input(_("This task has no table with a standard column. Save one with se table show FILE --task ID."))
         if not 1 <= row <= len(answers.keys):
             raise invalid_input(_("Rows of this table are 1 to {count}").format(count=len(answers.keys)))
         key, found = answers.keys[row - 1], cell(answers, row)
@@ -120,7 +120,7 @@ async def put_back(root: Path, task: str, place: dict[str, str], rows: str) -> R
             reached = await asyncio.to_thread(bring_together, root, task, place, most=AT_ONCE) is not False and await asyncio.to_thread(sync, root, task, place, client)
         answers = Answers(root, task)
         if not answers.plan:
-            raise invalid_input(_("This task has no table with a standard column. Save one with se eval table FILE --task ID."))
+            raise invalid_input(_("This task has no table with a standard column. Save one with se table show FILE --task ID."))
         shown, without = [], []
         for row in rows_of(rows, len(answers.keys)):
             key = answers.keys[row - 1]

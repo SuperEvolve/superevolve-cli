@@ -628,3 +628,14 @@ def test_init_can_select_task_language_independently_of_terminal(tmp_path):
         assert result.code == 0, result.err
         assert instruction in (tmp_path / language / "instruction.md").read_text()
         assert answer in (tmp_path / language / "solution/solve.sh").read_text()
+
+
+def test_a_new_benchmark_without_a_version_says_that_nothing_is_held_out(tmp_path):
+    directory = benchmark_dir(tmp_path / "my-bench")
+    (directory / "benchmark.toml").write_text('title = "Ships the right goods"\n')
+    questions = {"benchmark_id": "bmk_1", "revision": 1, "added": ["task-1"], "changed": [], "unchanged": [], "removed": [], "conflicts": [], "count": 1}
+    api = FakeApi({"POST /v1/datasets/uploads": {"state": "ready", "already_registered": False, "questions": questions}})
+    new = se(["benchmark", "push", str(directory), "--name", "fresh"], home=tmp_path, api=api)
+    assert new.code == 0, new.err
+    assert "every question is in train and none is held out" in new.err and "60/20/20" not in new.err
+    assert "Notice:" not in se(["benchmark", "push", str(directory), "--name", "fresh", "--auto-split", "train=1"], home=tmp_path, api=api).err

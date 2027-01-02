@@ -33,7 +33,6 @@ from .datasets import _unpack
 from .table import signed_in, table
 
 KINDS = {"claude": "claude-code", "codex": "codex", "opencode": "opencode", "workbuddy": "workbuddy"}
-VERSIONED = re.compile(r"([^@\s]+)@([^@\s]+)")
 
 
 def runs_here(args: argparse.Namespace) -> bool:
@@ -86,19 +85,25 @@ class Packages:
     hands_in: dict[str, list[str]] = field(default_factory=dict)  # The files each is answered with, none for a reply.
 
 
+async def _with_files(context: Context, task: str) -> bool:
+    """Whether a question of it comes with files."""
+    try:
+        async with context.client() as client:
+            return any(one["files"] for one in (await client.get("/v1/benchmarks/{name}/questions", path={"name": task}))["questions"])
+    except ApiError as error:
+        if error.status != 404:
+            raise
+        return False
+
+
 async def _packages(context: Context, root: Path, task: str, plan: dict, scratch: Path) -> Packages:
-    """From the directory the table was read from, else from the benchmark it became."""
+    """From the directory the table was read from, else from the benchmark."""
     found, known = Packages(hands_in={one["id"]: one["hands_in"] for one in plan.get("questions", []) if "hands_in" in one}), source_of(root, task)
     home = Path(known["directory"]) if known and Path(known["directory"]).is_dir() else None
-    if home is None and (named := VERSIONED.fullmatch(plan.get("benchmark") or "")) and signed_in(context):
-        try:
-            async with context.client() as client:
-                await download_dataset(client, named[1], scratch / "dataset.tar.gz", version=named[2])
-        except ApiError as error:
-            if error.status != 404:
-                raise
-        else:
-            _unpack(scratch / "dataset.tar.gz", home := scratch / "tasks", named[1])
+    if home is None and signed_in(context) and await _with_files(context, task):
+        async with context.client() as client:
+            await download_dataset(client, task, scratch / "dataset.tar.gz")
+        _unpack(scratch / "dataset.tar.gz", home := scratch / "tasks", task)
     for place in (path.parent for path in (home.glob("*/task.toml") if home else ())):
         settings = _toml(place / "task.toml").get("environment")
         settings = settings if isinstance(settings, dict) else {}
@@ -126,7 +131,7 @@ def _with_criteria(context: Context, root: Path, task: str) -> dict[str, dict] |
 
 
 def _not_scored(task: str) -> str:
-    return _("Not scored: the questions have no criteria yet. Run se benchmark criteria {task}, then se eval score {task}").format(task=task)
+    return _("Not scored: the questions have no criteria yet. Run se table criteria {task}, then se table score {task}").format(task=task)
 
 
 async def _scored(context: Context, root: Path, task: str, view: str, criteria: dict[str, dict] | None, result: Result) -> None:
@@ -141,7 +146,7 @@ async def _scored(context: Context, root: Path, task: str, view: str, criteria: 
     result.data["scores"] = count
     if count["stalled"]:
         result.data["scores_reason"] = reason
-        result.lines.append(_("{count} answers were not scored: {reason}. Run se eval score {task} to go on").format(count=count["stalled"], reason=reason, task=task))
+        result.lines.append(_("{count} answers were not scored: {reason}. Run se table score {task} to go on").format(count=count["stalled"], reason=reason, task=task))
 
 
 def combination(harness: str, model: str | None, skill: str | None, own: bool) -> str:
@@ -158,7 +163,7 @@ async def _asked(context: Context, args: argparse.Namespace, task: str, chosen: 
         return Result(data={"dry_run": True, "task_id": task, "harness": args.harness, "model": args.model, "model_source": args.model_source, "skill": args.skill, "tasks": chosen, "trials": len(chosen)},
                       lines=[ngettext("{count} question: {what}", "{count} questions: {what}", len(chosen)).format(count=len(chosen), what=told), _("Nothing started (--dry-run)")], brief=str(len(chosen)))
     run = await ask_computer(context, args, task, None if everything else chosen)
-    result = await table(context, argparse.Namespace(source=[], task=task, title=None, labels=None, skill=None, change=None, scope=None, questions=False, redraft=False))
+    result = await table(context, argparse.Namespace(source=[], task=task, title=None, labels=None, skill=None, change=None, scope=None, questions=False, redraft=False, row=None))
     result.data.update(computer=run["computer"], run_id=run["id"], **({"note": run["note"]} if run.get("note") else {}))
     if await asyncio.to_thread(_with_criteria, context, directory(context.home), task) == {}:
         result.data["scores_reason"] = "no_criteria"
@@ -174,17 +179,17 @@ async def run_local(context: Context, args: argparse.Namespace) -> Result:
         raise CliError("own_computer", _("This runs on the person's own computer, and this conversation is in the cloud: ask them to run the same command there"), REFUSED)
     task, _at, wanted = args.benchmark.partition("@")
     saved = task_views(versions(root), task) if TASK.fullmatch(task) else []
-    plain = {"source": [], "task": task, "title": None, "labels": None, "skill": None, "change": None, "scope": None, "questions": False, "redraft": False}
+    plain = {"source": [], "task": task, "title": None, "labels": None, "skill": None, "change": None, "scope": None, "questions": False, "redraft": False, "row": None}
     try:
         questions = (await table(context, argparse.Namespace(**{**plain, "questions": True}))).data["questions"]
     except Exception as error:
         if saved or getattr(error, "code", "") != "invalid_input":
             raise
-        raise invalid_input(_("There is no table named {task} on this computer or in your workspace. Make one with se benchmark preview or se eval table").format(task=task)) from error
+        raise invalid_input(_("There is no table named {task} on this computer or in your workspace. Make one with se benchmark preview or se table show").format(task=task)) from error
     saved = task_views(versions(root), task)
     plan = workflow(root, task, saved) or {}
-    if wanted and plan.get("benchmark") != args.benchmark:
-        raise invalid_input(_("The table {task} is of {benchmark}, not of {wanted}: leave out the version").format(task=task, benchmark=plan.get("benchmark") or task, wanted=args.benchmark))
+    if wanted:
+        raise invalid_input(_("On this computer {task} is run as it is now: leave out the version").format(task=task))
     from .runs import select
     chosen = select([one["case"] for one in questions], args.tasks, args.limit, _("table {task}").format(task=task))
     if asks:

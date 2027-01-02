@@ -1,4 +1,4 @@
-"""se eval table RUN fills a table with the rows the evaluation service reads of a run: no more, and nothing of its own.
+"""se table show RUN fills a table with the rows the evaluation service reads of a run: no more, and nothing of its own.
 How a task, its answer and a verdict are read is the service's, and tested there."""
 
 import asyncio
@@ -110,16 +110,16 @@ def opened(monkeypatch):
 
 
 def rows_of(home, ran):
-    root = home / ".config" / "superevolve" / "comparisons"
+    root = home / ".config" / "superevolve" / "tables"
     return {row["case"]: row for row in (dict(row, case=case) for case, row in zip(["invoice", "sum"], json.loads(with_artifacts(root, read(root, ran.json()["view_id"])))["rows"], strict=True))}
 
 
 def test_two_runs_fill_the_whole_table(tmp_path, opened):
-    ran = se(["--json", "eval", "table", "evr_a", "evr_b"], home=tmp_path, api=Platform())
+    ran = se(["--json", "table", "show", "evr_a", "evr_b"], home=tmp_path, api=Platform())
     assert ran.code == 0, ran.err
     assert ran.json()["task_id"] == "bench-v1" and len(opened) == 1
     assert ran.json()["ready"] is True and {what: one["first"] for what, one in ran.json()["optional"].items()} == {"criteria": ["sum"], "score": ["sum.after"], "scores": ["sum.before"]}
-    assert json.loads(read(tmp_path / ".config" / "superevolve" / "comparisons", ran.json()["view_id"]))["columns"][1:] == ["M 1", "M 2"]
+    assert json.loads(read(tmp_path / ".config" / "superevolve" / "tables", ran.json()["view_id"]))["columns"][1:] == ["M 1", "M 2"]
     rows = rows_of(tmp_path, ran)
     invoice, total = rows["invoice"], rows["sum"]
     assert (invoice["original"], invoice["type"], invoice["task"]) == ("Invoices", "Office", "# Find fraud\n\nWrite report.json")
@@ -139,13 +139,13 @@ def test_two_runs_fill_the_whole_table(tmp_path, opened):
 
 
 def test_criteria_and_answers_written_over_stay_when_the_run_is_read_again(tmp_path, opened):
-    first = se(["--json", "eval", "table", "evr_a"], home=tmp_path, api=Platform())
+    first = se(["--json", "table", "show", "evr_a"], home=tmp_path, api=Platform())
     assert first.code == 0, first.err
     assert first.json()["files"]["not_run"] == 2  # The other side is for the next run.
     (tmp_path / "mine.json").write_text(json.dumps({"rows": [{"case": "sum", "criteria": ["The sum is 42"], "standard": {"reply": "forty-two"},
                                                          "before": {"score": 100, "scores": [{"score": 100, "reason": "42"}]}}]}))
-    assert se(["--json", "eval", "table", "mine.json", "--task", "bench-v1"], home=tmp_path, api=Platform()).code == 0
-    again = se(["--json", "eval", "table", "evr_a", "evr_b"], home=tmp_path, api=Platform())
+    assert se(["--json", "table", "show", "mine.json", "--task", "bench-v1"], home=tmp_path, api=Platform()).code == 0
+    again = se(["--json", "table", "show", "evr_a", "evr_b"], home=tmp_path, api=Platform())
     assert again.code == 0, again.err
     rows = rows_of(tmp_path, again)
     assert "to_read" not in again.json() and rows["sum"]["before_output"]["scores"] == [{"score": 100, "reason": "42"}]  # Nothing is asked twice.
@@ -157,7 +157,7 @@ def test_a_benchmark_whose_tasks_are_not_given_out_still_shows_its_runs(tmp_path
     api = Platform(package=None)
     for row in api.rows.values():
         row["standard"] = None
-    ran = se(["--json", "eval", "table", "evr_a", "evr_b"], home=tmp_path, api=api)
+    ran = se(["--json", "table", "show", "evr_a", "evr_b"], home=tmp_path, api=api)
     assert ran.code == 0, ran.err
     assert ran.json()["tasks_read"] is False and "standard_output" not in rows_of(tmp_path, ran)["invoice"]
     assert api.asked == [{"tasks": "invoice,sum", "against": "evr_a"}]  # One request, the earlier run on the left.
@@ -166,14 +166,14 @@ def test_a_benchmark_whose_tasks_are_not_given_out_still_shows_its_runs(tmp_path
 def test_a_task_with_no_single_answer_says_what_to_hand_in(tmp_path, opened):
     api = Platform()
     api.rows["sum"]["standard"] = standard(requirement="A plan")
-    ran = se(["--json", "eval", "table", "evr_a"], home=tmp_path, api=api)
+    ran = se(["--json", "table", "show", "evr_a"], home=tmp_path, api=api)
     assert rows_of(tmp_path, ran)["sum"]["standard_output"]["reply"] == "What to hand in (no single answer is the right one)\n\nA plan"
 
 
 def test_a_cell_takes_ten_files_and_says_how_many_more_there_are(tmp_path, opened):
     api = Platform()
     api.rows["sum"]["runs"]["evr_a"] = {**side("evr_a", "tr_sum", files=[shown(f"{at}.md", str(at)) for at in range(12)]), "files_total": 50}
-    ran = se(["--json", "eval", "table", "evr_a"], home=tmp_path, api=api)
+    ran = se(["--json", "table", "show", "evr_a"], home=tmp_path, api=api)
     assert len(rows_of(tmp_path, ran)["sum"]["before_output"]["files"]) == 10 and ran.json()["more_files"] == {"sum": 40}
 
 
@@ -181,7 +181,7 @@ def test_a_cell_takes_ten_files_and_says_how_many_more_there_are(tmp_path, opene
 def test_runs_that_make_no_table_are_refused(tmp_path, opened, change, code):
     api = Platform()
     api.runs["evr_b"] = {**api.runs["evr_b"], **change}
-    ran = se(["--json", "eval", "table", "evr_a", "evr_b"], home=tmp_path, api=api)
+    ran = se(["--json", "table", "show", "evr_a", "evr_b"], home=tmp_path, api=api)
     assert ran.code != 0 and ran.error()["code"] == code and not opened
 
 
@@ -190,13 +190,13 @@ def test_a_table_is_the_same_one_from_the_first_trial_to_the_last(tmp_path, open
     over, api.rows["sum"]["runs"]["evr_a"] = api.rows["sum"]["runs"]["evr_a"], side("evr_a", None)
     ended, api.trials["evr_a"] = api.trials["evr_a"], [{**api.trials["evr_a"][0], "finished_at": "2026-01-01T00:00:00Z"}]
     done, api.runs["evr_a"] = api.runs["evr_a"], {**api.runs["evr_a"], "settled": False, "state": "running", "task_ids": ["invoice", "sum"]}
-    early = se(["--json", "eval", "table", "evr_a"], home=tmp_path, api=api)
+    early = se(["--json", "table", "show", "evr_a"], home=tmp_path, api=api)
     assert early.code == 0, early.err
     rows = rows_of(tmp_path, early)
     assert early.json()["running"] is True and rows["invoice"]["before_output"]["score"] == 0
     assert rows["sum"]["before_output"] == {"files": [], "reply": ""} and rows["sum"]["task"] == "Add the numbers"  # Its turn has yet to come.
     api.trials["evr_a"], api.runs["evr_a"], api.rows["sum"]["runs"]["evr_a"] = ended, done, over
-    late = se(["--json", "eval", "table", "evr_a"], home=tmp_path, api=api)
+    late = se(["--json", "table", "show", "evr_a"], home=tmp_path, api=api)
     assert late.code == 0, late.err
     assert late.json()["view_id"] == early.json()["view_id"] and "running" not in late.json()
     assert rows_of(tmp_path, late)["sum"]["before_output"]["score"] == 100
@@ -206,8 +206,8 @@ def test_cells_with_files_alone_are_rated_apart(tmp_path, opened):
     api = Platform()
     for run, left in (("evr_a", "1"), ("evr_b", "2")):
         api.rows["sum"]["runs"][run] = side(run, "tr_sum", files=[shown("answer.txt", left)])
-    ran = se(["--json", "eval", "table", "evr_a", "evr_b"], home=tmp_path, api=api)
-    root = tmp_path / ".config" / "superevolve" / "comparisons"
+    ran = se(["--json", "table", "show", "evr_a", "evr_b"], home=tmp_path, api=api)
+    root = tmp_path / ".config" / "superevolve" / "tables"
     assert rate(root, ran.json()["view_id"], 2, "before", "good") == {"2.before": "good"}
 
 
@@ -215,9 +215,9 @@ def test_a_column_says_what_produced_it(tmp_path, opened):
     api = Platform()
     api.runs["evr_a"] |= {"model": "deepseek-v4-1-flash", "agent": "dsh"}
     api.runs["evr_b"] |= {"model": "vendor/gpt-6.1-sol", "agent": "claude-code", "harness": "Writer"}
-    ran = se(["--json", "eval", "table", "evr_a", "evr_b"], home=tmp_path, api=api)
+    ran = se(["--json", "table", "show", "evr_a", "evr_b"], home=tmp_path, api=api)
     assert ran.code == 0, ran.err
-    root = tmp_path / ".config" / "superevolve" / "comparisons"
+    root = tmp_path / ".config" / "superevolve" / "tables"
     shown = json.loads(with_artifacts(root, read(root, ran.json()["view_id"])))
     assert [one["model"] for one in shown["makes"]] == shown["columns"][1:] == ["DeepSeek V4.1 Flash", "GPT-6.1 Sol"]
     assert [one["harness"] for one in shown["makes"]] == ["DSH", "Claude Code"] and shown["makes"][1]["prompt"] == "Writer"
@@ -226,7 +226,7 @@ def test_a_column_says_what_produced_it(tmp_path, opened):
 
 def test_runs_stand_alone(tmp_path):
     for more in (["--skill", "naming"], ["--labels", "a", "b"], ["evr_b", "evr_c"], ["saved-task"]):
-        assert se(["--json", "eval", "table", "evr_a", *more], home=tmp_path, api=Platform()).code != 0
+        assert se(["--json", "table", "show", "evr_a", *more], home=tmp_path, api=Platform()).code != 0
 
 
 def test_a_reward_that_is_no_share_of_the_marks_is_not_made_one():
@@ -238,12 +238,12 @@ def test_a_finished_run_becomes_a_column_beside_the_expected_answers(tmp_path, o
 
     from superevolve.comparison import directory, versions
     from superevolve.comparison_tasks import task_views
-    from superevolve.comparison_workflow import save_workflow, workflow
+    from superevolve.comparison_workflow import workflow
     say = "#!/usr/bin/env bash\ncat > /app/se-response.json <<'END'\n{\"response\": \"%s\", \"tools\": []}\nEND\n"
     for name in ("invoice", "sum", "late"):
         write_task(tmp_path / "bench", name, say % f"expected {name}")
     assert se(["benchmark", "preview", str(tmp_path / "bench"), "--json"], home=tmp_path, api=None).code == 0
-    root, api, posted = directory(tmp_path), Platform(), []
+    root, api, posted, files = directory(tmp_path), Platform(), [], []
     handle = api.handle
     (tmp_path / "naming").mkdir()
     (tmp_path / "naming/SKILL.md").write_text("---\nname: naming\ndescription: d\nversion: 10\n---\nName it.\n")
@@ -251,21 +251,22 @@ def test_a_finished_run_becomes_a_column_beside_the_expected_answers(tmp_path, o
     def served(request):
         if request.method == "POST" and request.url.path == "/v1/harnesses/candidates":
             return httpx.Response(201, json={"candidate_id": "0123456789abcdef", "sha256": "0" * 64, "file_count": 3, "detected_agent": "codex", "mounted_at": "/harness"})
+        if request.url.path == "/v1/benchmarks/bench/questions":
+            return httpx.Response(200, json={"questions": [{"name": name, "files": files} for name in ("invoice", "sum", "late")]})
         if request.method == "POST" and request.url.path == "/v1/eval-runs":
             posted.append(json.loads(request.content))
             return httpx.Response(202, json=api.runs["evr_a"])
         return handle(request)
     monkeypatch.setattr(api, "handle", served)
+    monkeypatch.setattr("superevolve.commands.questions.bring_together", lambda *_args, **_more: True)
     api.runs["evr_a"]["harness"] = "0123456789abcdef"
     run = ["--json", "eval", "run", "bench", "--harness", "codex", "-m", "m-1", "--skill", str(tmp_path / "naming")]
     refused = se(run, home=tmp_path, api=api)
-    assert refused.error()["code"] == "not_saved_yet" and not posted
-    views = task_views(versions(root), "bench")
-    plan = workflow(root, "bench", views)
-    save_workflow(root, "bench", {**{key: value for key, value in plan.items() if key not in ("revision", "revisions")}, "benchmark": "bench@0.1.0"}, views)
+    assert refused.error()["code"] == "materials_missing" and not posted
+    files.append({"path": "environment/Dockerfile"})
     ran = se(run, home=tmp_path, api=api)
     assert ran.code == 0, ran.err
-    assert (posted[0]["benchmark"], posted[0]["harness"], posted[0]["agent"]) == ({"name": "bench", "version": "0.1.0"}, "0123456789abcdef", {"name": "codex", "model": "m-1"})
+    assert (posted[0]["benchmark"], posted[0]["harness"], posted[0]["agent"]) == ({"name": "bench"}, "0123456789abcdef", {"name": "codex", "model": "m-1"})
     shown = ran.json()["table"]
     assert shown["task_id"] == "bench"
     assert workflow(root, "bench", task_views(versions(root), "bench"))["source"] == shown["view_id"]  # It opens with what was just run.
@@ -275,6 +276,53 @@ def test_a_finished_run_becomes_a_column_beside_the_expected_answers(tmp_path, o
     assert [found[one]["before"] for one in ("invoice", "sum", "late")] == ["expected invoice", "expected sum", "expected late"]
     assert found["sum"]["after"] == "42" and found["sum"]["after_output"]["score"] == 100 and found["late"]["after"] == "—"
     assert (data["makes"][1]["prompt"], data["makes"][1]["model"]) == ("naming 10", "M 1")
+
+
+@pytest.mark.parametrize("change", [{"type": "oracle"}, {"settled": False, "state": "running", "task_ids": ["invoice", "sum"]}])
+def test_looking_at_a_run_makes_no_second_benchmark_of_its_questions(tmp_path, opened, change):
+    from test_se_draft import write_task
+
+    from superevolve.comparison import directory
+    from superevolve.comparison_work import unsent
+    for name in ("invoice", "sum"):
+        write_task(tmp_path / "bench", name, "#!/usr/bin/env bash\necho x > /app/answer.txt\n")
+    assert se(["benchmark", "preview", str(tmp_path / "bench"), "--json"], home=tmp_path, api=None).code == 0
+    root, api = directory(tmp_path), Platform()
+    before = unsent(root)
+    api.runs["evr_a"] |= change
+    ran = se(["--json", "table", "show", "evr_a"], home=tmp_path, api=api)
+    assert ran.code == 0, ran.err
+    assert (ran.json()["task_id"], ran.json()["kept"]) == ("bench", False) and len(opened) == 2  # The first is the preview.
+    assert unsent(root) == before == ["bench"]  # Nothing else is to be sent.
+
+
+def test_two_runs_of_a_benchmark_are_two_columns_of_its_table(tmp_path, opened):
+    from test_se_draft import write_task
+
+    from superevolve.comparison import directory, versions
+    from superevolve.comparison_tasks import task_views
+    for name in ("invoice", "sum"):
+        write_task(tmp_path / "bench", name, "#!/usr/bin/env bash\necho x > /app/answer.txt\n")
+    assert se(["benchmark", "preview", str(tmp_path / "bench"), "--json"], home=tmp_path, api=None).code == 0
+    ran = se(["--json", "table", "show", "evr_a", "evr_b"], home=tmp_path, api=Platform())
+    assert ran.code == 0, ran.err
+    assert ran.json()["task_id"] == "bench" and "kept" not in ran.json()
+    shown = {run["id"] for view in task_views(versions(directory(tmp_path)), "bench") for run in view["runs"]}
+    assert {"evr_a", "evr_b"} <= shown
+
+
+def test_what_a_table_says_has_the_files_and_the_scores_of_an_evaluation(tmp_path, opened):
+    from test_se_draft import write_task
+    for name in ("invoice", "sum"):
+        write_task(tmp_path / "bench", name, "#!/usr/bin/env bash\ncat > /app/report.md <<'END'\nright\nEND\n")
+    assert se(["benchmark", "preview", str(tmp_path / "bench"), "--json"], home=tmp_path, api=None).code == 0
+    assert se(["--json", "table", "show", "evr_a"], home=tmp_path, api=Platform()).code == 0
+    told = se(["--json", "table", "show", "bench"], home=tmp_path, api=Platform())
+    assert told.code == 0, told.err
+    invoice, total = told.json()["table"]["rows"]
+    assert invoice["standard"]["text"] == "right"
+    assert (file := invoice["actual"][0]["files"][0])["name"] == "report.md" and len(file["head"]) == 300 and invoice["actual"][0]["score"] == 0  # Nothing is not the same as 0.
+    assert total["actual"][0]["text"] == "42" and total["actual"][0]["score"] == 100
 
 
 def test_a_benchmark_run_a_split_at_a_time_is_one_column(tmp_path, opened):
@@ -295,7 +343,7 @@ def test_a_benchmark_run_a_split_at_a_time_is_one_column(tmp_path, opened):
     api.rows["sum"]["runs"]["evr_b"] = side("evr_b", "tr_sum", "42")
 
     def after(run):
-        ran = se(["--json", "eval", "table", run], home=tmp_path, api=api)
+        ran = se(["--json", "table", "show", run], home=tmp_path, api=api)
         assert ran.code == 0, ran.err
         data = json.loads(with_artifacts(root, read(root, ran.json()["view_id"])))
         return ran.json()["view_id"], [dict(zip(data["case_ids"], data["rows"], strict=True))[case]["after"] for case in ("invoice", "sum")]
@@ -331,13 +379,13 @@ class Evolved(Platform):
 def test_each_version_an_evolution_kept_is_a_column(tmp_path, opened):
     api = Evolved()
     api.runs["evr_few"] = eval_run("evr_few", state="finished", settled=True, finished=1, total=1, run_type="agent", model="m-1")
-    ran = se(["--json", "eval", "table", SCENARIO], home=tmp_path, api=api)
+    ran = se(["--json", "table", "show", SCENARIO], home=tmp_path, api=api)
     assert ran.code == 0, ran.err
-    page = json.loads(read(tmp_path / ".config" / "superevolve" / "comparisons", ran.json()["view_id"]))
+    page = json.loads(read(tmp_path / ".config" / "superevolve" / "tables", ran.json()["view_id"]))
     assert [run["id"].partition("-")[0] for run in page["runs"]] == ["evr_a", "evr_b"] and len(opened) == 1
     assert page["columns"][1:] == ["Fraud version 1", "Fraud version 2"]
     assert not [one for one in api.sent if "evr_h" in one.url.path or "evr_x" in one.url.path]
-    assert se(["eval", "table", SCENARIO, "--title", "x"], home=tmp_path, api=api).code == 2
+    assert se(["table", "show", SCENARIO, "--title", "x"], home=tmp_path, api=api).code == 2
 
 
 def test_a_package_cut_off_on_its_way_is_asked_for_again(tmp_path, monkeypatch):

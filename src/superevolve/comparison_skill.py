@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import re
 import shutil
 from collections.abc import Mapping
@@ -10,6 +9,8 @@ from pathlib import Path
 
 from .comparison_local import LAUNCHERS, skill_of
 from .comparison_ratings import write
+from .comparison_tasks import _load
+from .comparison_work import known
 from .errors import invalid_input
 from .i18n import _
 
@@ -33,7 +34,7 @@ def package(harness: str, given: str, into: Path, *, cwd: Path, home: Path, envi
 
 
 def _record(root: Path, candidate: str) -> Path:
-    return root / "skills" / (candidate + ".json")
+    return root / "sent" / (candidate + ".json")
 
 
 def remember(root: Path, candidate: str, shown: str) -> None:
@@ -44,7 +45,5 @@ def sent(root: Path, candidate: object) -> str | None:
     """What this computer sent as a candidate, by the id the service gave it."""
     if not isinstance(candidate, str) or not re.fullmatch(r"[\w.-]+", candidate):
         return None
-    try:
-        return str(json.loads(_record(root, candidate).read_text(encoding="utf-8"))["skill"])
-    except (OSError, ValueError, KeyError, TypeError):
-        return None
+    shown = (_load(_record(root, candidate)) or known(root, "skills", candidate)).get("skill")
+    return shown if isinstance(shown, str) else None

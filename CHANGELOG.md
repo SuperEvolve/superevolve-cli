@@ -5,6 +5,54 @@ rename or remove commands, flags, error codes, exit codes and `--json` fields; e
 listed under **Breaking** with its old and new form. A patch release (0.3.0 → 0.3.1) only fixes and
 adds, and never breaks a command line that worked.
 
+## 0.6.5
+
+### Changed
+
+What a person does to a task's table is now one group, `se table`. The old names still work, say what they are
+called now and are not listed in `--help`; they go away in 0.7.0.
+
+| Was | Is |
+| --- | --- |
+| `se eval table` | `se table show` |
+| `se benchmark review` | `se table review` |
+| `se benchmark criteria` | `se table criteria` |
+| `se eval score` | `se table score` |
+
+`se benchmark push TASK` is `se benchmark publish TASK` now: every question with criteria is in, whether its answer was rated or
+not, and the service gives the version its number. `se eval run` refuses with `materials_missing`, no longer `not_saved_yet`.
+
+In what `se table criteria --add`, `--change` and `--remove` return, each of `scores` names its `column` too, beside `side`.
+
+Tables are not kept on this computer any more. They are in the workspace, with the files of their answers; a command or an
+open page has a copy only while it works on it. Signed out, or while the workspace cannot be reached, a table stays in
+`~/.config/superevolve/tables` until the next command that gets through. What earlier versions kept in
+`~/.config/superevolve/comparisons` is copied to the workspace table by table as it is opened, and that directory is left
+as it is.
+
+### Added
+
+- `se table show TASK --json` returns what the table says under `table`: every row's task, standard answer, actual answers,
+  criteria and scores, with the files of an answer and how each begins. `--row ROWS` prints some rows, with their answers in full.
+- `--add`, `--change` and `--remove` need no `--row`: the change is made in every row it fits. Answers the table shows are
+  scored on it even when they had no score before, in a table that has been scored.
+- A table is a benchmark: there is no saving it as one. `se eval run TASK` and `se evolve start --benchmark TASK` use what it
+  holds now, and the service makes a version of it when something uses it. `se benchmark publish NAME` makes one on purpose.
+- `se benchmark question list|add|edit|rm NAME` works on single questions, several at once with `--from FILE.json`. A question
+  somebody else changed meanwhile is a conflict and stays as it is.
+- `se benchmark push DIR --to NAME` adds a directory's questions to a benchmark. Without `--version`, `se benchmark push DIR`
+  makes a new one, and never writes to one that has the same name.
+- Evaluations of a benchmark of yours are columns of its own table, two at once as well. One that is still going, or that runs the
+  reference solution, is only shown (`kept: false`): no table `NAME-v1` is made of its questions any more.
+- The `superevolve-table` skill holds the rules of the table. The other skills are short enough to be read whole, and keep
+  what is seldom needed in `references/`.
+
+### Fixed
+
+- A change made in the table on the site could be undone by the next command on a computer where an evaluation of it had been
+  opened: its older copy was taken for a change. What was not changed on this computer is never sent now, and one process at a time
+  brings a table together.
+
 ## 0.6.4
 
 ### Added

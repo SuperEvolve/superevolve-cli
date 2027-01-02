@@ -69,7 +69,7 @@ def switched_off(environ: Mapping[str, str], file: Mapping[str, Any]) -> str | N
 
 
 # What a person compares and rates stays theirs: of these nothing is reported, and no version is asked for.
-PRIVATE = frozenset({"eval table", "eval score", "benchmark review", "benchmark criteria"})
+PRIVATE = frozenset({"table show", "table review", "table criteria", "table score", "eval table", "eval score", "benchmark review", "benchmark criteria"})
 
 
 def command_name(parser: argparse.ArgumentParser, words: Sequence[str]) -> str:

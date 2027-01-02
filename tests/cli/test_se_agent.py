@@ -80,7 +80,7 @@ def test_a_run_sends_a_harness_reference_as_written_and_uploads_only_an_existing
     assert [(body["harness"], body["agent"]) for body in api.bodies("POST", "/v1/eval-runs")] == [
         ("assistant", {}), ("assistant@v3", {}), ("e" * 16, {}),
     ]
-    assert [request.url.path for request in api.sent] == ["/v1/eval-runs"] * 3
+    assert [request.url.path for request in api.sent if "/v1/benchmarks/" not in request.url.path] == ["/v1/eval-runs"] * 3
     # One it does not take is its answer, not the command line's.
     refused = FakeApi({"POST /v1/eval-runs": error(422, "invalid_harness_ref")})
     assert se([*run, "assistant@published", "--json"], home=tmp_path, api=refused).error()["code"] == "invalid_harness_ref"

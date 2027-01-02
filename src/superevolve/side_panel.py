@@ -45,8 +45,8 @@ def open_beside(context: Context, result: Result, run: Mapping[str, Any]) -> Non
     if not run.get("workspace_id") or run.get("holdout") or not _beside(context):  # Of a held-out split only the total is told.
         return
     with contextlib.suppress(CliError):
-        place = {**remote(context.settings, context.environ), "workspace": run["workspace_id"]}
-        if url := panel.comparison_link(context.home, "", context.environ, place=place, runs=[run["eval_run_id"]]):
+        # As every command says it: what is the same already is noted by account (comparison_store.py).
+        if url := panel.comparison_link(context.home, "", context.environ, place=remote(context.settings, context.environ), runs=[run["eval_run_id"]]):
             result.lines.pop()
             _open(context, result, url)
 
@@ -138,7 +138,8 @@ def open_comparison(context: Context, result: Result, page: str, *, skill: str |
     if session := context.environ.get("SE_SESSION_ID"):
         if (task := result.data.get("task_id")) and context.settings.console and result.data.get("workspace_reached") is not False:
             workspace = context.environ.get("SE_WORKSPACE_ID")
-            url = f"{context.settings.console.rstrip('/')}/console/flame/{quote(session, safe='')}?" + urlencode({"panel": "table", "table": task, **({"workspace_id": workspace} if workspace else {})})
+            shown = {"panel": "eval", "run": result.data["eval_run_ids"][-1]} if result.data.get("kept") is False else {"panel": "table", "table": task}
+            url = f"{context.settings.console.rstrip('/')}/console/flame/{quote(session, safe='')}?" + urlencode({**shown, **({"workspace_id": workspace} if workspace else {})})
             result.data["url"] = url
             result.lines.append(url)
         return

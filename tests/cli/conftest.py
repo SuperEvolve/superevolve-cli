@@ -17,6 +17,15 @@ def english_unless_asked(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
+def tables_stay(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A test looks at the tables a command worked on after it is over; test_comparison_work.py asks with the mark
+    `leaves` for what happens to them then."""
+    if request.node.get_closest_marker("leaves") is None:
+        from superevolve.comparison_work import Use
+        monkeypatch.setattr(Use, "leave", lambda *_args, **_options: [])
+
+
+@pytest.fixture(autouse=True)
 def nothing_reported(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
     """A command's own calls, files and words are what a test is about; test_se_telemetry.py asks for
     the report with the mark `telemetry`."""

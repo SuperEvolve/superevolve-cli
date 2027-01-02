@@ -7,7 +7,8 @@ listens on 127.0.0.1 only. The key `se login` saved comes on its standard input 
 the secret of its link, kept as a cookie from then on, and a request must name this very address, so other sites open in
 a browser get nothing. A benchmark's directory and the skills are read here and sent nowhere, and a page names neither a
 directory nor a path. What the person thinks of a reply is sent to their workspace with the table (comparison_store.py).
-The process leaves after two hours without a request."""
+The process leaves after two hours without a request. The tables themselves go back to the workspace ten minutes after
+the last one, and are read again when the page asks (comparison_work.py)."""
 
 from __future__ import annotations
 
@@ -59,6 +60,8 @@ MARK = 'name="superevolve-panel"'
 SKILLS = "/api/skills"
 FILES = re.compile(r"/console/(?:assets/[A-Za-z0-9._-]+|favicon-[0-9]+\.png)")
 IDLE_SECONDS = 2 * 60 * 60
+REST_SECONDS = 10 * 60
+NAMES_SECONDS = 30.0
 KEPT = {"PATH", "HOME", "TMPDIR", "TEMP", "TMP", "SYSTEMROOT", "SSL_CERT_FILE", "SSL_CERT_DIR", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY",
         "CODEX_HOME", "DSH_HOME", "DSH_AGENTS_HOME"}
 
@@ -85,7 +88,56 @@ class Panel(ThreadingHTTPServer):
         self.problem: str | None = None
         self.syncing = threading.Lock()
         self.writing = threading.Lock()
+        self.use: Any = None  # The tables are here while this process uses them.
+        self.away: list[str] = []  # Those that went back to the workspace meanwhile.
+        self.resting = threading.Lock()
+        self.named: tuple[float, list[dict[str, str]]] = (0.0, [])
         self.upstream = httpx.Client(timeout=60, transport=transport, trust_env=bool(self.place))
+
+    def rest(self) -> None:
+        """Give the tables back while nobody looks. A comparison of no task is nowhere else, so it stays as long as its page."""
+        from .comparison import identity, versions
+        from .comparison_tasks import task_info
+        if not self.use or self.away or self.filling or self.writing.locked() or not self.place or self.archive is None:
+            return
+        if self.comparison and not task_info(self.archive, identity(self.comparison)):
+            return
+        with self.resting:
+            if time.monotonic() - self.seen < REST_SECONDS:  # Somebody came back.
+                return
+            tasks = sorted({view["task_id"] for view in versions(self.archive) if view.get("task_id")})
+            if not self.use.leave(lambda: self.place, self.upstream):
+                self.away = tasks
+
+    def wake(self) -> None:
+        """Have the tables here again before the page reads them."""
+        from .comparison_store import bring_together
+        with self.resting:
+            if not self.away or self.archive is None:
+                return
+            self.use.hold()
+            for task in self.away:
+                bring_together(self.archive, task, self.place, client=self.upstream)
+            self.away = []
+
+    def others(self, here: set[str]) -> list[dict[str, str]]:
+        """The tables of the workspace that are not here."""
+        from .comparison_files import names
+        if self.place and time.monotonic() - self.named[0] > NAMES_SECONDS:
+            self.named = (time.monotonic(), names(self.place, self.upstream))
+        return [{"task_id": one["task_id"], "title": one["title"]} for one in self.named[1] if one["task_id"] not in here]
+
+    def open(self, wanted: str) -> None:
+        """Have one more table here, or every one."""
+        from .comparison import versions
+        from .comparison_store import bring_together
+        from .comparison_tasks import TASK
+        if self.archive is None or not self.place:
+            return
+        here = {view["task_id"] for view in versions(self.archive) if view.get("task_id")}
+        for task in [one["task_id"] for one in self.others(here)] if wanted == "all" else [wanted]:
+            if TASK.fullmatch(task) and task not in here:
+                bring_together(self.archive, task, self.place, client=self.upstream)
 
     def ready(self) -> bool:
         return MARK.encode() in self.assets.get(PAGE, b"")
@@ -152,12 +204,15 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == COMPARISON or url.path.startswith(COMPARISON + "/"):
             from .comparison import identity, read, versions, with_artifacts
             from .comparison_expected import with_expected
+            server.wake()
             if server.draft and (found := self._drafted(server.draft, url.path, parse_qs(url.query))):
                 return found()
             if url.path.startswith(OUTPUTS) and server.archive:
                 return self._output(server.archive, url.path.removeprefix(OUTPUTS))
             if url.path == COMPARISON + "/history" and server.archive:
                 from .comparison_workflow import workflow
+                if wanted := parse_qs(url.query).get("open", [""])[0]:
+                    server.open(wanted)
                 views = versions(server.archive)
                 for task in {v["task_id"] for v in views if v.get("task_id")}:
                     if plan := workflow(server.archive, task, views):
@@ -165,6 +220,7 @@ class Handler(BaseHTTPRequestHandler):
                             if view.get("task_id") == task:
                                 view.update(workflow=plan["revision"], home=plan["source"])
                 return self._json({"selected": server.selected or identity(server.comparison), "versions": views,
+                                   **({"tables": others} if (others := server.others({v["task_id"] for v in views if v.get("task_id")})) else {}),
                                    **({"filling": True} if server.filling else {}), **({"problem": server.problem} if server.problem else {})})
             if url.path == COMPARISON + "/workflow" and server.archive:
                 from .comparison_workflow import workflow
@@ -245,8 +301,12 @@ class Handler(BaseHTTPRequestHandler):
 
     def _output(self, root: Path, path: str) -> None:
         """A file a run left, set apart from the page that shows it."""
+        from .comparison_files import fetch_file
         from .comparison_outputs import APART, find, media_of, page_of, part_of, pour
-        found = find(root, path)
+        from .comparison_tasks import task_info
+        server, view = self.server, path.partition("/")[0]
+        task = task_info(root, view).get("task_id") if re.fullmatch("[a-f0-9]{64}", view) else None
+        found = find(root, path, lambda sha: bool(task) and fetch_file(root, sha, str(task), server.place, server.upstream))
         if found is None:
             return self._answer(404)
         place, file, files = found
@@ -277,6 +337,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path not in (RATINGS, SYNC, RUBRICS, SCORES, ANSWERS, TRANSLATE) or server.archive is None:
             return self._answer(404)
         server.seen = time.monotonic()
+        server.wake()
         try:
             size = int(self.headers.get("content-length", ""))
             if not 0 < size <= (1 << 20 if self.path == TRANSLATE else 4096):
@@ -377,7 +438,7 @@ def follow(server: Panel) -> None:
         async with Client(base_url=server.eval, services={"eval": server.eval}, api_key=server.key, workspace_id=server.place["workspace"] or None, session_id=server.place.get("session"), client=CLIENT) as client:
             while True:
                 try:
-                    done = await fill(client, Path(str(server.archive)), server.runs, seen)
+                    done = await fill(client, Path(str(server.archive)), server.runs, seen, place=server.place)
                     server.selected, server.problem = done.view, None
                     if done.ended:
                         return
@@ -393,43 +454,60 @@ def follow(server: Panel) -> None:
     try:
         with tempfile.TemporaryDirectory(prefix="se-runs-") as scratch:
             asyncio.run(go(Path(scratch)))
+        if server.use:
+            from .comparison_work import unsent
+            server.use.send(unsent(server.use.root), server.place, server.upstream)
     finally:
         server.filling = False
 
 
-def send_table(server: Panel) -> None:
-    """What the command left to be sent: a large table takes minutes on a slow line, and the page is not kept waiting."""
-    from .comparison import identity
-    from .comparison_store import bring_together
-    from .comparison_tasks import task_info
-    if server.archive and (task := task_info(server.archive, identity(server.comparison)).get("task_id")):
-        with server.syncing:
-            bring_together(server.archive, task, server.place, client=server.upstream)
+def send(config: Mapping[str, Any], environ: Mapping[str, str]) -> bool:
+    """Have a process of its own send what is left of the tables (comparison_work.py). Says whether it does."""
+    try:
+        process = subprocess.Popen(worker_command("panel"), env={k: v for k, v in environ.items() if k.upper() in KEPT}, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                   start_new_session=True, creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0, cwd=Path(config["send"]).anchor)
+        assert process.stdin is not None
+        with process.stdin as pipe:
+            pipe.write(json.dumps(config).encode())
+        process.returncode = 0  # Left to itself.
+        return True
+    except OSError:
+        return False
 
 
 def worker(config: Mapping[str, Any]) -> int:
     """Serves until nobody has asked for two hours. Says where it listens in a file only its owner reads."""
+    if config.get("send"):
+        from .comparison_work import deliver
+        deliver(Path(config["send"]), {k: config[k] for k in ("eval", "key", "workspace", "session") if k in config})
+        return 0
     state = Path(config["state"])
     activate(config.get("language", "en"))
     with Panel(config) as server:
         if not server.ready():
             return 1
+        if server.archive:  # Before the command that started it is over, so that the tables stay.
+            from .comparison_work import Use
+            server.use = Use(server.archive)
         part = state.with_name(f"{state.name}.{os.getpid()}.tmp")
         with os.fdopen(os.open(part, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as file:
             json.dump({"port": server.server_port, "secret": server.secret}, file)
         part.replace(state)
 
         def leave() -> None:
-            while time.monotonic() - server.seen < IDLE_SECONDS:
+            while (idle := time.monotonic() - server.seen) < IDLE_SECONDS:
+                if idle > REST_SECONDS:
+                    server.rest()
                 time.sleep(30)
+            server.away = []
             server.shutdown()
 
         threading.Thread(target=leave, daemon=True).start()
         if server.runs and server.place and server.archive:
             threading.Thread(target=follow, args=(server,), daemon=True).start()
-        elif server.comparison and server.place:
-            threading.Thread(target=send_table, args=(server,), daemon=True).start()
         server.serve_forever()
+        if server.use:
+            server.use.leave(lambda: server.place, server.upstream)
     return 0
 
 

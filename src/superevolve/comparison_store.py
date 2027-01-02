@@ -1,12 +1,12 @@
-"""A task's table is kept in the member's workspace; this computer has a copy to work on.
+"""A task's table is kept in the member's workspace; here is a copy to work on, for as long as somebody does (comparison_work.py).
 
 The console's side panel and `se` on any computer read the same table. Both sides list their parts (a page, a
 question, what a run left, a plan, what the person thinks of a reply) by digest, and only what differs is sent or read. A part changed on two
 computers meanwhile is put together field by field, the change made here on top; of two ratings of a reply the later stands. Files a run left are named
-with their digests: the bytes stay here.
+with their digests, and sent by themselves (comparison_files.py).
 
-Signed out, or without an answer from the workspace, everything goes on with the copy here and is sent the
-next time. What was last seen there is kept with its account, so signing in as somebody else starts afresh."""
+Signed out, or without an answer from the workspace, everything goes on with the copy here, which stays and is sent
+the next time. What was last seen there is kept with its account, so signing in as somebody else starts afresh."""
 from __future__ import annotations
 
 import contextlib
@@ -14,6 +14,7 @@ import hashlib
 import json
 import os
 import re
+import sys
 from collections.abc import Iterator, Mapping
 from contextlib import suppress
 from pathlib import Path
@@ -22,6 +23,7 @@ from typing import Any
 import httpx
 
 from .comparison_answers import marks, take_marks
+from .comparison_files import send_files
 from .comparison_ratings import entries as rated_replies
 from .comparison_ratings import take, write
 from .comparison_record import change, record
@@ -205,15 +207,22 @@ class _Table:
 def bring_together(root: Path, task: str, place: Mapping[str, str], transport: Any = None, client: httpx.Client | None = None, most: int | None = None, told: dict[str, Any] | None = None) -> bool | None:
     """Make the table here and the one in the workspace the same. False when some of it could not be, None when that service keeps no tables.
 
-    With `most`, what is new here is left for the page's process to send (panel.py) when it is more bytes than that. `told` gets why it could not."""
+    With `most`, what is new here is left for a process of its own to send (comparison_work.py) when it is more bytes than that. `told` gets why it could not."""
+    from .comparison_work import carry, looks_at
+    if looks_at(root, task):
+        return True
+    carry(root, task)
     if not place:
         return False
     told = {} if told is None else told
     try:
         with contextlib.nullcontext(client) if client else httpx.Client(transport=transport) as asked:
             for _round in range(ROUNDS):  # Again only for what another computer changed in between.
-                left, whole = _once(root, task, place, _Table(task, place, asked), most)
+                with _one_at_a_time(root, task):
+                    left, whole = _once(root, task, place, _Table(task, place, asked), most)
                 if not left:
+                    with suppress(httpx.HTTPError, ValueError, KeyError, TypeError, OSError):  # The table stands without them, and they stay here until they are sent.
+                        send_files(root, parts(root, task), task, place, asked, most)
                     return whole
     except httpx.HTTPStatusError as error:
         if error.response.status_code == 404:
@@ -227,6 +236,30 @@ def bring_together(root: Path, task: str, place: Mapping[str, str], transport: A
     return False
 
 
+@contextlib.contextmanager
+def _one_at_a_time(root: Path, task: str) -> Iterator[None]:
+    """A command, an open page and what a command left running may each bring the same table together. Between what one of
+    them wrote down as the same and what it read, another would put back an older question, and that would be sent as a change."""
+    (root / "synced").mkdir(mode=0o700, parents=True, exist_ok=True)
+    with (root / "synced" / (task + ".lock")).open("a") as file:
+        if sys.platform == "win32":
+            import msvcrt
+            while True:
+                with suppress(OSError):  # It gives up after ten seconds.
+                    file.seek(0)
+                    msvcrt.locking(file.fileno(), msvcrt.LK_LOCK, 1)
+                    break
+            try:
+                yield
+            finally:
+                file.seek(0)
+                msvcrt.locking(file.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(file, fcntl.LOCK_EX)
+            yield
+
+
 def _code(answer: httpx.Response) -> str:
     with suppress(ValueError, KeyError, TypeError):
         return str(answer.json()["error"]["code"])
@@ -235,6 +268,9 @@ def _code(answer: httpx.Response) -> str:
 
 def send_opinions(root: Path, task: str, place: Mapping[str, str], client: httpx.Client) -> bool:
     """Send only what the person just thought of the replies, in one request. False when the workspace has not taken it: bring_together() does."""
+    from .comparison_work import looks_at
+    if looks_at(root, task):
+        return True
     if not place:
         return False
     path, who = root / "synced" / (task + ".json"), account(place)
@@ -256,6 +292,8 @@ def _once(root: Path, task: str, place: Mapping[str, str], table: _Table, most: 
     state = _load(path)
     # By part: the digest there and the digest here when they were last the same.
     seen: dict[str, list[str]] = state.get("parts", {}) if state.get("account") == who else {}
+    # Noted for another account, or for the same one under another name: what was not changed here since is no change of mine.
+    others: dict[str, list[str]] = {} if seen else state.get("parts", {})
     there, mine = table.listed(), parts(root, task)
     here = {name: digest(value) for name, value in mine.items()}
     pull: list[Name] = []
@@ -273,7 +311,7 @@ def _once(root: Path, task: str, place: Mapping[str, str], table: _Table, most: 
             push[name] = far  # Corrected here by another page: it goes there too.
         elif aside:
             continue
-        elif near is None or near == last_near and far is not None:
+        elif near is None or far is not None and near in (last_near, others.get("/".join(name), (None, None))[1]):
             pull.append(name)
         elif far is None or far == last_far:
             push[name] = far

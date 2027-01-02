@@ -2,6 +2,7 @@
 import io
 import json
 import threading
+import time
 
 import httpx
 from table_service import Workspace
@@ -91,6 +92,26 @@ def test_a_change_landing_in_between_is_read_and_put_together(tmp_path):
     assert service.kept["naming"]["question", "a"][1] == {"name": "Mine", "type": "kind"} == record(root, "naming")["questions"]["a"]
 
 
+def test_one_process_at_a_time_brings_a_table_together(tmp_path):
+    """Two at once put an older question back where the newer was noted as the same, and it was sent as a change: a criterion just added was gone."""
+    service, first, second = Workspace(), directory(tmp_path / "a"), directory(tmp_path / "b")
+    table(first)
+    named(first, "a", name="First")
+    ask(first, service), ask(second, service)
+    named(second, "a", name="Second")
+    ask(second, service)
+    who = []
+
+    def slow(request):
+        who.append(threading.get_ident())
+        time.sleep(0.05)
+        return service(request)
+    both = [threading.Thread(target=bring_together, args=(first, "naming", PLACE, httpx.MockTransport(slow))) for _ in range(2)]
+    [one.start() for one in both], [one.join() for one in both]
+    assert len(who) > 2 and len([one for one, before in zip(who, [None, *who], strict=False) if one != before]) == 2
+    assert record(first, "naming")["questions"]["a"]["name"] == "Second" == service.kept["naming"]["question", "a"][1]["name"]
+
+
 def test_a_corrected_page_is_corrected_everywhere_and_a_lost_copy_comes_back(tmp_path):
     from superevolve.comparison import redraft
     service, first, second = Workspace(), directory(tmp_path / "a"), directory(tmp_path / "b")
@@ -125,6 +146,18 @@ def test_another_account_starts_afresh(tmp_path):
     ask(root, service)
     assert bring_together(root, "naming", {**PLACE, "key": "se_other"}, httpx.MockTransport(other))
     assert other.kept["naming"].keys() == service.kept["naming"].keys()
+
+
+def test_what_was_not_changed_here_is_no_change_for_another_name_of_the_account(tmp_path):
+    """The page of an evaluation named the workspace and the commands did not: each took the older copy for a change, and undid what was changed in the table."""
+    service, first, second = Workspace(), directory(tmp_path / "a"), directory(tmp_path / "b")
+    table(first)
+    named(first, "a", name="First")
+    ask(first, service), ask(second, service)
+    named(second, "a", name="Second")
+    ask(second, service)
+    assert bring_together(first, "naming", {**PLACE, "workspace": "ws_1"}, httpx.MockTransport(service))
+    assert record(first, "naming")["questions"]["a"]["name"] == "Second" == service.kept["naming"]["question", "a"][1]["name"]
 
 
 def test_a_page_that_is_not_what_it_says_is_not_kept(tmp_path):
@@ -206,7 +239,7 @@ def test_a_table_opens_signed_out_and_says_when_the_workspace_did_not_answer(tmp
 
     def asked(**environ):
         out = io.StringIO()
-        assert cli.main(["eval", "table", "naming", "--json"], home=tmp_path, cwd=tmp_path, environ={"LC_ALL": "en", "SE_TELEMETRY": "0", **environ}, stdout=out) == 0
+        assert cli.main(["table", "show", "naming", "--json"], home=tmp_path, cwd=tmp_path, environ={"LC_ALL": "en", "SE_TELEMETRY": "0", **environ}, stdout=out) == 0
         return json.loads(out.getvalue())
 
     assert "workspace_reached" not in asked()
@@ -285,20 +318,15 @@ def test_the_console_and_se_name_a_reply_alike():
     assert _key({"task_id": "t-v1", "original": asked, "reply": reply, "description": "\u8bf4\u660e", "tags": ["\u4e00", "\u4e8c"]}) == "8fe4e2874fde8a0b849582b4f106d48648d50b360f17dcafd490cbbfee433ddb"
 
 
-def test_a_command_leaves_a_large_table_to_the_page_and_sends_the_ratings(tmp_path):
+def test_a_command_leaves_a_large_table_for_later_and_sends_the_ratings(tmp_path):
     service, root, other = Workspace(), directory(tmp_path / "a"), directory(tmp_path / "b")
     page = table(root)
     rate(root, identity(page), 1, "before", "good")
     assert bring_together(root, "naming", PLACE, httpx.MockTransport(service), most=10)
     assert {name[0] for name in service.kept["naming"]} == {"rating"}
-    server = panel.Panel({"secret": "local", "comparison": page, "archive": str(root), **PLACE}, httpx.MockTransport(service))
-    try:
-        with server.syncing:  # While it is on its way, a rating goes at once.
-            rate(root, identity(page), 1, "after", "bad")
-            assert quick(root, service)
-        panel.send_table(server)
-    finally:
-        server.server_close()
+    rate(root, identity(page), 1, "after", "bad")  # While it is on its way, a rating goes at once.
+    assert quick(root, service) and {name[0] for name in service.kept["naming"]} == {"rating"}
+    assert ask(root, service)
     assert ask(other, service) and parts(other, "naming") == parts(root, "naming")
     assert ask(root, service) and service.calls == [("GET", [])]
     # A change left for later is still known to be this computer's alone: it is sent as it is, not put together with the old one.

@@ -82,6 +82,10 @@ def run(tmp_path, monkeypatch):
     return go
 
 
+async def no_files(_context, _task):
+    return False
+
+
 def skill(folder, text="Do it well."):
     folder.mkdir(parents=True)
     (folder / "SKILL.md").write_text(f"---\nname: {folder.name}\ndescription: Does it.\nversion: 2\n---\n{text}\n")
@@ -234,6 +238,7 @@ print(json.dumps({{"type": "result", "subtype": "success", "result": json.dumps(
     (skill / "SKILL.md").write_text("---\nname: naming\ndescription: d\n---\n")
     run.table(["reads", "skips"])
     site = {"SE_API": "http://test-platform.invalid", "SE_KEY": "ACCOUNT-KEY"}
+    monkeypatch.setattr("superevolve.commands.local_run._with_files", no_files)
     done = run("--harness", "workbuddy", "-m", "ark/m", "--skill", str(skill), **site)
     assert (done["run"]["harness"], done["run"]["model"], done["answered"]) == ("WorkBuddy", "M", 1)
     assert done["failed"] == [{"case": "1", "reason": "it did not read the skill naming"}]
@@ -300,6 +305,7 @@ def test_a_model_that_takes_no_calls_is_said_before_anything_starts(run, monkeyp
     monkeypatch.setattr(local, "refused", lambda _url, _key, model, path: f"503 {model} {path}")
     run.table(["one"])
     site = {"SE_API": "http://test-platform.invalid", "SE_KEY": "ACCOUNT-KEY"}
+    monkeypatch.setattr("superevolve.commands.local_run._with_files", no_files)
     said = run("--harness", "workbuddy", "-m", "ark/m", SE_WORKBUDDY_PROGRAM="gone", **site)
     assert said["code"] == "model_unavailable" and f"503 ark/m {CHAT}" in said["message"]
 
