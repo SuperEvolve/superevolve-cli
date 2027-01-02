@@ -292,6 +292,8 @@ def _once(root: Path, task: str, place: Mapping[str, str], table: _Table, most: 
     state = _load(path)
     # By part: the digest there and the digest here when they were last the same.
     seen: dict[str, list[str]] = state.get("parts", {}) if state.get("account") == who else {}
+    # Noted for another account, or for the same one under another name: what was not changed here since is no change of mine.
+    others: dict[str, list[str]] = {} if seen else state.get("parts", {})
     there, mine = table.listed(), parts(root, task)
     here = {name: digest(value) for name, value in mine.items()}
     pull: list[Name] = []
@@ -309,7 +311,7 @@ def _once(root: Path, task: str, place: Mapping[str, str], table: _Table, most: 
             push[name] = far  # Corrected here by another page: it goes there too.
         elif aside:
             continue
-        elif near is None or near == last_near and far is not None:
+        elif near is None or far is not None and near in (last_near, others.get("/".join(name), (None, None))[1]):
             pull.append(name)
         elif far is None or far == last_far:
             push[name] = far

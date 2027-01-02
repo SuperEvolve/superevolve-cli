@@ -45,8 +45,8 @@ def open_beside(context: Context, result: Result, run: Mapping[str, Any]) -> Non
     if not run.get("workspace_id") or run.get("holdout") or not _beside(context):  # Of a held-out split only the total is told.
         return
     with contextlib.suppress(CliError):
-        place = {**remote(context.settings, context.environ), "workspace": run["workspace_id"]}
-        if url := panel.comparison_link(context.home, "", context.environ, place=place, runs=[run["eval_run_id"]]):
+        # As every command says it: what is the same already is noted by account (comparison_store.py).
+        if url := panel.comparison_link(context.home, "", context.environ, place=remote(context.settings, context.environ), runs=[run["eval_run_id"]]):
             result.lines.pop()
             _open(context, result, url)
 

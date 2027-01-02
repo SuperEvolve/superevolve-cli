@@ -148,6 +148,18 @@ def test_another_account_starts_afresh(tmp_path):
     assert other.kept["naming"].keys() == service.kept["naming"].keys()
 
 
+def test_what_was_not_changed_here_is_no_change_for_another_name_of_the_account(tmp_path):
+    """The page of an evaluation named the workspace and the commands did not: each took the older copy for a change, and undid what was changed in the table."""
+    service, first, second = Workspace(), directory(tmp_path / "a"), directory(tmp_path / "b")
+    table(first)
+    named(first, "a", name="First")
+    ask(first, service), ask(second, service)
+    named(second, "a", name="Second")
+    ask(second, service)
+    assert bring_together(first, "naming", {**PLACE, "workspace": "ws_1"}, httpx.MockTransport(service))
+    assert record(first, "naming")["questions"]["a"]["name"] == "Second" == service.kept["naming"]["question", "a"][1]["name"]
+
+
 def test_a_page_that_is_not_what_it_says_is_not_kept(tmp_path):
     service, root = Workspace(), directory(tmp_path)
     service.kept["naming"] = {("page", "0" * 64): ("d" * 64, {"page": "{}", "title": "T", "scope": "main"}), ("page", "../x"): ("d" * 64, {"page": "{}", "title": "T", "scope": "main"})}

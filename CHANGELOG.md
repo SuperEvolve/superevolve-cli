@@ -49,8 +49,9 @@ as it is.
 
 ### Fixed
 
-- A change made with one command right after another could be undone by a table still being sent in the background: one process at a
-  time brings a table together now.
+- A change made in the table on the site could be undone by the next command on a computer where an evaluation of it had been
+  opened: its older copy was taken for a change. What was not changed on this computer is never sent now, and one process at a time
+  brings a table together.
 
 ## 0.6.4
 
