@@ -11,6 +11,7 @@ adds, and never breaks a command line that worked.
 
 - `se eval run --json` names the questions an evaluation leaves out (`left_out`). A question whose criteria were changed while the
   program that grades it was not is in the evaluation, and is said to be graded as before (`graded_as_before`), not left out.
+- A question taken out of a benchmark on one computer no longer comes back from another that has its table open, and is gone there too.
 
 ## 0.6.5
 
