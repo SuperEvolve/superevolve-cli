@@ -47,6 +47,11 @@ as it is.
 - The `superevolve-table` skill holds the rules of the table. The other skills are short enough to be read whole, and keep
   what is seldom needed in `references/`.
 
+### Fixed
+
+- A change made with one command right after another could be undone by a table still being sent in the background: one process at a
+  time brings a table together now.
+
 ## 0.6.4
 
 ### Added

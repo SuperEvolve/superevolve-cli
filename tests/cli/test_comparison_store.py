@@ -2,6 +2,7 @@
 import io
 import json
 import threading
+import time
 
 import httpx
 from table_service import Workspace
@@ -89,6 +90,26 @@ def test_a_change_landing_in_between_is_read_and_put_together(tmp_path):
     service.between = lambda kept: kept.update({("question", "a"): (digest(theirs), theirs)})
     assert ask(root, service)
     assert service.kept["naming"]["question", "a"][1] == {"name": "Mine", "type": "kind"} == record(root, "naming")["questions"]["a"]
+
+
+def test_one_process_at_a_time_brings_a_table_together(tmp_path):
+    """Two at once put an older question back where the newer was noted as the same, and it was sent as a change: a criterion just added was gone."""
+    service, first, second = Workspace(), directory(tmp_path / "a"), directory(tmp_path / "b")
+    table(first)
+    named(first, "a", name="First")
+    ask(first, service), ask(second, service)
+    named(second, "a", name="Second")
+    ask(second, service)
+    who = []
+
+    def slow(request):
+        who.append(threading.get_ident())
+        time.sleep(0.05)
+        return service(request)
+    both = [threading.Thread(target=bring_together, args=(first, "naming", PLACE, httpx.MockTransport(slow))) for _ in range(2)]
+    [one.start() for one in both], [one.join() for one in both]
+    assert len(who) > 2 and len([one for one, before in zip(who, [None, *who], strict=False) if one != before]) == 2
+    assert record(first, "naming")["questions"]["a"]["name"] == "Second" == service.kept["naming"]["question", "a"][1]["name"]
 
 
 def test_a_corrected_page_is_corrected_everywhere_and_a_lost_copy_comes_back(tmp_path):

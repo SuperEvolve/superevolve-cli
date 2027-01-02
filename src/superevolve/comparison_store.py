@@ -14,6 +14,7 @@ import hashlib
 import json
 import os
 import re
+import sys
 from collections.abc import Iterator, Mapping
 from contextlib import suppress
 from pathlib import Path
@@ -217,7 +218,8 @@ def bring_together(root: Path, task: str, place: Mapping[str, str], transport: A
     try:
         with contextlib.nullcontext(client) if client else httpx.Client(transport=transport) as asked:
             for _round in range(ROUNDS):  # Again only for what another computer changed in between.
-                left, whole = _once(root, task, place, _Table(task, place, asked), most)
+                with _one_at_a_time(root, task):
+                    left, whole = _once(root, task, place, _Table(task, place, asked), most)
                 if not left:
                     with suppress(httpx.HTTPError, ValueError, KeyError, TypeError, OSError):  # The table stands without them, and they stay here until they are sent.
                         send_files(root, parts(root, task), task, place, asked, most)
@@ -232,6 +234,30 @@ def bring_together(root: Path, task: str, place: Mapping[str, str], transport: A
         return False
     told["workspace_problem"] = "changed_meanwhile"
     return False
+
+
+@contextlib.contextmanager
+def _one_at_a_time(root: Path, task: str) -> Iterator[None]:
+    """A command, an open page and what a command left running may each bring the same table together. Between what one of
+    them wrote down as the same and what it read, another would put back an older question, and that would be sent as a change."""
+    (root / "synced").mkdir(mode=0o700, parents=True, exist_ok=True)
+    with (root / "synced" / (task + ".lock")).open("a") as file:
+        if sys.platform == "win32":
+            import msvcrt
+            while True:
+                with suppress(OSError):  # It gives up after ten seconds.
+                    file.seek(0)
+                    msvcrt.locking(file.fileno(), msvcrt.LK_LOCK, 1)
+                    break
+            try:
+                yield
+            finally:
+                file.seek(0)
+                msvcrt.locking(file.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(file, fcntl.LOCK_EX)
+            yield
 
 
 def _code(answer: httpx.Response) -> str:
