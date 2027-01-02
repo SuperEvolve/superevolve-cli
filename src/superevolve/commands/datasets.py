@@ -239,9 +239,9 @@ async def push_command(context: Context, args: argparse.Namespace) -> Result:
         select_split(args, args.description or "", directory)
     options = _options(args) | _version_options(args)
     display, manifest_description, _manifest_id = read_benchmark_toml(directory)
-    if display is not None:
+    if display is not None and not args.to:  # What questions are added to has its own name.
         options["display_metadata"] = display.to_dict()
-    if base is None and manifest_description and not args.description:
+    if base is None and manifest_description and not args.description and not args.to:
         options["description"] = manifest_description
     implicit = base is None and not args.name and not args.to and args.purpose in ("comparison", "regression")
     if args.dry_run or implicit:
@@ -356,7 +356,13 @@ def _source_options(source: models.BenchmarkSource | None, commit: str, display:
 def _default_split_notice(context: Context, directory: Path, args: argparse.Namespace) -> None:
     """Before a directory without splits.json is uploaded without --auto-split: how the service will
     split it, that the split stays, and how to choose another."""
-    if args.auto_split is None and not (directory / "splits.json").is_file():
+    if args.auto_split is not None or (directory / "splits.json").is_file():
+        return
+    if args.version is None:
+        context.out.notice("default_split", _(
+            "No splits.json and no --auto-split: every question is in train and none is held out. For an evolution, hold some out: "
+            "add --purpose evolution, or --auto-split train=0.6,dev=0.2,test=0.2"))
+    else:
         context.out.notice("default_split", _(
             "No splits.json and no --auto-split: the service splits the tasks 60/20/20 into train, dev and test, and holds test out "
             "(it gives scores only). A task keeps its split once it is pushed. To keep every task in train, add --auto-split train=1; "

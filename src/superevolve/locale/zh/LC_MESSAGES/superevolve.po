@@ -1262,6 +1262,10 @@ msgid "No scenarios yet: se evolve start --benchmark <benchmark> --name <name> -
 msgstr "还没有进化项目：se evolve start --benchmark <评测集> --name <名字> --effort balanced"
 
 #: commands/datasets.py
+msgid "No splits.json and no --auto-split: every question is in train and none is held out. For an evolution, hold some out: add --purpose evolution, or --auto-split train=0.6,dev=0.2,test=0.2"
+msgstr "目录里没有 splits.json，也没有给 --auto-split：所有题都在 train，没有留出验收题。要用来进化，请留出一部分：加 --purpose evolution，或 --auto-split train=0.6,dev=0.2,test=0.2"
+
+#: commands/datasets.py
 #, python-brace-format
 msgid "No splits.json and no --auto-split: the service splits the tasks 60/20/20 into train, dev and test, and holds test out (it gives scores only). A task keeps its split once it is pushed. To keep every task in train, add --auto-split train=1; to choose each task's split, write splits.json as {\"splits\": {\"train\": [...], \"dev\": [...]}, \"holdout\": [...]}"
 msgstr "没有 splits.json，也没有 --auto-split：服务会按 60/20/20 把题目切分为 train、dev 和 test，并留出 test（只给分数）。题目推送后切分固定不变。要全部放进 train，加 --auto-split train=1；要逐题指定切分，写 splits.json，格式为 {\"splits\": {\"train\": [...], \"dev\": [...]}, \"holdout\": [...]}"
