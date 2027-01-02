@@ -311,6 +311,20 @@ def test_two_runs_of_a_benchmark_are_two_columns_of_its_table(tmp_path, opened):
     assert {"evr_a", "evr_b"} <= shown
 
 
+def test_what_a_table_says_has_the_files_and_the_scores_of_an_evaluation(tmp_path, opened):
+    from test_se_draft import write_task
+    for name in ("invoice", "sum"):
+        write_task(tmp_path / "bench", name, "#!/usr/bin/env bash\ncat > /app/report.md <<'END'\nright\nEND\n")
+    assert se(["benchmark", "preview", str(tmp_path / "bench"), "--json"], home=tmp_path, api=None).code == 0
+    assert se(["--json", "table", "show", "evr_a"], home=tmp_path, api=Platform()).code == 0
+    told = se(["--json", "table", "show", "bench"], home=tmp_path, api=Platform())
+    assert told.code == 0, told.err
+    invoice, total = told.json()["table"]["rows"]
+    assert invoice["standard"]["text"] == "right"
+    assert (file := invoice["actual"][0]["files"][0])["name"] == "report.md" and len(file["head"]) == 300 and invoice["actual"][0]["score"] == 0  # Nothing is not the same as 0.
+    assert total["actual"][0]["text"] == "42" and total["actual"][0]["score"] == 100
+
+
 def test_a_benchmark_run_a_split_at_a_time_is_one_column(tmp_path, opened):
     from test_se_draft import write_task
 

@@ -247,6 +247,8 @@ async def table(context: Context, args: argparse.Namespace) -> Result:
     if len(given) > 2:
         raise invalid_input(_("A table takes at most two sources"))
     here = [one == "-" or context.path(one).exists() for one in given]
+    if len(given) == 1 and TASK.fullmatch(given[0]) and context.path(given[0]).is_dir():  # The directory a benchmark was pushed from has its name.
+        here = [False]
     if given and not any(here) and all(RUN.fullmatch(one) for one in given):
         if args.skill or args.change or args.scope or args.redraft:
             raise invalid_input(_("The table of evaluation runs takes --task, --title and --labels only"))

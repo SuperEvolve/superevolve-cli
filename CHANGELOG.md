@@ -33,7 +33,7 @@ as it is.
 ### Added
 
 - `se table show TASK --json` returns what the table says under `table`: every row's task, standard answer, actual answers,
-  criteria and scores. `--row ROWS` prints some rows, with their answers in full.
+  criteria and scores, with the files of an answer and how each begins. `--row ROWS` prints some rows, with their answers in full.
 - `--add`, `--change` and `--remove` need no `--row`: the change is made in every row it fits. Answers the table shows are
   scored on it even when they had no score before, in a table that has been scored.
 - A table is a benchmark: there is no saving it as one. `se eval run TASK` and `se evolve start --benchmark TASK` use what it

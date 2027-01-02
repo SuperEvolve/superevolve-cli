@@ -2,16 +2,19 @@
 An agent asked about "the rows that use this word" reads this and nothing else."""
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping
 from pathlib import Path
 
 import httpx
 
+from .comparison import read
 from .comparison_answers import Answers
-from .comparison_outputs import with_outputs
+from .comparison_outputs import STANDARD, outputs, with_outputs
 from .comparison_rubrics import rubrics, saved_benchmark
 from .comparison_scores import _listed
 
+HEAD = 300  # Of a file, when every row is given.
 LONG = 1500  # Characters of an answer given when every row is; one row asked for by number has its answers whole.
 
 
@@ -28,9 +31,10 @@ def columns(answers: Answers) -> list[dict]:
                 continue
             cell = {"id": view["id"], "side": side}
             filled = {key for key, each in answers.found.items() for one in each.values() for where in one["cells"] if cell.items() <= where.items()}
+            handed = any(name.endswith("." + side) and one.get("files") for name, one in outputs(answers.root, view["id"]).items())
             about = (view.get("about") or [None, None])[at]
             run = str((view.get("runs") or [{}, {}])[at].get("id", ""))
-            if filled and not run.startswith(("draft-", "expected-")):
+            if (filled or handed) and not run.startswith(("draft-", "expected-")):
                 found.setdefault(about or view["columns"][at + 1], {"name": view["columns"][at + 1], **({"about": about} if about else {}), **cell})
     return list(found.values())
 
@@ -68,6 +72,16 @@ def contents(root: Path, task: str, view: str, page: dict, place: Mapping[str, s
             reached = False
     shows, names = columns(answers), answers.plan.get("tasks")
     drafted = {one["original"]: one.get("criteria") for one in with_outputs(root, view, page)}
+    seen: dict[str, dict[str, dict]] = {}
+
+    def left(key: str, where: dict, side: str) -> dict:
+        """What is in a cell beside its words: the files handed in, and the score the evaluation gave."""
+        if where["id"] not in seen:
+            whole = page if where["id"] == view else json.loads(read(root, where["id"]) or '{"rows": []}')
+            seen[where["id"]] = {one["original"]: one for one in with_outputs(root, where["id"], whole)}
+        one = seen[where["id"]].get(answers.originals[key], {}).get(side + "_output") or {}
+        files = [{**{k: file[k] for k in ("name", "size") if k in file}, **({"head": file["head"] if rows else file["head"][:HEAD]} if file.get("head") else {})} for file in one.get("files") or []]
+        return {**({"files": files} if files else {}), **({"score": one["score"]} if one.get("score") is not None else {}), **({"scores": [each["score"] for each in one["scores"]]} if one.get("scores") else {})}
 
     def answer(key: str, at: str) -> dict:
         one, text = answers.found[key][at], answers.found[key][at]["answer"]["text"]
@@ -83,9 +97,11 @@ def contents(root: Path, task: str, view: str, page: dict, place: Mapping[str, s
         row: dict = {"row": number, "task": names[number - 1] if names else answers.originals[key]}
         if names and rows:
             row["original"] = answers.originals[key]
-        row["standard"] = answer(key, current) if current else None
-        row["actual"] = [{"column": one["name"], **answer(key, at)} for one in shows for at, had in answers.found[key].items()
-                         if any(where["id"] == one["id"] and where["side"] == one["side"] for where in had["cells"])]
+        row["standard"] = {**(answer(key, current) if current else {}), **{k: one for k, one in left(key, {"id": view}, STANDARD).items() if k == "files"}} or None
+        row["actual"] = []
+        for one in shows:
+            more, said = left(key, one, one["side"]), [at for at, had in answers.found[key].items() if any(where["id"] == one["id"] and where["side"] == one["side"] for where in had["cells"])]
+            row["actual"] += [{"column": one["name"], **more, **answer(key, at)} for at in said] or ([{"column": one["name"], **more}] if more else [])
         row["criteria"] = [one["text"] for one in held[key]["criteria"]] if key in held else drafted.get(answers.originals[key]) or []
         told.append(row)
     return {"columns": [{k: one[k] for k in ("name", "about") if k in one} for one in shows], "rows": told, **({"benchmark": saved} if saved else {}), **({} if reached else {"scores_reached": False})}
