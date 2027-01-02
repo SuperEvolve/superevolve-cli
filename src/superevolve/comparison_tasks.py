@@ -123,6 +123,11 @@ def case_keys(root: Path, view: dict, rows: list[dict], info: dict) -> list[str]
     return keys
 
 
+def has_table(root: Path, name: str) -> bool:
+    from .comparison import versions
+    return bool(TASK.fullmatch(name)) and bool(task_views(versions(root), name))
+
+
 def index_tables(views: list[dict]) -> None:
     cases: dict[str, set[str]] = {}
     for view in views:

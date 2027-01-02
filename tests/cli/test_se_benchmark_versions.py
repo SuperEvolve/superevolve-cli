@@ -91,12 +91,6 @@ def test_benchmark_push_preserves_local_history(tmp_path: Path, existing_repo: b
         assert all(".git" not in Path(name).parts for name in uploaded.getnames())
 
 
-def test_benchmark_push_requires_version(tmp_path: Path) -> None:
-    bench_dir = _make_task_dir(tmp_path / "smoke-bench")
-    ran = se(["benchmark", "push", str(bench_dir), "--name", "smoke-bench"], home=tmp_path, api=FakeApi({}))
-    assert ran.code == 2
-
-
 def test_benchmark_default_switches_default_version(tmp_path: Path) -> None:
     api = FakeApi(
         {

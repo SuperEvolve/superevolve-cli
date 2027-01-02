@@ -31,7 +31,6 @@ def test_only_the_model_reference_reaches_the_platform(tmp_path):
     body, = api.bodies("POST", "/v1/eval-runs")
     assert body["agent"] == {"name": "opencode", "model": "bridge/team/qwen:8b"}
     assert (body["type"], body["concurrency"], body["harness"]) == ("agent", 1, "support@v2")
-    assert len(api.sent) == 1
 
 
 @pytest.mark.parametrize("filename,content", [

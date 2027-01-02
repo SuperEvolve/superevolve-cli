@@ -7,7 +7,7 @@ from __future__ import annotations
 import argparse
 
 from ..i18n import _
-from . import author, benchmark_versions, catalog, check, datasets, table
+from . import author, benchmark_versions, catalog, check, datasets, questions, table
 
 
 def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentParser) -> None:
@@ -16,6 +16,7 @@ def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentP
         dest="action", metavar=_("<action>"), required=True)
     check.register(actions, common)
     datasets.register(actions, common)
+    questions.register(actions, common)
     benchmark_versions.register(actions, common)
     catalog.register_benchmarks(actions, common)
     table.register_review(actions, common)

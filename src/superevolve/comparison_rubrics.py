@@ -29,7 +29,7 @@ def rubrics(place: Mapping[str, str], task: str, client: httpx.Client) -> dict[s
 
 
 def saved_benchmark(place: Mapping[str, str], task: str, client: httpx.Client) -> dict | None:
-    """The benchmark saved from the table, which SuperEval brings up to date by itself, and whether the last change is in it."""
+    """The benchmark the table is: its id, how often it was changed and the version last made of it."""
     answer = client.get(place["eval"] + "/v1/tables", params={"task_id": task}, headers=headers(place))
     answer.raise_for_status()
     tables = answer.json().get("tables") or [{}]

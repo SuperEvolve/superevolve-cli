@@ -91,10 +91,8 @@ async def edit_criteria(context: Context, root: Path, task: str, place: dict[str
         result.data["benchmark"] = saved
     result.brief = str(len(picked))
     result.lines = [line for one in told for line in (f"{one['row']}. {one['task']}", *(f"   {s['column']}: {s.get('before', '-')} -> {s['after']}" + (f"  {s['reason']}" if s.get("reason") else "") for s in one["scores"]))]
-    if saved and saved["state"] == "current":
-        result.lines.append(_("The benchmark {name} has it, as version {version}").format(name=saved["name"], version=saved.get("version", "")))
-    elif saved:
-        result.lines.append(_("The benchmark {name} does not have it yet: SuperEval brings it in by itself, before the next run at the latest").format(name=saved["name"]))
+    if saved:
+        result.lines.append(_("Saved: {name}, revision {revision}").format(name=saved["name"], revision=saved.get("revision", "")))
     if count["stalled"]:
         result.lines.append(_("The criteria are changed, but {count} answers were not scored: {reason}. Run se table score {task}").format(count=count["stalled"], reason=reason, task=task))
     return result

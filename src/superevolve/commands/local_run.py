@@ -33,7 +33,6 @@ from .datasets import _unpack
 from .table import signed_in, table
 
 KINDS = {"claude": "claude-code", "codex": "codex", "opencode": "opencode", "workbuddy": "workbuddy"}
-VERSIONED = re.compile(r"([^@\s]+)@([^@\s]+)")
 
 
 def runs_here(args: argparse.Namespace) -> bool:
@@ -86,19 +85,25 @@ class Packages:
     hands_in: dict[str, list[str]] = field(default_factory=dict)  # The files each is answered with, none for a reply.
 
 
+async def _with_files(context: Context, task: str) -> bool:
+    """Whether a question of it comes with files."""
+    try:
+        async with context.client() as client:
+            return any(one["files"] for one in (await client.get("/v1/benchmarks/{name}/questions", path={"name": task}))["questions"])
+    except ApiError as error:
+        if error.status != 404:
+            raise
+        return False
+
+
 async def _packages(context: Context, root: Path, task: str, plan: dict, scratch: Path) -> Packages:
-    """From the directory the table was read from, else from the benchmark it became."""
+    """From the directory the table was read from, else from the benchmark."""
     found, known = Packages(hands_in={one["id"]: one["hands_in"] for one in plan.get("questions", []) if "hands_in" in one}), source_of(root, task)
     home = Path(known["directory"]) if known and Path(known["directory"]).is_dir() else None
-    if home is None and (named := VERSIONED.fullmatch(plan.get("benchmark") or "")) and signed_in(context):
-        try:
-            async with context.client() as client:
-                await download_dataset(client, named[1], scratch / "dataset.tar.gz", version=named[2])
-        except ApiError as error:
-            if error.status != 404:
-                raise
-        else:
-            _unpack(scratch / "dataset.tar.gz", home := scratch / "tasks", named[1])
+    if home is None and signed_in(context) and await _with_files(context, task):
+        async with context.client() as client:
+            await download_dataset(client, task, scratch / "dataset.tar.gz")
+        _unpack(scratch / "dataset.tar.gz", home := scratch / "tasks", task)
     for place in (path.parent for path in (home.glob("*/task.toml") if home else ())):
         settings = _toml(place / "task.toml").get("environment")
         settings = settings if isinstance(settings, dict) else {}
@@ -183,8 +188,8 @@ async def run_local(context: Context, args: argparse.Namespace) -> Result:
         raise invalid_input(_("There is no table named {task} on this computer or in your workspace. Make one with se benchmark preview or se table show").format(task=task)) from error
     saved = task_views(versions(root), task)
     plan = workflow(root, task, saved) or {}
-    if wanted and plan.get("benchmark") != args.benchmark:
-        raise invalid_input(_("The table {task} is of {benchmark}, not of {wanted}: leave out the version").format(task=task, benchmark=plan.get("benchmark") or task, wanted=args.benchmark))
+    if wanted:
+        raise invalid_input(_("On this computer {task} is run as it is now: leave out the version").format(task=task))
     from .runs import select
     chosen = select([one["case"] for one in questions], args.tasks, args.limit, _("table {task}").format(task=task))
     if asks:

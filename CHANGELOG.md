@@ -19,6 +19,9 @@ called now and are not listed in `--help`; they go away in 0.7.0.
 | `se benchmark criteria` | `se table criteria` |
 | `se eval score` | `se table score` |
 
+`se benchmark push TASK` is `se benchmark publish TASK` now: every question with criteria is in, whether its answer was rated or
+not, and the service gives the version its number. `se eval run` refuses with `materials_missing`, no longer `not_saved_yet`.
+
 In what `se table criteria --add`, `--change` and `--remove` return, each of `scores` names its `column` too, beside `side`.
 
 Tables are not kept on this computer any more. They are in the workspace, with the files of their answers; a command or an
@@ -33,8 +36,12 @@ as it is.
   criteria and scores. `--row ROWS` prints some rows, with their answers in full.
 - `--add`, `--change` and `--remove` need no `--row`: the change is made in every row it fits. Answers the table shows are
   scored on it even when they had no score before, in a table that has been scored.
-- A benchmark saved from a table follows it: SuperEval makes the next version by itself when criteria, a standard answer or a
-  rating change. `se table show` and `se table criteria` say under `benchmark` which version has the change.
+- A table is a benchmark: there is no saving it as one. `se eval run TASK` and `se evolve start --benchmark TASK` use what it
+  holds now, and the service makes a version of it when something uses it. `se benchmark publish NAME` makes one on purpose.
+- `se benchmark question list|add|edit|rm NAME` works on single questions, several at once with `--from FILE.json`. A question
+  somebody else changed meanwhile is a conflict and stays as it is.
+- `se benchmark push DIR --to NAME` adds a directory's questions to a benchmark. Without `--version`, `se benchmark push DIR`
+  makes a new one, and never writes to one that has the same name.
 - The `superevolve-table` skill holds the rules of the table. The other skills are short enough to be read whole, and keep
   what is seldom needed in `references/`.
 

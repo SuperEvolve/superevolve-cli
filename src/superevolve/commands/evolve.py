@@ -28,6 +28,7 @@ from . import positive
 from .accept import key_refused
 from .accept import register as register_acceptance
 from .delegate import post_once
+from .questions import made
 from .runs import DRIVERS, _stored, check_judge, driver_help, local_harness
 
 # The splits an evolution needs, and the one it must hold out (StartEvolutionRunRequest).
@@ -296,7 +297,7 @@ async def _scenario(context: Context, client: Any, args: argparse.Namespace) -> 
         return await client.get("/v1/scenarios/{scenario_id}", engine="molt", path={"scenario_id": args.scenario}, model=models.Scenario), False
     if args.benchmark is None:
         raise usage(_("give --benchmark (or --scenario for an existing scenario)"))
-    await _stored(context, argparse.Namespace(benchmark=args.benchmark))  # A table never saved as a benchmark says what to do first.
+    await _stored(context, argparse.Namespace(benchmark=args.benchmark))  # What was changed here goes first.
     args.name = args.name or (Path(args.skill.rstrip("/")).name if args.skill else args.agent.partition("@")[0] if args.agent else args.benchmark)
     prompt = None
     if args.prompt_file is not None:
@@ -324,6 +325,9 @@ async def _scenario(context: Context, client: Any, args: argparse.Namespace) -> 
         return same[0], False
     catalog = await client.get("/v1/benchmarks", model=models.ListBenchmarksResponse200)
     benchmark = next((item for item in catalog.benchmarks if item.name == args.benchmark), None)
+    if benchmark is None and await made(client, args.benchmark):  # One that was never run has no version yet.
+        catalog = await client.get("/v1/benchmarks", model=models.ListBenchmarksResponse200)
+        benchmark = next((item for item in catalog.benchmarks if item.name == args.benchmark), None)
     if benchmark is None:
         raise CliError("benchmark_not_found", _("no benchmark {name} (se benchmark list lists the ones you can use)").format(name=args.benchmark), REFUSED)
     problem = fit_problem(benchmark)

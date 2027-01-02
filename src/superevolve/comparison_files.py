@@ -65,6 +65,16 @@ def send_files(root: Path, parts: Mapping[Any, Any], task: str, place: Mapping[s
             _remember(root, task, who, [sha])
 
 
+def send_these(files: Mapping[str, Path], task: str, place: Mapping[str, str], client: httpx.Client) -> None:
+    """Send these files by their SHA-256, without what the workspace has."""
+    url, told, names = f"{place['eval']}/v1/tables/{task}/files", headers(place), list(files)
+    for at in range(0, len(names), ASKED):
+        answer = client.post(url + "/missing", json={"files": names[at:at + ASKED]}, headers=told, timeout=WAIT)
+        answer.raise_for_status()
+        for one in answer.json()["missing"]:
+            _send(client, f"{url}/{one['sha256']}", told, files[one["sha256"]], one["received"])
+
+
 def _remember(root: Path, task: str, who: str, files: list[str]) -> None:
     if files:
         state = _load(_sent(root, task))
@@ -125,4 +135,4 @@ def names(place: Mapping[str, str], client: httpx.Client) -> list[dict[str, str]
         return []
 
 
-__all__ = ["fetch_file", "names", "send_files", "unsent_files"]
+__all__ = ["fetch_file", "names", "send_files", "send_these", "unsent_files"]

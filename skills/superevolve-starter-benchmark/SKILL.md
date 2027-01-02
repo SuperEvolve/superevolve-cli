@@ -29,12 +29,12 @@ se benchmark tasks <评测集名> --metadata --jsonl
 
 1. **单套高匹配（已覆盖核心场景）**：不需要重建，直接推荐这套现成评测集；如果原题集很大，可以先拉下来抽一个小样本初版，或直接说明建议先测这套。
 2. **跨套互补（拼 1–3 套里的题更贴近需求）**：拉取来源评测集，挑出 **6–10 道**最贴合的题（一般不超过 12 道，避免首轮试跑太慢、太贵），组合成一套新的工作区初版评测集并立即推上去。
-3. **小火花 / 本地 Agent 现场直出初版（无现成匹配但只需少量快速验证题）**：直接按[题目格式](../superevolve-benchmark/references/task-format.md)，用 `se benchmark init` 起步现场编写少量 Harbor 题目（每题 `task.toml [metadata]` 必填 `reward_type = "binary" | "continuous"`），先跑 `se benchmark check static <目录>`（本地秒级），再跑 `se benchmark check sandbox <目录>`（或按需加 `se benchmark check agent <目录>` 做强弱试跑与独立审题），过关后用 `se benchmark push --version 0.1.0 --default` 直接上传登记为平台 Benchmark，几分钟内即可开测。
+3. **小火花 / 本地 Agent 现场直出初版（无现成匹配但只需少量快速验证题）**：直接按[题目格式](../superevolve-benchmark/references/task-format.md)，用 `se benchmark init` 起步现场编写少量 Harbor 题目（每题 `task.toml [metadata]` 必填 `reward_type = "binary" | "continuous"`），先跑 `se benchmark check static <目录>`（本地秒级），再跑 `se benchmark check sandbox <目录>`（或按需加 `se benchmark check agent <目录>` 做强弱试跑与独立审题），过关后用 `se benchmark push <目录> --name <名字>` 存进工作区，几分钟内即可开测。
 4. **后台 AutoBench 深度定制与自动 Evolve（大批量、高难度、强弱区分度自动闭环）**：转去 `superevolve-benchmark` 请成员确认后启动 `se benchmark author start` 走后台重版本构建与多轮自动质检返工（也可在方式 2/3 推出 `v1` 之后再带 `--base-version 1` 升级）。
 
 ## 如何用现有命令组合初版 Benchmark
 
-不需要新命令，直接复用 `se benchmark pull` + 目录整理 + `se benchmark push --version`：
+不需要新命令，直接复用 `se benchmark pull`、目录整理和 `se benchmark push`。要加进用户已有的评测集时，把 `--name` 换成 `--to`：
 
 1. **拉取候选评测集到临时目录**（支持工作区自建集，也支持广场公开预置集，含 `train`、`dev`、`test`）：
 
@@ -53,7 +53,7 @@ se benchmark tasks <评测集名> --metadata --jsonl
 3. **推送为当前工作区的初版 Benchmark**：
 
    ```bash
-   se benchmark push /tmp/starter-composed --name <简短易懂的初版英文名> --version 0.1.0 --default --json
+   se benchmark push /tmp/starter-composed --name <简短易懂的初版英文名> --json
    ```
 
    - 初版命名避开已有预置集名字（如 `xhs-ops-starter`、`b2b-sdr-starter`）。

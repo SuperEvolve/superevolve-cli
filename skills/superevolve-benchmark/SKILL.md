@@ -47,7 +47,7 @@ description: Create, inspect, clarify, edit, verify and publish benchmark tasks 
    - 适合需要大批量出题、复杂私有场景、自动强弱模型试跑区分度校准、独立审题及最多 5 轮自动返工的重版本评测集。
    - 后台异步运行；返工或超时暂停时可随时拉取 `passed_tasks` 先发布可用版本，无需干等。
 2. **方式 B：小火花 / 本地 Agent 直接用 `se` CLI 拼题或现场生成题目并上传平台（`se benchmark init` / `pull` → `check` → `push`）**
-   - 适合 1–5 分钟快速初版（从广场或工作区已有题组合，详见 `superevolve-starter-benchmark`），也适合小火花或本地 Agent 直接按 Harbor 规范在本地目录现场编写题目、经 `se benchmark check` 云端验证通过后，用 `se benchmark push --version <版本号> --default` 直接上传登记为平台 Benchmark。
+   - 适合 1–5 分钟快速初版（从广场或工作区已有题组合，详见 `superevolve-starter-benchmark`），也适合小火花或本地 Agent 直接按 Harbor 规范在本地目录现场编写题目、经 `se benchmark check` 云端验证通过后，用 `se benchmark push <目录> --name <名字>` 存进工作区，直接就能评测。
    - 现场生成题目同样必须遵守平台质量红线（区分输入载体与核心业务能力、禁止把 OOS/holdout/答案放进 `environment/`、补齐 `task.toml` `[metadata]` 展示字段、结构化 `PASS`/`FAIL` 判分输出、经云端 `se benchmark check` 通过 `nop=0` 与 `oracle>0` 门槛——其中开放发现/主观审美题可省略 `solve.sh` 或提供轻量基线，`0 < oracle < 0.2` 会给出带豁免说明的 warning，不拿本地试算代替平台验题）。
 3. **两条路径无缝衔接**：成员可以先用方式 B（拼题或现场直出）几分钟内推上 `v1` 跑通摸底，后续随时通过 `se benchmark author start --name <原评测集名> --base-version 1 ...` 交给方式 A 在后台继续扩题与深度 Evolve。
 
@@ -63,7 +63,25 @@ description: Create, inspect, clarify, edit, verify and publish benchmark tasks 
 
 用两三句话说明考什么、多少题和如何打分。开新的出题作业会消耗账户额度，先问用户是否开始。已经得到同意或用户明确交代直接开始时，沿用这个决定。改已有题时先找原作业或版本。
 
-## 在自己电脑上出题：用户审过再存成评测集
+## 建评测集、加题、改题
+
+**表格、题目目录和命令行写的是同一份题，没有「保存为评测集」这一步。** 名字就是评测集，改完直接评测。
+
+| 要做什么 | 命令 |
+| --- | --- |
+| 把一个题目目录建成评测集 | `se benchmark push <目录> --name 名字 --json` |
+| 把目录里的题加进已有的评测集 | `se benchmark push <目录> --to 名字 --json` |
+| 看现在有哪些题，每题还缺什么 | `se benchmark question list 名字 --json` |
+| 加一道或几道题 | `se benchmark question add 名字 --from 题目.json --json`，没有这个评测集时加 `--create` |
+| 改一道题 | `se benchmark question edit 名字 题名 --instruction … --criterion … --answer … --json` |
+| 移出题 | `se benchmark question rm 名字 题名 --json` |
+| 下载完整的题目目录 | `se benchmark pull 名字 -o <新目录> --json` |
+| 用户明确要发布一个版本 | `se benchmark publish 名字 --json` |
+
+- **导入目录前先把评分标准拆好。** 逐题读 `tests/`，把检查的每件事写成 `[metadata] scoring_criteria` 里的一行，再推送，同一次做完。
+- 加到哪个评测集、冲突怎么办、缺标准或材料会怎样，先读[加题和改题](references/questions.md)。
+
+## 在自己电脑上出题：先请用户审期望答案
 
 从出题到进化都用同一个名字，默认是目录名，例如 `webnovel`。表、评测集和评测不另起名字。
 
@@ -78,17 +96,16 @@ description: Create, inspect, clarify, edit, verify and publish benchmark tasks 
 
 性能题的脚本先验结果正确，再测速度：同一环境重复测几次取中位数，和题目给的基线比，结果不对就是 0 分。
 
-1. **打开表。** 每道题写好 `task.toml`（`title`、`language`）、`instruction.md` 和材料。读了才知道的题，再在 `solution/solve.sh` 写期望答案：要文件时用 `cat > /app/文件名 <<'END'`，要回复时写 `/app/se-response.json`，格式是 `{"response":"原文","tools":[]}`。写标准答案时就定下交付什么：标准答案是文件，题面写明同一个文件名，表格里以后只显示这个文件，没交出来就写没有交出；标准答案是一段话，表格里只显示回答。文件不止一个时，在 `[metadata]` 的 `deliverables` 列出要给用户看的。自己写脚本、不经过表格直接上传的题，还要在首个表头之前写 `artifacts = [{ source = "/app/文件名", destination = "文件名" }]`，不写的文件跑完就没了；从表格存成评测集时 `se` 会补上。运行 `se benchmark preview <目录> --json`，它把题目和答案存成表。改过文件就再运行一次，没改动的答案保留评价。返回的 `missing` 列出还没写的部分，读了才知道的题这时缺评分标准是正常的。返回的 `hands_in` 是这题要交的文件，空列表表示要一段回答；有 `unclear` 就是题面和标准答案写的文件对不上，先改一致再给用户审。
+1. **打开表。** 每道题写好 `task.toml`（`title`、`language`）、`instruction.md` 和材料。读了才知道的题，再在 `solution/solve.sh` 写期望答案：要文件时用 `cat > /app/文件名 <<'END'`，要回复时写 `/app/se-response.json`，格式是 `{"response":"原文","tools":[]}`。写标准答案时就定下交付什么：标准答案是文件，题面写明同一个文件名，表格里以后只显示这个文件，没交出来就写没有交出；标准答案是一段话，表格里只显示回答。文件不止一个时，在 `[metadata]` 的 `deliverables` 列出要给用户看的。自己写脚本、不经过表格直接上传的题，还要在首个表头之前写 `artifacts = [{ source = "/app/文件名", destination = "文件名" }]`，不写的文件跑完就没了；直接在表格里写的题，平台会补上。运行 `se benchmark preview <目录> --json`，它把题目和答案存成表。改过文件就再运行一次，没改动的答案保留评价。返回的 `missing` 列出还没写的部分，读了才知道的题这时缺评分标准是正常的。返回的 `hands_in` 是这题要交的文件，空列表表示要一段回答；有 `unclear` 就是题面和标准答案写的文件对不上，先改一致再给用户审。
 2. **请用户审。** 返回里有 `open` 就先打开：`open.tool` 有名字就用 `open.arguments` 原样调用它；是 null 就用当前应用的内置浏览器打开 `open.arguments.url`，Antigravity 应用交给 `browser_subagent`。打不开时给一次「查看题目」链接。没有 `open` 就在对话里逐题给用户看。不替用户标好坏，用户明确说了才用 `se table review 名字 行号 --rate good --json`。
 3. **生成标准。** 用户审完，运行 `se table criteria 名字 --json`，只给标好的答案生成，会扣积分。
-4. **存成评测集。** 运行 `se benchmark push 名字 --version 0.1.0 --json`。只收标好且有标准的题，以及自带 `tests/test.sh` 的题。`left_out` 是没收的题和原因，如实告诉用户。
-   - 存好后自动在后台试跑，不用等，会用少量积分：自带脚本的题全部跑，模型打分的题共用一套脚本，抽 2 道。用返回的 `check_id` 运行 `se benchmark check sandbox --check-id ID --json` 看结果，没通过就告诉用户是哪一题，改好再存新版本。
-   - 只写名字是存表里的题；写成 `./名字` 或其他路径，是原样上传那个目录，不看用户审没审过。已有脚本的成套题目才用后一种。
+4. **开始评测。** 直接用 `se eval run 名字`，不用先保存。题目带材料或 `tests/` 的，先运行一次 `se benchmark push <目录> --name 名字 --version 0.1.0 --json` 把文件传上去；没传时评测会拒绝并列出是哪几题（`materials_missing`）。
 
 ## 需要时再读
 
 | 什么时候 | 读哪一页 |
 | --- | --- |
+| 导入目录、加题、改题、移出题 | [加题和改题](references/questions.md) |
 | 复用已有评测集，设计交付物、验收、切分和判分方式 | [设计题目](references/design.md) |
 | 在本地目录写 Harbor 题目、选运行环境、写判分脚本、模型判分、首轮对话的答卷 | [题目格式](references/task-format.md) |
 | 交给 AutoBench 出题、查进度、返工、提意见 | [后台出题](references/autobench.md) |

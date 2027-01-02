@@ -5,7 +5,7 @@ from pathlib import Path
 SKILLS = ("se-cli", "superevolve-benchmark", "superevolve-eval", "superevolve-evolve", "superevolve-starter-benchmark", "superevolve-table")
 # The pages a skill has read when they are needed, so that the skill itself stays short enough to be read whole.
 PAGES = {
-    "superevolve-benchmark": ("autobench", "design", "task-format", "trajectories", "versions"),
+    "superevolve-benchmark": ("autobench", "design", "questions", "task-format", "trajectories", "versions"),
     "superevolve-eval": ("agents", "options", "own-model", "skill-run"),
     "superevolve-evolve": ("acceptance", "options"),
     "superevolve-table": ("format", "history", "import"),

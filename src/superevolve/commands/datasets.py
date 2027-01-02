@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from superevolve_sdk import (
+    ApiError,
     Client,
     UploadProgress,
     download_dataset,
@@ -22,7 +23,7 @@ from superevolve_sdk import (
 
 from .. import text
 from ..comparison import directory as comparisons
-from ..comparison_benchmark import has_table
+from ..comparison_tasks import has_table
 from ..context import Context, packed, write_whole
 from ..errors import (
     FAILED,
@@ -63,15 +64,16 @@ BASE_FILE = Path(".superevolve") / "dataset.json"
 
 def register(actions: argparse._SubParsersAction, common: argparse.ArgumentParser) -> None:
     """se benchmark push, pull, import, sync and rm."""
-    push = actions.add_parser("push", parents=[common], help=_("upload a benchmark directory as a new version (run it again to resume); a pulled directory registers only while the version it came from is still the latest, and changed tasks are checked in the cloud first"))
-    push.add_argument("directory", metavar="NAME|DIR", help=_("the name of a table, whose confirmed questions become the benchmark; or a benchmark directory: one subdirectory per task, optionally with splits.json"))
+    push = actions.add_parser("push", parents=[common], help=_("put a benchmark directory in the workspace, whole with --version or added to another with --to (run it again to resume); a pulled directory registers only while the version it came from is still the latest, and changed tasks are checked in the cloud first"))
+    push.add_argument("directory", metavar="NAME|DIR", help=_("a benchmark directory: one subdirectory per task, optionally with splits.json; or the name of a table, which is a benchmark already: the same as se benchmark publish NAME"))
+    push.add_argument("--to", metavar="NAME", help=_("add the directory's questions to this benchmark; a question whose name is taken there is a conflict and changes nothing"))
     push.add_argument("--dry-run", action="store_true", help=_("compare task IDs and splits in this workspace without uploading"))
     push.add_argument("--name", help=_("the benchmark's name; defaults to the directory's name (lowercase letters, digits, hyphens), or for a pulled directory the benchmark it came from"))
     push.add_argument("--description", help=_("a one-line description"))
     push.add_argument("--runtime", help=_("the sandbox runtime this benchmark's tasks use by default (see se runtimes)"))
     purpose_flag(push)
     _split_flags(push, _("without splits.json, split by these ratios, e.g. train=0.6,dev=0.2,test=0.2 (train=1 keeps every task in train)"))
-    _version_flags(push)
+    _version_flags(push, required=False)
     push.set_defaults(handler=push_command)
     pull = actions.add_parser("pull", parents=[common], help=_("download a version's tasks, splits and version record"))
     pull.add_argument("name")
@@ -111,8 +113,8 @@ def _split_flags(parser: argparse.ArgumentParser, ratios: str) -> None:
     parser.add_argument("--seed", type=int, help=_("the random seed for splitting (with --auto-split; the service picks one by default)"))
 
 
-def _version_flags(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--version", dest="version", required=True, help=_("required immutable version string (e.g. 0.1.0, 0.12, v1.0)"))
+def _version_flags(parser: argparse.ArgumentParser, required: bool = True) -> None:
+    parser.add_argument("--version", dest="version", required=required, help=_("required immutable version string (e.g. 0.1.0, 0.12, v1.0)") if required else _("immutable version string (e.g. 0.1.0, 0.12, v1.0): the directory is the whole benchmark then, and what it does not have is taken out"))
     parser.add_argument("--default", dest="set_default", action="store_true", help=_("set this version as the benchmark's default version (the first version is always default)"))
     parser.add_argument("-m", "--message", dest="commit_message", default="", help=_("what changed in this version"))
 
@@ -210,14 +212,14 @@ def _write_base(directory: Path, name: str, version: int, workspace_id: str) -> 
 
 
 async def push_command(context: Context, args: argparse.Namespace) -> Result:
+    from .questions import publish_command, taken  # They read tables, which read packages from here.
     from .table import have
     if not context.path(args.directory).exists():
         await have(context, comparisons(context.home), args.directory)
     if has_table(comparisons(context.home), args.directory):  # A bare name is the table; a path, even ./name, is the directory.
         if args.name:
             raise invalid_input(_("A table is pushed under its own name, without --name"))
-        from .table_push import push_table
-        return await push_table(context, args)
+        return await publish_command(context, argparse.Namespace(name=args.directory))
     directory = context.path(args.directory)
     ensure_publishable(directory)
     if not directory.is_dir():
@@ -226,10 +228,14 @@ async def push_command(context: Context, args: argparse.Namespace) -> Result:
     ignored = [flag for flag, value in (("--description", args.description), ("--runtime", args.runtime), ("--auto-split", args.auto_split), ("--stratify", args.stratify), ("--seed", args.seed)) if value is not None]
     if base is not None and ignored:
         raise invalid_input(_("a pulled directory registers as its splits.json says, so {flags} have no effect: change the description, runtime and splits in {path}").format(flags=_(", ").join(ignored), path=directory / "splits.json"))
-    name = args.name or _field(base, "name") or directory.name
+    if args.to and (args.version or args.name):
+        raise usage(_("--to adds questions to a benchmark, without --version or --name"))
+    name = args.to or args.name or _field(base, "name") or directory.name
     if not DATASET_NAME.match(name):
         raise invalid_input(_("{name} cannot be a benchmark name: use 2 to 63 lowercase letters, digits and hyphens, and choose another with --name").format(name=name))
-    if base is None:
+    if not args.version and not args.dry_run:
+        await _room(context, name, args.to)
+    if base is None and not args.to:
         select_split(args, args.description or "", directory)
     options = _options(args) | _version_options(args)
     display, manifest_description, _manifest_id = read_benchmark_toml(directory)
@@ -237,7 +243,7 @@ async def push_command(context: Context, args: argparse.Namespace) -> Result:
         options["display_metadata"] = display.to_dict()
     if base is None and manifest_description and not args.description:
         options["description"] = manifest_description
-    implicit = base is None and not args.name and args.purpose in ("comparison", "regression")
+    implicit = base is None and not args.name and not args.to and args.purpose in ("comparison", "regression")
     if args.dry_run or implicit:
         async with context.client(workspace_id=_field(base, "workspace_id")) as client:
             plan = await preview(client, directory, name, args.auto_split)
@@ -247,7 +253,7 @@ async def push_command(context: Context, args: argparse.Namespace) -> Result:
         if not any(m["name"] == name for m in matches) and any(m["same_ids"] for m in matches):
             names = ", ".join(m["name"] for m in matches if m["same_ids"])
             raise invalid_input(_("Same task IDs in {names}. No upload. Check --dry-run, then select the intended benchmark with --name.").format(names=names))
-    if base is None:
+    if base is None and not args.to:
         _default_split_notice(context, directory, args)
     started = time.monotonic()
 
@@ -277,12 +283,32 @@ async def push_command(context: Context, args: argparse.Namespace) -> Result:
             return Result(data={"upload": upload.to_dict(), "checks": [checked.to_dict() for checked in checks]}, lines=lines, brief="check_failed", exit_code=FAILED)
         context.out.progress(_("all passed; pushing again…"))
         upload = await send()
+    questions = upload.to_dict().get("questions")
+    if upload.state == "ready" and not args.version and isinstance(questions, dict):
+        return Result(data={"upload": upload.to_dict()}, lines=taken(name, questions), brief=str(questions["revision"]), exit_code=REFUSED if questions["conflicts"] else 0)
     pushed = _pushed(upload, name, based=base is not None)
+    if upload.state == "ready" and isinstance(questions, dict):
+        pushed.lines.extend(taken(name, questions))
     if upload.state == "ready" and isinstance(upload.result, models.DatasetVersion):
         result_ver = upload.result
         if base is not None:
             _write_base(directory, name, result_ver.version, result_ver.workspace_id)
     return pushed
+
+
+async def _room(context: Context, name: str, to: str | None) -> None:
+    """Without a version, a directory makes a benchmark or is added to the one named with --to: never to one that only has the same name."""
+    async with context.client() as client:
+        try:
+            there = (await client.get("/v1/benchmarks/{name}/questions", path={"name": name}))["count"]
+        except ApiError as error:
+            if error.status != 404:
+                raise
+            there = None
+    if to and there is None:
+        raise invalid_input(_("this workspace has no benchmark {name}: leave out --to to make one").format(name=name))
+    if not to and there is not None:
+        raise invalid_input(_("There is a benchmark {name} already, with {count} questions. Add these to it with --to {name}, make the directory the whole of it with --version, or choose another name with --name").format(name=name, count=there))
 
 
 async def _upload_checked_out_dir(
@@ -338,7 +364,7 @@ def _default_split_notice(context: Context, directory: Path, args: argparse.Name
 
 
 def _version_options(args: argparse.Namespace) -> dict[str, Any]:
-    options: dict[str, Any] = {"version": args.version}
+    options: dict[str, Any] = {"version": args.version} if args.version else {"adds": True}
     if getattr(args, "set_default", False):
         options["set_default"] = True
     message = args.commit_message.strip()

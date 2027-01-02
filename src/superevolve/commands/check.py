@@ -112,7 +112,7 @@ def register(subcommands: argparse._SubParsersAction, common: argparse.ArgumentP
 
     preview = subcommands.add_parser("preview", parents=[common], help=_("open a benchmark being written on this computer as a table, to rate its expected answers"), description=_(
         "Saves the questions and expected answers in the directory as the table of a task, and runs nothing. The answers are rated there, or with se table review; "
-        "se table criteria then writes the criteria, and se benchmark push NAME makes a benchmark of what was confirmed. Run it again after changing the files: ratings stay with the answers they were given to."))
+        "se table criteria then writes the criteria, and se eval run NAME runs it as it is. Run it again after changing the files: ratings stay with the answers they were given to."))
     preview.add_argument("--name", help=_("the name of the task: its table, its benchmark and its runs all go by it; defaults to the directory's name"))
     preview.add_argument("directory", help=_("a task directory (with task.toml), or a benchmark directory with one subdirectory per task"))
     preview.set_defaults(handler=preview_command)

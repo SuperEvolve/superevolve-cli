@@ -23,7 +23,7 @@ my-benchmark/
    每道题的 `task.toml` 在 `[metadata]` 下除了 `category`、`difficulty` 外，必须写清以下三个简短展示字段，**使用的语言与用户的语言一致**，且每个字段长度都在 **200 字中文以内 / 或 150 words 英文以内**（或其他语言等价长度）：
    - `summary`：总体简介（一句话讲清这道题考什么场景与核心问题）。
    - `task_description`：任务描述（简述给智能体什么输入、要求产出什么结果）。
-   - `scoring_criteria`：验证与评分标准（简述判分脚本检查哪些指标、怎样得分）。
+   - `scoring_criteria`：评分标准，每行一条，一条只写一件要做到的事。由判分脚本评的，照它实际检查的每一项写。这些会直接成为表格里的标准。
 2. **运行环境**：按下面"题目的运行环境"选，不写 Dockerfile，也不写 `docker_image`。绝不能把 `solution/` 或 `tests/` 拷进 `environment/`。
 3. **评分题判分明细**：`tests/test.sh` 除了写分数，还要往标准输出逐项打印检查结果，最后一行打印分数。控制台的判分明细显示的就是这段输出（评测结果里的 `verifier/test-stdout.txt`）。每项检查一行：先写 `PASS` 或 `FAIL`，再写查了什么；没通过的项再简短写期望什么、实际是什么。例如：
    ```text
@@ -38,7 +38,7 @@ my-benchmark/
    - 这些输出不改变写进 `reward.txt` 或 `reward.json` 的分数。
    - 判分时测了耗时、大小这类数值的，把决定好坏的两三项写进 `/logs/verifier/measurements.json`：`[{"name":"查询耗时","was":42.1,"value":0.35,"unit":"毫秒"}]`。`was` 是比较对象在同一次测量里的值。运行后表格自动把它们显示在产物上方，不影响得分。
 4. **判分门槛**：`se benchmark check` 在云端各跑两遍 NOP（什么都不做）和参考解（波动均需 `<= 0.05`），NOP 必须 0 分、有参考解时得分必须 `> 0` 才算通过（`oracle <= 0` 判 `oracle_too_low`；`0 < oracle < 0.2` 通过并给出带条件 warning：开放发现、主观审美/设计或创意类无确定性高分参考解任务可豁免，封闭确定性任务建议核查对齐性）；没有 `solution/solve.sh` 的题只验 NOP（结论 `no_solution`，也算通过）。结论由服务端判。云端出题作业的校验门槛相同，另外还要求参考解那次的判分脚本有输出。
-5. 云端验证与登记：`se benchmark check <评测集目录> --json`，通过后 `se benchmark push <评测集目录> --version <版本号> [--default] [--auto-split train=0.6,dev=0.2,test=0.2 [--stratify <字段>]] --json`。`--version` 必填（自由软件版本号如 `0.1.0`、`0.12`、`1.0`）；首个版本自动成为当前服务的默认版本，后续可加 `--default` 或随时运行 `se benchmark default <评测集名> <版本号>` 切换默认版本。未声明用途、说明中也没有回归或对比目标，且不写 `--auto-split`、目录里也没有 `splits.json` 时，默认按训练集、开发集和留出集切分（60%/20%/20%，留出 `test`）。
+5. 云端验证与登记：`se benchmark check <评测集目录> --json`，通过后 `se benchmark push <评测集目录> --name <名字> [--auto-split train=0.6,dev=0.2,test=0.2 [--stratify <字段>]] --json`。要用这个目录替换同名评测集的全部题目时，加 `--version <版本号>`（如 `0.1.0`、`0.12`、`1.0`）；首个版本自动成为默认版本，后续可加 `--default` 或随时运行 `se benchmark default <评测集名> <版本号>` 切换默认版本。未声明用途、说明中也没有回归或对比目标，且不写 `--auto-split`、目录里也没有 `splits.json` 时，默认按训练集、开发集和留出集切分（60%/20%/20%，留出 `test`）。
 
 ### 题目的运行环境
 

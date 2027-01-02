@@ -238,12 +238,12 @@ def test_a_finished_run_becomes_a_column_beside_the_expected_answers(tmp_path, o
 
     from superevolve.comparison import directory, versions
     from superevolve.comparison_tasks import task_views
-    from superevolve.comparison_workflow import save_workflow, workflow
+    from superevolve.comparison_workflow import workflow
     say = "#!/usr/bin/env bash\ncat > /app/se-response.json <<'END'\n{\"response\": \"%s\", \"tools\": []}\nEND\n"
     for name in ("invoice", "sum", "late"):
         write_task(tmp_path / "bench", name, say % f"expected {name}")
     assert se(["benchmark", "preview", str(tmp_path / "bench"), "--json"], home=tmp_path, api=None).code == 0
-    root, api, posted = directory(tmp_path), Platform(), []
+    root, api, posted, files = directory(tmp_path), Platform(), [], []
     handle = api.handle
     (tmp_path / "naming").mkdir()
     (tmp_path / "naming/SKILL.md").write_text("---\nname: naming\ndescription: d\nversion: 10\n---\nName it.\n")
@@ -251,21 +251,22 @@ def test_a_finished_run_becomes_a_column_beside_the_expected_answers(tmp_path, o
     def served(request):
         if request.method == "POST" and request.url.path == "/v1/harnesses/candidates":
             return httpx.Response(201, json={"candidate_id": "0123456789abcdef", "sha256": "0" * 64, "file_count": 3, "detected_agent": "codex", "mounted_at": "/harness"})
+        if request.url.path == "/v1/benchmarks/bench/questions":
+            return httpx.Response(200, json={"questions": [{"name": name, "files": files} for name in ("invoice", "sum", "late")]})
         if request.method == "POST" and request.url.path == "/v1/eval-runs":
             posted.append(json.loads(request.content))
             return httpx.Response(202, json=api.runs["evr_a"])
         return handle(request)
     monkeypatch.setattr(api, "handle", served)
+    monkeypatch.setattr("superevolve.commands.questions.bring_together", lambda *_args, **_more: True)
     api.runs["evr_a"]["harness"] = "0123456789abcdef"
     run = ["--json", "eval", "run", "bench", "--harness", "codex", "-m", "m-1", "--skill", str(tmp_path / "naming")]
     refused = se(run, home=tmp_path, api=api)
-    assert refused.error()["code"] == "not_saved_yet" and not posted
-    views = task_views(versions(root), "bench")
-    plan = workflow(root, "bench", views)
-    save_workflow(root, "bench", {**{key: value for key, value in plan.items() if key not in ("revision", "revisions")}, "benchmark": "bench@0.1.0"}, views)
+    assert refused.error()["code"] == "materials_missing" and not posted
+    files.append({"path": "environment/Dockerfile"})
     ran = se(run, home=tmp_path, api=api)
     assert ran.code == 0, ran.err
-    assert (posted[0]["benchmark"], posted[0]["harness"], posted[0]["agent"]) == ({"name": "bench", "version": "0.1.0"}, "0123456789abcdef", {"name": "codex", "model": "m-1"})
+    assert (posted[0]["benchmark"], posted[0]["harness"], posted[0]["agent"]) == ({"name": "bench"}, "0123456789abcdef", {"name": "codex", "model": "m-1"})
     shown = ran.json()["table"]
     assert shown["task_id"] == "bench"
     assert workflow(root, "bench", task_views(versions(root), "bench"))["source"] == shown["view_id"]  # It opens with what was just run.

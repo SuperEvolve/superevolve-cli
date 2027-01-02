@@ -1,5 +1,7 @@
 # 版本和精修
 
+只改几道题、加几道题，不用下载目录：用 [`se benchmark question`](../SKILL.md#建评测集加题改题)，改完直接评测。本页说的是查版本，以及要改评分程序、运行环境时整个目录下载再推回。
+
 ## 云端题集的版本和质检
 
 出题、改题、评测和进化默认都在平台完成。每次发布固定一个版本，查询和比较直接使用云端记录。版本查询直接用 `se benchmark versions NAME --json`，比较两个版本用 `se benchmark diff NAME OLD NEW --json`。

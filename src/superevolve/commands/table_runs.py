@@ -31,7 +31,7 @@ from ..comparison_outputs import attach_files, count, derive
 from ..comparison_skill import sent
 from ..comparison_store import AT_ONCE as TASKS_AT_ONCE
 from ..comparison_store import bring_together
-from ..comparison_tasks import TASK, link_task, task_views, validate_task
+from ..comparison_tasks import TASK, has_table, link_task, task_views, validate_task
 from ..comparison_workflow import workflow
 from ..context import Context
 from ..errors import REFUSED, CliError, invalid_input
@@ -320,9 +320,11 @@ async def fill(client: Client, root: Path, ids: list[str], seen: Seen, task: str
 
 
 async def _table_of(root: Path, run: models.EvalRun, place: dict[str, str]) -> str | None:
-    """The table this run answered the questions of: the one that became its benchmark, which goes by its name."""
+    """The table this run answered the questions of: the one of its benchmark. Before they were one, a table could name another."""
     if TASK.fullmatch(run.benchmark):
         await asyncio.to_thread(bring_together, root, run.benchmark, place, most=TASKS_AT_ONCE)
+    if has_table(root, run.benchmark):
+        return run.benchmark
     history = versions(root)
     for task in {view["task_id"] for view in history if view.get("task_id")}:
         named = (workflow(root, task, task_views(history, task)) or {}).get("benchmark")

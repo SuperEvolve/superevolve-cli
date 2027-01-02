@@ -21,7 +21,7 @@ def test_run_waits_through_dropped_connections_and_a_gateway_error(tmp_path):
     ran = se(["eval", "run", "bench", "-t", "nop", "-s", "train", "--json"], home=tmp_path, api=api)
     assert (ran.code, ran.json()["eval_run"]["state"]) == (0, "finished"), ran.err
     # The run was started once; only the reads were tried again.
-    assert [request.method for request in api.sent].count("POST") == 1
+    assert len(api.bodies("POST", "/v1/eval-runs")) == 1
 
 
 def test_a_wait_that_gives_up_names_the_run_and_how_to_wait_again(tmp_path):
@@ -30,7 +30,7 @@ def test_a_wait_that_gives_up_names_the_run_and_how_to_wait_again(tmp_path):
     assert (ran.code, ran.out) == (5, "")
     failure = ran.error()
     assert (failure["code"], failure["eval_run_id"], failure["resume"]) == ("connection_failed", "evr_1", ["se eval status evr_1 --watch"])
-    assert [request.method for request in api.sent].count("POST") == 1
+    assert len(api.bodies("POST", "/v1/eval-runs")) == 1
     watched = se(["eval", "status", "evr_1", "--watch"], home=tmp_path, api=FakeApi({"GET /v1/eval-runs/evr_1": [eval_run(), dropped]}))
     assert watched.code == 5 and "run evr_1 goes on in the cloud" in watched.err and "To wait again: se eval status evr_1 --watch" in watched.err
     # A refusal is not something to wait out: no hint to watch again.

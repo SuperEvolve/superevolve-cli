@@ -328,22 +328,29 @@ async def dry_run(context: Context, args: argparse.Namespace, body: dict[str, An
 
 
 async def _stored(context: Context, args: argparse.Namespace) -> None:
-    """A table is run as the version of the benchmark it became; one that never became one says what to do first."""
-    from ..comparison import directory, versions
+    """What is run is the benchmark as it is now: changes made here go first."""
+    from ..comparison import directory
     from ..comparison_draft import source_of
-    from ..comparison_tasks import TASK, task_views
-    from ..comparison_workflow import workflow
-    from .local_run import VERSIONED
-    from .table import have
+    from .benchmark_policy import DATASET_NAME
+    from .questions import settled
     root, name = directory(context.home), args.benchmark
-    await have(context, root, name)
-    if not TASK.fullmatch(name) or not (views := task_views(versions(root), name)):
+    if not DATASET_NAME.match(name):  # With a version, that one is run.
         return
-    named = VERSIONED.fullmatch((workflow(root, name, views) or {}).get("benchmark") or "")
-    if named and named[1] == name:
-        args.benchmark = named[0]
-    elif source_of(root, name):
-        raise CliError("not_saved_yet", _("{name} is still being written. Save it as a benchmark first: se benchmark push {name} --version 0.1.0").format(name=name), REFUSED)
+    await settled(context, name)
+    if home := source_of(root, name).get("directory"):
+        async with context.client() as client:
+            await _has_materials(client, name, Path(home))
+
+
+async def _has_materials(client: Client, name: str, home: Path) -> None:
+    """A question written on this computer that comes with files is not run without them."""
+    here = {path.parent.name for path in home.glob("*/environment") if any(one.is_file() for one in path.rglob("*"))}
+    if not here:
+        return
+    there = (await client.get("/v1/benchmarks/{name}/questions", path={"name": name}))["questions"]
+    if lacking := [one["name"] for one in there if one["name"] in here and not one["files"]]:
+        raise CliError("materials_missing", _("The files of these questions are on this computer only: {tasks}. Send them first: se benchmark push {directory} --name {name} --version 0.1.0").format(
+            tasks=_(", ").join(lacking), directory=home, name=name), REFUSED, extra={"tasks": lacking})
 
 
 async def _whole(context: Context, args: argparse.Namespace) -> str | None:
@@ -360,6 +367,7 @@ async def _whole(context: Context, args: argparse.Namespace) -> str | None:
 
 async def run_command(context: Context, args: argparse.Namespace) -> Result:
     from .local_run import combination, run_local, runs_here
+    from .questions import left_out, made
     if runs_here(args):
         return await run_local(context, args)
     if context.settings.key:
@@ -382,6 +390,9 @@ async def run_command(context: Context, args: argparse.Namespace) -> Result:
                 if detected == "custom":
                     raise usage(_("this is a custom candidate; give its --entrypoint"))
                 body["agent"]["name"] = detected
+        if "@" not in args.benchmark:
+            for line in left_out(await made(client, args.benchmark)):
+                context.out.progress(line)
         run = await client.post("/v1/eval-runs", json=body, model=models.EvalRun)
         selected = run.manifest.judge_model_snapshot
         if args.judge_model is not None and selected != args.judge_model:
