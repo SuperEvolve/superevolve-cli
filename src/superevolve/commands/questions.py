@@ -162,11 +162,14 @@ async def made(client: Client, name: str) -> dict[str, Any] | None:
 
 
 def left_out(version: dict[str, Any] | None) -> list[str]:
-    """The questions that are not in a version, and why."""
+    """The questions that are not in a version, and why; and those in it that are graded as before their criteria were changed."""
     some = (version or {}).get("left_out") or []
-    why = {"no_criteria": _("no criteria"), "graded_by_program": _("its criteria were changed, and the program that grades it was not")}
-    return [ngettext("{count} question is not in it:", "{count} questions are not in it:", len(some)).format(count=len(some)),
-            *(f"  {one['question']}: {why.get(one['reason'], one['reason'])}" for one in some)] if some else []
+    why = {"no_criteria": _("no criteria")}
+    lines = [ngettext("{count} question is not in it:", "{count} questions are not in it:", len(some)).format(count=len(some)),
+             *(f"  {one['question']}: {why.get(one['reason'], one['reason'])}" for one in some)] if some else []
+    if before := (version or {}).get("graded_as_before"):
+        lines.append(_("Graded as before, because only the criteria were changed and not the program that grades them: {questions}").format(questions=_(", ").join(before)))
+    return lines
 
 
 def taken(name: str, view: dict[str, Any]) -> list[str]:

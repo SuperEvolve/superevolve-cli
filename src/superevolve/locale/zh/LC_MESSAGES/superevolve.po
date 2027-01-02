@@ -963,6 +963,11 @@ msgstr "请给出一次评测，或两次不同的评测"
 msgid "Give the row, from 1 to {count}, or its case"
 msgstr "写明行号（1 到 {count}）或题号"
 
+#: commands/questions.py
+#, python-brace-format
+msgid "Graded as before, because only the criteria were changed and not the program that grades them: {questions}"
+msgstr "只改了标准、没改评分程序，仍按原程序给分：{questions}"
+
 #: commands/coverage.py
 #, python-brace-format
 msgid "Graded {graded} distinct tasks, selected {selected}, available {available}."
@@ -3276,10 +3281,6 @@ msgstr "超过 {minutes} 分钟没有答完"
 #, python-brace-format
 msgid "its commands were not permitted to run: {agent} was started inside the sandbox of another agent"
 msgstr "命令没能运行：{agent} 是在别的智能体的沙箱里启动的，这题作废"
-
-#: commands/questions.py
-msgid "its criteria were changed, and the program that grades it was not"
-msgstr "标准改了，评分程序还没改"
 
 #: commands/local_run.py
 msgid "its own default model"

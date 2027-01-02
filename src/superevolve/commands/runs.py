@@ -378,7 +378,7 @@ async def run_command(context: Context, args: argparse.Namespace) -> Result:
     if args.dry_run:
         args.split = args.split or await _whole(context, args)
         return await dry_run(context, args, body)
-    shown = None
+    shown, told = None, {}
     async with context.client() as client:
         if args.skill:
             body["harness"], shown = await _with_skill(context, client, args.skill, body["agent"]["name"])
@@ -391,7 +391,9 @@ async def run_command(context: Context, args: argparse.Namespace) -> Result:
                     raise usage(_("this is a custom candidate; give its --entrypoint"))
                 body["agent"]["name"] = detected
         if "@" not in args.benchmark:
-            for line in left_out(await made(client, args.benchmark)):
+            version = await made(client, args.benchmark) or {}
+            told = {k: version[k] for k in ("left_out", "graded_as_before") if version.get(k)}
+            for line in left_out(version):
                 context.out.progress(line)
         run = await client.post("/v1/eval-runs", json=body, model=models.EvalRun)
         selected = run.manifest.judge_model_snapshot
@@ -409,13 +411,14 @@ async def run_command(context: Context, args: argparse.Namespace) -> Result:
             lines.append(ngettext("{count} question: {what}", "{count} questions: {what}", run.trials.total).format(count=run.trials.total, what=what))
         if not args.wait:
             follow = _("Follow its progress: se eval status {run} --watch").format(run=run.eval_run_id)
-            return Result(data={"eval_run": run.to_dict()}, lines=[*lines, *text.judge_lines(selected), follow], brief=run.eval_run_id)
+            return Result(data={"eval_run": run.to_dict(), **told}, lines=[*lines, *text.judge_lines(selected), follow], brief=run.eval_run_id)
         for line in lines:
             context.out.progress(line)
         progress_link(context, "eval_run", run.to_dict())
         with watching(run.eval_run_id):
             done = await watch(context, client, run.eval_run_id)
     result = ended(done, waited=True)
+    result.data.update(told)
     if done.type_ == "agent" and done.settled and not done.holdout and done.trials.finished:
         await _column(context, done.eval_run_id, result)
     return result
