@@ -234,6 +234,16 @@ def test_run_sends_the_request_the_flags_say_and_waits_until_settled(tmp_path):
     assert "Selected judge model: acme/grade" in ran.out
 
 
+def test_an_evaluation_names_the_questions_it_leaves_out(tmp_path):
+    left = [{"question": "late", "reason": "no_criteria"}]
+    api = FakeApi({"POST /v1/benchmarks/bench/versions": {"version": 2, "tasks": 2, "made": False, "left_out": left, "graded_as_before": ["sum"]},
+                   "POST /v1/eval-runs": httpx.Response(202, json=eval_run(state="queued")), "GET /v1/eval-runs/evr_1": eval_run(state="finished", settled=True, finished=2, mean=0.5)})
+    for more in ([], ["--no-wait"]):
+        ran = se(["eval", "run", "bench", "-s", "train", "-t", "oracle", *more, "--json"], home=tmp_path, api=api)
+        assert ran.code == 0, ran.err
+        assert (ran.json()["left_out"], ran.json()["graded_as_before"]) == (left, ["sum"])
+
+
 def test_grade_overrides_are_refused_before_upload_or_dry_run(tmp_path):
     api = FakeApi()
     for opts in ([], ["--dry-run"]):

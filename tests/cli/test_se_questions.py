@@ -66,10 +66,11 @@ def test_nothing_is_sent_for_a_change_that_says_nothing_or_names_no_question(tmp
 
 def test_a_version_is_made_once_and_says_what_is_not_in_it(tmp_path):
     version = {"version": 2, "version_tag": None, "tasks": 11, "made": True, "left_out": [{"question": "late", "reason": "no_criteria"}]}
-    api = FakeApi({"POST /v1/benchmarks/orders/versions": [version, {**version, "made": False, "left_out": []}]})
+    api = FakeApi({"POST /v1/benchmarks/orders/versions": [version, {**version, "made": False, "left_out": [], "graded_as_before": ["sum"]}]})
     first, again = (se(["benchmark", "publish", "orders"], home=tmp_path, api=api) for _ in range(2))
     assert "Version v2 of orders, 11 questions" in first.out and "late: no criteria" in first.out
     assert "Nothing changed since version v2" in again.out
+    assert "not in it" not in again.out and "program that grades them: sum" in again.out
 
 
 def test_a_directory_goes_to_the_benchmark_named_and_never_to_one_of_the_same_name(tmp_path):

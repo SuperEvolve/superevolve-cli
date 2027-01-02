@@ -5,6 +5,13 @@ rename or remove commands, flags, error codes, exit codes and `--json` fields; e
 listed under **Breaking** with its old and new form. A patch release (0.3.0 → 0.3.1) only fixes and
 adds, and never breaks a command line that worked.
 
+## Unreleased
+
+### Fixed
+
+- `se eval run --json` names the questions an evaluation leaves out (`left_out`). A question whose criteria were changed while the
+  program that grades it was not is in the evaluation, and is said to be graded as before (`graded_as_before`), not left out.
+
 ## 0.6.5
 
 ### Changed
