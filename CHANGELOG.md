@@ -5,12 +5,12 @@ rename or remove commands, flags, error codes, exit codes and `--json` fields; e
 listed under **Breaking** with its old and new form. A patch release (0.3.0 → 0.3.1) only fixes and
 adds, and never breaks a command line that worked.
 
-## 0.7.0
+## 0.6.5
 
-### Breaking
+### Changed
 
-What a person does to a task's table is now one group, `se table`. The old names work in this version, say what they are
-called now and are not listed in `--help`; they go away in the next one.
+What a person does to a task's table is now one group, `se table`. The old names still work, say what they are
+called now and are not listed in `--help`; they go away in 0.7.0.
 
 | Was | Is |
 | --- | --- |
@@ -19,7 +19,7 @@ called now and are not listed in `--help`; they go away in the next one.
 | `se benchmark criteria` | `se table criteria` |
 | `se eval score` | `se table score` |
 
-In what `se table criteria --add`, `--change` and `--remove` return, each of `scores` names its `column` in place of `side`.
+In what `se table criteria --add`, `--change` and `--remove` return, each of `scores` names its `column` too, beside `side`.
 
 Tables are not kept on this computer any more. They are in the workspace, with the files of their answers; a command or an
 open page has a copy only while it works on it. Signed out, or while the workspace cannot be reached, a table stays in

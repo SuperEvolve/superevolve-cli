@@ -82,7 +82,7 @@ async def edit_criteria(context: Context, root: Path, task: str, place: dict[str
     told = []
     for row in picked:
         key = keys[row - 1]
-        scores = [{"answer": at[1], "column": cells.get(at, "earlier"), **({"before": before[at]["score"]} if at in before else {}), "after": one["score"],
+        scores = [{"answer": at[1], "column": cells.get(at, "earlier"), "side": "standard" if cells.get(at) == "standard" else "actual", **({"before": before[at]["score"]} if at in before else {}), "after": one["score"],
                    **next(({"on_it": s["score"], "reason": s["reason"]} for s in one["scores"] if s["criterion"] == text), {})}
                   for at, one in after.items() if at[0] == key and at in due]
         told.append({"row": row, "task": names[row - 1], "criteria": held[key], "scores": sorted(scores, key=lambda one: one["column"] != "standard")})
