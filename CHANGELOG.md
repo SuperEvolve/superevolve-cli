@@ -42,6 +42,8 @@ as it is.
   somebody else changed meanwhile is a conflict and stays as it is.
 - `se benchmark push DIR --to NAME` adds a directory's questions to a benchmark. Without `--version`, `se benchmark push DIR`
   makes a new one, and never writes to one that has the same name.
+- Evaluations of a benchmark of yours are columns of its own table, two at once as well. One that is still going, or that runs the
+  reference solution, is only shown (`kept: false`): no table `NAME-v1` is made of its questions any more.
 - The `superevolve-table` skill holds the rules of the table. The other skills are short enough to be read whole, and keep
   what is seldom needed in `references/`.
 

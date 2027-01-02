@@ -117,11 +117,23 @@ def deliver(root: Path, place: Mapping[str, str]) -> None:
     use.leave(dict)
 
 
+def look(root: Path, task: str, of: str) -> None:
+    """This table only shows what runs of the benchmark `of` left, which the evaluation service keeps: none is made of it in the workspace."""
+    write(root / "looks" / (task + ".json"), {"of": of})
+
+
+def looks_at(root: Path, task: str) -> str | None:
+    """The benchmark whose runs this table only shows; None for a table that is kept."""
+    return _load(root / "looks" / (task + ".json")).get("of")
+
+
 def unsent(root: Path) -> list[str]:
     """The tables here that the workspace does not have all of."""
     from .comparison_store import digest, parts
     found = []
     for path in sorted((root / "tasks").glob("*.json")):
+        if looks_at(root, path.stem):
+            continue
         mine = parts(root, path.stem)
         seen = _load(root / "synced" / path.name).get("parts", {})
         if any(seen.get("/".join(name), (None, None))[1] != digest(value) for name, value in mine.items()) or unsent_files(root, mine, path.stem):
@@ -173,4 +185,4 @@ def known(root: Path, folder: str, name: str) -> dict:
     return _load(root / folder / (name + ".json")) or (_load(root.parent / BEFORE / folder / (name + ".json")) if root.name != BEFORE else {})
 
 
-__all__ = ["BEFORE", "Use", "carry", "carry_all", "deliver", "known", "unsent"]
+__all__ = ["BEFORE", "Use", "carry", "carry_all", "deliver", "known", "look", "looks_at", "unsent"]

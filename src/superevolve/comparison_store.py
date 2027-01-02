@@ -207,7 +207,9 @@ def bring_together(root: Path, task: str, place: Mapping[str, str], transport: A
     """Make the table here and the one in the workspace the same. False when some of it could not be, None when that service keeps no tables.
 
     With `most`, what is new here is left for a process of its own to send (comparison_work.py) when it is more bytes than that. `told` gets why it could not."""
-    from .comparison_work import carry
+    from .comparison_work import carry, looks_at
+    if looks_at(root, task):
+        return True
     carry(root, task)
     if not place:
         return False
@@ -240,6 +242,9 @@ def _code(answer: httpx.Response) -> str:
 
 def send_opinions(root: Path, task: str, place: Mapping[str, str], client: httpx.Client) -> bool:
     """Send only what the person just thought of the replies, in one request. False when the workspace has not taken it: bring_together() does."""
+    from .comparison_work import looks_at
+    if looks_at(root, task):
+        return True
     if not place:
         return False
     path, who = root / "synced" / (task + ".json"), account(place)

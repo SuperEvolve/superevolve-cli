@@ -32,6 +32,8 @@ from ..comparison_skill import sent
 from ..comparison_store import AT_ONCE as TASKS_AT_ONCE
 from ..comparison_store import bring_together
 from ..comparison_tasks import TASK, has_table, link_task, task_views, validate_task
+from ..comparison_work import look as only_look
+from ..comparison_work import looks_at
 from ..comparison_workflow import workflow
 from ..context import Context
 from ..errors import REFUSED, CliError, invalid_input
@@ -234,6 +236,7 @@ class Seen:
     """What was read before of runs still going: their tasks do not change, nor does a trial that is over."""
 
     into: Path
+    of: str | None = None  # The benchmark of this workspace the runs are of, once looked for; "" for none.
     tasks: dict[str, Path] | None = None
     rows: dict[tuple[str, ...], dict[str, Any]] = field(default_factory=dict)
     judges: dict[str, dict[str, bytes]] = field(default_factory=dict)
@@ -289,14 +292,20 @@ async def fill(client: Client, root: Path, ids: list[str], seen: Seen, task: str
         left_out |= {case: more} if more else {}
     rows = [{"original": one["title"] or one["opening"] or case, **({"group": one["type"]} if one["type"] else {}), "before": BLANK, "after": BLANK} for case, one in shown.items()]
     # A run is known by its tasks too: the same one beside another run may show fewer or more of them.
-    mark = hashlib.sha256(json.dumps(["kept beside", cases]).encode()).hexdigest()[:8]
+    if task is None and seen.of is None:
+        seen.of = await _table_of(root, runs[0], place or {}) or ""
+    if own := None if task else seen.of:  # Its questions are there already: what is only looked at makes no second benchmark of them.
+        task = f"look-{hashlib.sha256(json.dumps(ids).encode()).hexdigest()[:16]}"
+    mark = hashlib.sha256(json.dumps(["looked at" if own else "kept beside", cases]).encode()).hexdigest()[:8]
     columns = [{"id": f"{run.eval_run_id}-{mark}", "name": name, "about": about(run), **({"make": made} if (made := make(run, sent(root, run.harness))) else {})} for run, name in zip(runs, labels or names(runs), strict=True)]
     if len(ids) == 1:
         columns.append({"id": f"next-{ids[0]}-{mark}", "name": _("Next run"), "about": _("Yet to run")})
     page, total = snapshot({"title": title or runs[0].benchmark, "columns": [_("Assignment"), *(one["name"] for one in columns)], "rows": rows,
                             "case_ids": cases, "runs": [{"id": one["id"]} for one in columns]})
     task = task or re.sub(r"[^a-z0-9_-]+", "-", f"{runs[0].benchmark}-v{runs[0].version}".lower()).strip("-_")
-    if not task_views(versions(root), task):  # What is in the workspace of it is added to.
+    if own:
+        only_look(root, task, own)
+    elif not task_views(versions(root), task):  # What is in the workspace of it is added to.
         await asyncio.to_thread(bring_together, root, task, place or {}, most=TASKS_AT_ONCE)
     save(root, page, task=task)
     link_task(root, page, task, title or runs[0].benchmark)
@@ -395,9 +404,15 @@ async def add_column(context: Context, client: Client, root: Path, task: str, ru
     return page, view, total
 
 
+def _named(root: Path, task: str) -> dict[str, Any]:
+    """What is worked on further is the benchmark's own table, also where only a look at its runs is shown."""
+    of = looks_at(root, task)
+    return {"task_id": of, "kept": False} if of else {"task_id": task}
+
+
 def _shown(context: Context, root: Path, task: str, ids: list[str], added: tuple[str, str, int], place: dict[str, str]) -> Result:
     page, view, total = added
-    result = Result(data={"rows": total, "local": True, "task_id": task, "view_id": view, "eval_run_ids": ids, "files": count(root, view, total), **to_check(root, view), **settle(root, view)}, brief=str(total))
+    result = Result(data={"rows": total, "local": True, **_named(root, task), "view_id": view, "eval_run_ids": ids, "files": count(root, view, total), **({} if looks_at(root, task) else {**to_check(root, view), **settle(root, view)})}, brief=str(total))
     told: dict[str, Any] = {}
     if place and bring_together(root, task, place, told=told) is False:
         result.data.update(workspace_reached=False, **told)
@@ -415,16 +430,20 @@ async def fill_table(context: Context, ids: list[str], task: str | None, title: 
     root = directory(context.home)
     with tempfile.TemporaryDirectory(prefix="se-runs-") as scratch:
         async with context.client() as client:
-            if len(ids) == 1 and task is None and title is None:
-                run = await readable(client, ids[0])
-                if (run.settled and run.type_ == "agent" and (known := await _table_of(root, run, place))
-                        and (added := await add_column(context, client, root, known, run, Path(scratch)))):
-                        return _shown(context, root, known, ids, added, place)
-            done = await fill(client, root, ids, Seen(Path(scratch)), task, title, labels, context.out.progress, place=place)
+            seen = Seen(Path(scratch))
+            if task is None:
+                runs = await asyncio.gather(*(readable(client, one) for one in ids))
+                known = await _table_of(root, runs[0], place) if len({run.benchmark for run in runs}) == 1 else None
+                seen.of = known or ""
+                if known and title is None and not labels and all(run.settled and run.type_ == "agent" for run in runs):
+                    added = [await add_column(context, client, root, known, run, seen.into) for run in runs]
+                    if added[-1] and all(added):
+                        return _shown(context, root, known, ids, added[-1], place)
+            done = await fill(client, root, ids, seen, task, title, labels, context.out.progress, place=place, judged=not seen.of)
     view = done.view
     counted = count(root, view, done.rows)
-    result = Result(data={"rows": done.rows, "local": True, "task_id": done.task, "view_id": view, "eval_run_ids": ids, "files": counted,
-                          **({"more_files": done.left_out} if done.left_out else {}), **({"to_read": done.unread} if done.unread else {}), **to_check(root, view), **settle(root, view),
+    result = Result(data={"rows": done.rows, "local": True, **_named(root, done.task), "view_id": view, "eval_run_ids": ids, "files": counted,
+                          **({"more_files": done.left_out} if done.left_out else {}), **({"to_read": done.unread} if done.unread else {}), **({} if looks_at(root, done.task) else {**to_check(root, view), **settle(root, view)}),
                           **({} if done.tasks_read else {"tasks_read": False}), **({} if done.ended else {"running": True})}, brief=str(done.rows))
     told: dict[str, Any] = {}
     if place and await asyncio.to_thread(bring_together, root, done.task, place, told=told) is False:

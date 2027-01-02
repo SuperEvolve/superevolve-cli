@@ -278,6 +278,39 @@ def test_a_finished_run_becomes_a_column_beside_the_expected_answers(tmp_path, o
     assert (data["makes"][1]["prompt"], data["makes"][1]["model"]) == ("naming 10", "M 1")
 
 
+@pytest.mark.parametrize("change", [{"type": "oracle"}, {"settled": False, "state": "running", "task_ids": ["invoice", "sum"]}])
+def test_looking_at_a_run_makes_no_second_benchmark_of_its_questions(tmp_path, opened, change):
+    from test_se_draft import write_task
+
+    from superevolve.comparison import directory
+    from superevolve.comparison_work import unsent
+    for name in ("invoice", "sum"):
+        write_task(tmp_path / "bench", name, "#!/usr/bin/env bash\necho x > /app/answer.txt\n")
+    assert se(["benchmark", "preview", str(tmp_path / "bench"), "--json"], home=tmp_path, api=None).code == 0
+    root, api = directory(tmp_path), Platform()
+    before = unsent(root)
+    api.runs["evr_a"] |= change
+    ran = se(["--json", "table", "show", "evr_a"], home=tmp_path, api=api)
+    assert ran.code == 0, ran.err
+    assert (ran.json()["task_id"], ran.json()["kept"]) == ("bench", False) and len(opened) == 2  # The first is the preview.
+    assert unsent(root) == before == ["bench"]  # Nothing else is to be sent.
+
+
+def test_two_runs_of_a_benchmark_are_two_columns_of_its_table(tmp_path, opened):
+    from test_se_draft import write_task
+
+    from superevolve.comparison import directory, versions
+    from superevolve.comparison_tasks import task_views
+    for name in ("invoice", "sum"):
+        write_task(tmp_path / "bench", name, "#!/usr/bin/env bash\necho x > /app/answer.txt\n")
+    assert se(["benchmark", "preview", str(tmp_path / "bench"), "--json"], home=tmp_path, api=None).code == 0
+    ran = se(["--json", "table", "show", "evr_a", "evr_b"], home=tmp_path, api=Platform())
+    assert ran.code == 0, ran.err
+    assert ran.json()["task_id"] == "bench" and "kept" not in ran.json()
+    shown = {run["id"] for view in task_views(versions(directory(tmp_path)), "bench") for run in view["runs"]}
+    assert {"evr_a", "evr_b"} <= shown
+
+
 def test_a_benchmark_run_a_split_at_a_time_is_one_column(tmp_path, opened):
     from test_se_draft import write_task
 

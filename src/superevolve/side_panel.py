@@ -138,7 +138,8 @@ def open_comparison(context: Context, result: Result, page: str, *, skill: str |
     if session := context.environ.get("SE_SESSION_ID"):
         if (task := result.data.get("task_id")) and context.settings.console and result.data.get("workspace_reached") is not False:
             workspace = context.environ.get("SE_WORKSPACE_ID")
-            url = f"{context.settings.console.rstrip('/')}/console/flame/{quote(session, safe='')}?" + urlencode({"panel": "table", "table": task, **({"workspace_id": workspace} if workspace else {})})
+            shown = {"panel": "eval", "run": result.data["eval_run_ids"][-1]} if result.data.get("kept") is False else {"panel": "table", "table": task}
+            url = f"{context.settings.console.rstrip('/')}/console/flame/{quote(session, safe='')}?" + urlencode({**shown, **({"workspace_id": workspace} if workspace else {})})
             result.data["url"] = url
             result.lines.append(url)
         return
