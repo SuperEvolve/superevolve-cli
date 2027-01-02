@@ -7,6 +7,8 @@ adds, and never breaks a command line that worked.
 
 ## Unreleased
 
+## 0.6.6
+
 ### Fixed
 
 - `se eval run --json` names the questions an evaluation leaves out (`left_out`). A question whose criteria were changed while the
